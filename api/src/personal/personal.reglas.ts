@@ -105,6 +105,7 @@ export function validarPeriodo(d: any) {
     d.conceptos.length > 60
   )
     throw new BadRequestException('Agrega los conceptos de la nómina');
+  const legales = new Set<string>();
   const conceptos = d.conceptos.map((c: any) => {
     if (!['DEVENGADO', 'DEDUCCION'].includes(c.tipo))
       throw new BadRequestException('Tipo de concepto inválido');
@@ -113,11 +114,24 @@ export function validarPeriodo(d: any) {
       throw new BadRequestException(
         'Cada concepto debe tener un importe positivo',
       );
+    let legal: any = null;
+    if (c.codigoLegal !== undefined) {
+      if (c.tipo !== 'DEDUCCION' || !['SALUD', 'PENSION'].includes(c.codigoLegal) || legales.has(c.codigoLegal))
+        throw new BadRequestException('Aporte legal inválido o duplicado');
+      const base = centavos(c.baseCotizacion);
+      if (base <= 0 || montoCentavos !== Math.round(base * 4 / 100))
+        throw new BadRequestException('El aporte del trabajador debe corresponder al 4% del IBC del período');
+      legales.add(c.codigoLegal);
+      legal = {
+        codigoLegal: c.codigoLegal, baseCotizacionCentavos: base,
+        fundamento: `Aporte del trabajador dependiente: 4% del IBC del período COP ${(base / 100).toFixed(2)}. Ley 100 de 1993, ${c.codigoLegal === 'SALUD' ? 'artículo 204' : 'artículo 20 (modificado por Ley 797 de 2003)'}.`,
+      };
+    }
     return {
       tipo: c.tipo,
-      nombre: texto(c.nombre, 'concepto'),
+      nombre: legal ? (c.codigoLegal === 'SALUD' ? 'Salud del trabajador (4%)' : 'Pensión del trabajador (4%)') : texto(c.nombre, 'concepto'),
       montoCentavos,
-      ...(c.tipo === 'DEDUCCION'
+      ...(legal ? legal : c.tipo === 'DEDUCCION'
         ? {
             fundamento: texto(c.fundamento, 'fundamento de la deducción', 1000),
             soporteId: texto(

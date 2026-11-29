@@ -1,3 +1,4 @@
+import { rangoFinanciero } from './periodo-financiero';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -21,8 +22,9 @@ export function flujoMovimientos(movimientos: Movimiento[]) {
 export class EstadosFinancierosService {
   constructor(private readonly prisma: PrismaService) {}
   async obtener(empresaId: number, fechaDesde?: string, fechaHasta?: string, incluirDetalle = false) {
-    const desde = fechaDesde ? new Date(fechaDesde) : new Date('2000-01-01T00:00:00Z');
-    const hasta = fechaHasta ? new Date(fechaHasta) : new Date();
+    const rango = rangoFinanciero(fechaDesde, fechaHasta);
+    const desde = rango.gte || new Date('2000-01-01T00:00:00Z');
+    const hasta = rango.lte || new Date();
     if (!Number.isFinite(desde.getTime()) || !Number.isFinite(hasta.getTime()) || desde > hasta) throw new BadRequestException('El rango de fechas no es válido');
     const ahora = new Date();
     const [movimientos, pedidos, devoluciones, cuentas, productos, saldo, historicoCaja] = await Promise.all([

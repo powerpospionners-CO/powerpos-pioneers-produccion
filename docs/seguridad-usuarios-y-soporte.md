@@ -43,7 +43,7 @@ Sirve para revisar el panel de una empresa sin conocer la contraseña ni el 2FA 
 
 ## 2FA obligatoria para administradores
 
-La verificación en dos pasos es obligatoria siempre para el superadministrador y para **todo administrador de empresa**, sin importar la política de la empresa:
+La verificación en dos pasos es obligatoria siempre para el superadministrador y para **todo administrador de empresa**, sin importar la política de la empresa, salvo una excepción individual concedida por el superadministrador a un administrador de empresa:
 - Si no la tienen activa, al iniciar sesión se les lleva a Seguridad para activarla. Mientras tanto, el API solo les permite usar `/auth/seguridad/*`.
 - No la pueden desactivar.
 
@@ -51,7 +51,7 @@ Para los gerentes sigue dependiendo de la opción "Exigir la verificación en do
 
 ## Restablecer la 2FA desde el superadministrador
 
-En el panel del superadministrador, cada administrador de empresa tiene el botón **Restablecer 2FA**. Sirve cuando el administrador perdió el celular y los códigos de recuperación y no hay otro administrador que lo ayude.
+En el panel del superadministrador, cada administrador de empresa tiene el botón **Administrar 2FA**. Sirve cuando el administrador perdió el celular y los códigos de recuperación y no hay otro administrador que lo ayude.
 
 **Para restablecer, el superadministrador debe:**
 - escribir el motivo, de 10 a 200 caracteres;
@@ -63,3 +63,9 @@ En el panel del superadministrador, cada administrador de empresa tiene el botó
 - Queda registrado en la auditoría de control, con la acción `RESTABLECER_2FA`.
 - Se le avisa al usuario a su correo personal.
 - La próxima vez que el usuario entre, el sistema le pide activar la 2FA otra vez.
+
+## Excepción individual de 2FA
+
+El superadministrador puede elegir **Quitar 2FA y dejarla opcional para este administrador**, indicando empresa, correo de acceso, motivo y confirmando su contraseña y código propio. La excepción se identifica por usuario y empresa, se aplica en sus sedes, cierra sus sesiones y queda auditada dentro de cada transacción local. No se aplica a gerentes, cajeros ni superadministradores. No modifica a otros usuarios ni a una segunda empresa con la misma persona.
+
+**Volver a exigir 2FA** revoca esa excepción y cierra sus sesiones. **Restablecer y exigir activación de nuevo** también elimina la excepción. La falta de auditoría impide confirmar la modificación en esa base. En instalaciones con varias bases no existe una transacción distribuida: si una sede falla, debe revisarse el estado en cada sede antes de dar por completada la operación. El aviso se intenta solo si existe un correo personal configurado; no usa el identificador de acceso como destinatario.

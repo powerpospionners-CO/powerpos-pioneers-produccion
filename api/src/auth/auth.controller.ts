@@ -65,7 +65,7 @@ export class SeguridadCuentaController {
   equipo(@Request() req: any) { return this.seguridad.equipo(req.user); }
 
   @Post('superadmin/restablecer-2fa')
-  restablecerPorSuperadmin(@Request() req: any, @Body() body: any) { return this.seguridad.restablecerPorSuperadmin(req.user, body?.empresaId, body?.email, body?.password, body?.codigo, body?.motivo); }
+  restablecerPorSuperadmin(@Request() req: any, @Body() body: any) { return this.seguridad.restablecerPorSuperadmin(req.user, body?.empresaId, body?.email, body?.password, body?.codigo, body?.motivo, body?.modo); }
 
   @Post('equipo/:id/restablecer-2fa')
   restablecer(@Request() req: any, @Param('id') id: string, @Body() body: any) { return this.seguridad.restablecer(req.user, id, body?.password, body?.codigo); }

@@ -123,10 +123,25 @@ export class SeguridadCuentaService {
     return (await this.registro(db, POLITICA.usuarioId, POLITICA.tipo, POLITICA.clave))?.estado === 'ACTIVA';
   }
 
+  // Excepción individual concedida exclusivamente por el superadmin. Nunca
+  // aplica al propio superadmin ni se comparte entre empresas con el mismo ID.
+  private async excepcionDosPasos(db: any, usuario: { id: number; rol: string; empresaId?: number | null }) {
+    if (usuario.rol !== 'ADMIN_EMPRESA' || !usuario.empresaId) return false;
+    return (await this.registro(db, usuario.id, 'EXCEPCION_2FA', `empresa:${usuario.empresaId}`))?.estado === 'ACTIVA';
+  }
+
+  private async dosPasosObligatorio(db: any, usuario: { id: number; rol: string; empresaId?: number | null }) {
+    if (usuario.rol === 'SUPERADMIN') return true;
+    if (await this.excepcionDosPasos(db, usuario)) return false;
+    return ROLES_DOS_PASOS_SIEMPRE.includes(usuario.rol) ||
+      (ROLES_DOS_PASOS.includes(usuario.rol) && await this.politicaActiva(db, usuario.empresaId));
+  }
+
   // true si la empresa exige 2FA a este rol y el usuario todavía no la activó.
   async dosPasosPendiente(db: any, usuario: { id: number; rol: string; empresaId?: number | null }) {
-    // El superadmin y los administradores de empresa siempre la necesitan; el gerente, según la política de su empresa.
-    if (ROLES_DOS_PASOS_SIEMPRE.includes(usuario.rol)) return !(await this.dosPasosActivo(db, usuario.id));
+    // Las excepciones individuales se comprueban sin caché para revocarlas inmediatamente.
+    if (usuario.rol === 'ADMIN_EMPRESA' || usuario.rol === 'SUPERADMIN')
+      return (await this.dosPasosObligatorio(db, usuario)) && !(await this.dosPasosActivo(db, usuario.id));
     if (!ROLES_DOS_PASOS.includes(usuario.rol)) return false;
     let porBase = this.pendientes.get(db);
     if (!porBase) this.pendientes.set(db, (porBase = new Map()));
@@ -257,8 +272,9 @@ export class SeguridadCuentaService {
 
   // El superadministrador restablece la 2FA de un usuario de cualquier empresa (p. ej. el único administrador
   // perdió el celular y los códigos). Exige su contraseña, su propio código y un motivo; queda auditado y se avisa.
-  async restablecerPorSuperadmin(u: Actor, empresaIdRaw: unknown, emailRaw: unknown, password: unknown, codigo: unknown, motivoRaw: unknown) {
+  async restablecerPorSuperadmin(u: Actor, empresaIdRaw: unknown, emailRaw: unknown, password: unknown, codigo: unknown, motivoRaw: unknown, modo: unknown = 'RESTABLECER') {
     if (u.rol !== 'SUPERADMIN') throw new ForbiddenException('Solo el superadministrador puede hacerlo');
+    if (!['RESTABLECER', 'OPCIONAL', 'EXIGIR'].includes(modo as string)) throw new BadRequestException('Operación no válida');
     const empresaId = Number(empresaIdRaw);
     const email = typeof emailRaw === 'string' ? emailRaw.trim().toLowerCase() : '';
     const motivo = typeof motivoRaw === 'string' ? motivoRaw.trim() : '';
@@ -271,22 +287,30 @@ export class SeguridadCuentaService {
     let afectado: { id: number; nombre: string; db: any } | null = null;
     for (const b of await this.basesEmpresa({ ...u, rol: 'ADMIN_EMPRESA', empresaId })) {
       const copia = await b.usuario.findFirst({ where: { email, empresaId }, select: { id: true, nombre: true, rol: true } });
-      if (!copia || copia.rol === 'SUPERADMIN') continue;
+      if (!copia || copia.rol !== 'ADMIN_EMPRESA') continue;
       afectado ??= { id: copia.id, nombre: copia.nombre, db: b };
-      try {
-        await b.$transaction(async (tx: any) => {
-          const n = await tx.seguridadRegistro.deleteMany({ where: { usuarioId: copia.id, tipo: '2FA' } });
-          if (n?.count) restablecida = true;
+      await this.preparar(b);
+      await b.$transaction(async (tx: any) => {
+          const excepcion = { usuarioId: copia.id, tipo: 'EXCEPCION_2FA', clave: `empresa:${empresaId}` };
+          if (modo === 'OPCIONAL') {
+            const datos = { por: u.id, empresaId, motivo, fecha: new Date().toISOString() };
+            await tx.seguridadRegistro.upsert({ where: { usuarioId_tipo_clave: excepcion }, create: { id: randomUUID(), ...excepcion, estado: 'ACTIVA', datos }, update: { estado: 'ACTIVA', datos } });
+          } else await tx.seguridadRegistro.deleteMany({ where: excepcion });
+          if (modo !== 'EXIGIR') {
+            const n = await tx.seguridadRegistro.deleteMany({ where: { usuarioId: copia.id, tipo: '2FA' } });
+            if (!n?.count && modo === 'RESTABLECER') throw new BadRequestException('Ese usuario no tiene activa la verificación en dos pasos');
+            if (n?.count) restablecida = true;
+          }
+          if (modo !== 'RESTABLECER') restablecida = true;
           await tx.seguridadRegistro.updateMany({ where: { usuarioId: copia.id, tipo: 'SESION', estado: 'ACTIVA' }, data: { estado: 'REVOCADA' } });
+          // La excepción y la evidencia se guardan juntas; sin auditoría no se aplica.
+          await tx.auditoria.create({ data: { empresaId, accion: 'RESTABLECER_2FA', entidad: 'USUARIO', entidadId: copia.id, usuarioId: null, detalle: { empresaId, email, motivo, modo, superadminId: u.id } } });
         });
-      } catch (e) {
-        if (e?.code !== 'P2021') throw e;
-      }
     }
     if (!afectado) throw new NotFoundException('Usuario no encontrado en esa empresa');
     if (!restablecida) throw new BadRequestException('Ese usuario no tiene activa la verificación en dos pasos');
     this.olvidarPendientes();
-    await propia.auditoria?.create({ data: { accion: 'RESTABLECER_2FA', entidad: 'USUARIO', entidadId: afectado.id, usuarioId: u.id, detalle: { empresaId, email, motivo, por: 'SUPERADMIN' } } })?.catch(() => undefined);
+    await propia.auditoria?.create({ data: { accion: 'RESTABLECER_2FA', entidad: 'USUARIO', entidadId: afectado.id, usuarioId: u.id, detalle: { empresaId, email, motivo, modo, por: 'SUPERADMIN' } } })?.catch(() => undefined);
     this.logger.log(`Superadmin ${u.id} restableció la verificación en dos pasos de un usuario de la empresa ${empresaId}`);
     const correoPersonal = await this.correoPersonal(afectado.db, { id: afectado.id, empresaId }).catch(() => '');
     if (this.notificaciones && correoPersonal)
@@ -342,7 +366,7 @@ export class SeguridadCuentaService {
       dosPasos: await this.dosPasosActivo(db, u.id),
       correoPersonal: await this.correoPersonal(db, u),
       dosPasosRecomendado: ['SUPERADMIN', 'ADMIN_EMPRESA', 'GERENTE'].includes(u.rol),
-      dosPasosObligatorio: ROLES_DOS_PASOS_SIEMPRE.includes(u.rol) || (politica && ROLES_DOS_PASOS.includes(u.rol)),
+      dosPasosObligatorio: await this.dosPasosObligatorio(db, u),
       ...(u.rol === 'ADMIN_EMPRESA' ? { politicaEmpresa: politica } : {}),
       sesiones: sesiones.map((s) => ({
         id: s.clave,
@@ -424,10 +448,10 @@ export class SeguridadCuentaService {
   }
 
   async desactivar(u: Actor, password: unknown, codigo: unknown) {
-    if (ROLES_DOS_PASOS_SIEMPRE.includes(u.rol))
-      throw new ForbiddenException('La verificación en dos pasos es obligatoria para los administradores; no se puede desactivar');
     const db = await this.base(u);
-    if (ROLES_DOS_PASOS.includes(u.rol) && (await this.politicaActiva(db, u.empresaId)))
+    if (ROLES_DOS_PASOS_SIEMPRE.includes(u.rol) && await this.dosPasosObligatorio(db, u))
+      throw new ForbiddenException('La verificación en dos pasos es obligatoria para los administradores; no se puede desactivar');
+    if (ROLES_DOS_PASOS.includes(u.rol) && await this.dosPasosObligatorio(db, u))
       throw new ForbiddenException('Tu empresa exige la verificación en dos pasos; no se puede desactivar');
     const usuario = await db.usuario.findUnique({ where: { id: u.id }, select: { password: true } });
     if (!usuario || typeof password !== 'string' || !(await bcrypt.compare(password.slice(0, 500), usuario.password)))

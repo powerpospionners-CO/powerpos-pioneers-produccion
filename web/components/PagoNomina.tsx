@@ -153,6 +153,7 @@ export default function PagoNomina({
               Devengado: {money(devengado)} · Deducido: {money(deducido)} · Neto
               del periodo: {money(p.datos.totalCentavos)}
             </p>
+            {deducido === 0 && <p role="alert" className="mt-2 text-sm text-amber-300">Este período no tiene deducciones registradas. El comprobante mostrará cero; verifica la liquidación antes de pagar. Un pago ya realizado no se modifica para simular descuentos.</p>}
             <ul className="mt-2 space-y-1">
               {p.datos.conceptos.map((c: any, i: number) => (
                 <li key={i}>

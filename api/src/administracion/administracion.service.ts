@@ -258,6 +258,7 @@ export class AdministracionService {
         where: { id, empresaId: actor.empresaId },
       });
       if (!cuenta) throw new NotFoundException('Cuenta no encontrada');
+      if (cuenta.documento?.startsWith('personal-neto:')) throw new BadRequestException('Registra el pago desde Personal y pagos para conservar el comprobante del empleado');
       if (cuenta.pedidoId) throw new BadRequestException('Los créditos del POS se cobran desde la caja para conservar su trazabilidad');
       const existente = await tx.abonoAdministrativo.findUnique({
         where: { clave },
@@ -334,7 +335,7 @@ export class AdministracionService {
         include: { abonos: { select: { id: true }, take: 1 } },
       });
       if (!cuenta) throw new NotFoundException('Cuenta no encontrada');
-      if (cuenta.anulada || cuenta.abonos.length || cuenta.compraGastoId || cuenta.pedidoId)
+      if (cuenta.anulada || cuenta.abonos.length || cuenta.compraGastoId || cuenta.pedidoId || cuenta.documento?.startsWith('personal-'))
         throw new BadRequestException(
           'Solo se pueden anular cuentas manuales sin abonos; las compras y demás cuentas requieren conciliación',
         );
