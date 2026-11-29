@@ -18,6 +18,7 @@ export default function CatalogoConceptosNomina({ catalogo, onGuardado }: { cata
         <label className="text-sm">Tipo<select className={control} value={c.tipo} disabled={!!c.codigoLegal} onChange={e => cambiar(i, 'tipo', e.target.value)}><option value="DEVENGADO">Devengado</option><option value="DEDUCCION">Deducción</option></select></label>
         <label className="text-sm">Unidad<select className={control} value={c.unidad} onChange={e => cambiar(i, 'unidad', e.target.value)}><option value="">Sin unidad</option><option value="DIA">Días</option><option value="HORA">Horas</option><option value="UNIDAD">Unidades</option></select></label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={c.activo} onChange={e => cambiar(i, 'activo', e.target.checked)} />Disponible para nuevos períodos</label>
+        {!c.codigoLegal && <button type="button" className="justify-self-start text-sm text-red-300" onClick={() => setLista(xs => xs.filter((_, j) => j !== i))}>Quitar del catálogo</button>}
       </div>)}
       <div className="flex flex-wrap gap-3"><button type="button" onClick={() => setLista(xs => [...xs, { codigo: '', nombre: '', tipo: 'DEVENGADO', unidad: '', activo: true }])} className="rounded-lg border border-gray-700 px-4 py-2">Agregar concepto</button>
         <button type="button" disabled={busy} className="rounded-lg bg-orange-600 px-4 py-2 disabled:opacity-40" onClick={async () => {
