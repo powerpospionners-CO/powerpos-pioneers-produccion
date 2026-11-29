@@ -97,7 +97,7 @@ export const hoy = () =>
 export function validarPeriodo(d: any) {
   const desde = fecha(d.desde),
     hasta = fecha(d.hasta);
-  if (desde > hasta || Date.parse(hasta) - Date.parse(desde) > 31 * 86400000)
+  if (desde > hasta || Date.parse(hasta) - Date.parse(desde) > (d.tipoPeriodo === 'PRIMA' ? 183 : 31) * 86400000)
     throw new BadRequestException('El periodo debe ser de hasta 32 días');
   if (
     !Array.isArray(d.conceptos) ||
@@ -166,6 +166,7 @@ export function validarPeriodo(d: any) {
   return {
     desde,
     hasta,
+    ...(d.tipoPeriodo === 'PRIMA' ? { tipoPeriodo: 'PRIMA', prima: d.prima } : {}),
     conceptos,
     totalCentavos,
     fechaProgramada: fecha(d.fechaProgramada),

@@ -1,3 +1,4 @@
+import { prepararPrima, seCruzanPeriodos } from './prima-servicios';
 import { CONCEPTOS_NOMINA, validarCatalogoNomina, aplicarCatalogoNomina } from './conceptos-nomina';
 import { prepararAportes } from './nomina-aportes';
 import { logoComprobante } from './logo-comprobante';
@@ -327,14 +328,25 @@ export class PersonalService {
       mime: 'application/pdf',
     });
   }
-  async periodo(a: ActorPersonal, d: any) {
+  async prima(a: ActorPersonal, d: any) {
+    await this.store.preparar();
+    const e = await this.store.obtener(a, texto(d.empleadoId, 'empleado', 36), 'EMPLEADO');
+    return this.periodo(a, { ...prepararPrima(d, e.datos), empleadoId: e.id }, true);
+  }
+  async periodo(a: ActorPersonal, d: any, esPrima = false) {
+    if (!esPrima && (d.tipoPeriodo || d.prima)) throw new BadRequestException('Usa la preparación de prima para este periodo');
     await this.store.preparar();
     const e = await this.store.obtener(
       a,
       texto(d.empleadoId, 'empleado', 36),
       'EMPLEADO',
     );
-    const datos = validarPeriodo({ ...d, conceptos: aplicarCatalogoNomina(d.conceptos, (await this.catalogoNomina(a)).conceptos) });
+    const catalogo = (await this.catalogoNomina(a)).conceptos;
+    if (esPrima) {
+      const concepto = catalogo.find((c: any) => c.activo && c.tipo === 'DEVENGADO' && c.codigo === 'PRI001');
+      if (concepto) d.conceptos[0].codigo = concepto.codigo;
+    }
+    const datos = validarPeriodo({ ...d, conceptos: aplicarCatalogoNomina(d.conceptos, catalogo) });
     for (const c of datos.conceptos)
       if (c.soporteId) await this.store.obtener(a, c.soporteId, 'ARCHIVO');
     return this.store.prisma.$transaction(async (tx) => {
@@ -343,7 +355,7 @@ export class PersonalService {
       if (
         existentes.some(
           (p: any) =>
-            p.datos.desde <= datos.hasta && p.datos.hasta >= datos.desde,
+            seCruzanPeriodos(p.datos, datos),
         )
       )
         throw new BadRequestException(
@@ -361,7 +373,7 @@ export class PersonalService {
         },
         {
           referenciaId: e.id,
-          llave: `${e.id}:${datos.desde}:${datos.hasta}`,
+          llave: `${esPrima ? "PRIMA:" : ""}${e.id}:${datos.desde}:${datos.hasta}`,
           estado: 'PENDIENTE',
         },
         tx,
@@ -489,6 +501,7 @@ export class PersonalService {
         desde: p.datos.desde,
         hasta: p.datos.hasta,
         conceptos: p.datos.conceptos,
+        ...(p.datos.tipoPeriodo === 'PRIMA' ? { tipoPeriodo: 'PRIMA', prima: p.datos.prima } : {}),
         netoPeriodoCentavos: p.datos.totalCentavos,
         pagadoAnteriorCentavos: p.datos.pagadoCentavos,
         saldoTrasAbonoCentavos:

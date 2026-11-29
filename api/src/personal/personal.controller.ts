@@ -213,6 +213,9 @@ export class PersonalController {
       sha256: f.datos.sha256,
     }));
   }
+  @Post('primas') prima(@Request() r: any, @Body() d: any) {
+    return this.service.prima(r.user, d);
+  }
   @Post('periodos') periodo(@Request() r: any, @Body() d: any) {
     return this.service.periodo(r.user, d);
   }

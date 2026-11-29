@@ -9,6 +9,7 @@ import Navbar from "@/components/Navbar";
 import DocumentosEmpresa from "@/components/DocumentosEmpresa";
 import CatalogoConceptosNomina from "@/components/CatalogoConceptosNomina";
 import AportesNomina from "@/components/AportesNomina";
+import PrimaServicios from "@/components/PrimaServicios";
 import PagoNomina from "@/components/PagoNomina";
 import EditorContratos from "@/components/EditorContratos";
 import { useAuthStore } from "@/store/authStore";
@@ -824,6 +825,7 @@ function Contenido() {
                           }
                         />
                       </div>
+                      <PrimaServicios empleados={empleados} onGuardar={(d) => guardar("/personal/primas", d)} />
                       <div className="grid gap-6 lg:grid-cols-2">
                         <PagoNomina
                           periodos={periodos}
@@ -842,7 +844,7 @@ function Contenido() {
                             >
                               <strong>{p.datos.empleado.nombre}</strong>
                               <p>
-                                {p.datos.desde} al {p.datos.hasta}
+                                {p.datos.tipoPeriodo === "PRIMA" ? "Prima · " : "Nómina · "}{p.datos.desde} al {p.datos.hasta}
                               </p>
                               <p>
                                 Neto {money(p.datos.totalCentavos)} · registrado{" "}

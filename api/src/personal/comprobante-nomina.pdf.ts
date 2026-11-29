@@ -20,7 +20,7 @@ export async function comprobanteNomina(doc: any, firmas: any[], reclamos: any[]
     const p = new PDFDocument({ size: 'A4', margins: { top: 34, bottom: 62, left: 34, right: 34 }, bufferPages: true,
       pdfVersion: '1.7ext3', userPassword: clave, ownerPassword: randomBytes(32).toString('hex'),
       permissions: { printing: 'highResolution', modifying: false, copying: false, annotating: false, fillingForms: false, contentAccessibility: true, documentAssembly: false },
-      info: { Title: 'Comprobante de nómina', Author: 'PowerPOS' },
+      info: { Title: d.tipoPeriodo === 'PRIMA' ? 'Comprobante de prima de servicios' : 'Comprobante de nómina', Author: 'PowerPOS' },
     });
     const parts: Buffer[] = [];
     p.on('data', (b: Buffer) => parts.push(b)); p.on('error', reject); p.on('end', () => resolve(Buffer.concat(parts)));
@@ -37,7 +37,7 @@ export async function comprobanteNomina(doc: any, firmas: any[], reclamos: any[]
     texto(empresa.nombreLegal || empresa.nombre || 'Empresa', logo ? x + 200 : x, 45, logo ? w - 200 : w, true, 10, logo ? 'right' : 'left');
     texto(`NIT: ${empresa.nit || 'No registrado'}`, logo ? x + 200 : x, p.y + 5, logo ? w - 200 : w, false, 8, logo ? 'right' : 'left');
     let y = Math.max(130, p.y + 24);
-    texto('Comprobante de pago de nómina.', x, y, w, true, 12, 'center'); y = p.y + 14;
+    texto(d.tipoPeriodo === 'PRIMA' ? 'Liquidación de prima de servicios.' : 'Comprobante de pago de nómina.', x, y, w, true, 12, 'center'); y = p.y + 14;
     const cuenta = d.cuentaDestino;
     const datos: string[][] = [
       ['Nombres y Apellidos:', e.nombre || 'No registrado', 'Cargo:', e.cargo || 'No registrado'],
@@ -48,6 +48,11 @@ export async function comprobanteNomina(doc: any, firmas: any[], reclamos: any[]
       ['Tipo de cuenta:', cuenta?.tipo || 'No aplica', 'Medio de pago:', d.medio || 'No registrado'],
       ['Cuenta:', cuenta ? `Terminada en ${cuenta.terminacion}` : 'No aplica / no registrada', 'Estado:', String(doc.estado).replace(/_/g, ' ')],
     ];
+    if (d.tipoPeriodo === 'PRIMA' && d.prima) {
+      datos.push(['Base mensual prima:', money(d.prima.baseCentavos), 'Días para prima:', String(d.prima.dias)]);
+      datos.push(['Salario base:', money(d.prima.salarioCentavos), 'Auxilio transporte:', money(d.prima.transporteCentavos)]);
+      datos.push(['Otros salariales:', money(d.prima.otrosCentavos), 'Cálculo:', 'Base × días / 360']);
+    }
     // Un único recuadro, con etiquetas en negrita y valores alineados, como la referencia.
     let inicioBloque = y;
     const anchoEtiqueta = 111, anchoValor = half - anchoEtiqueta - 10;
@@ -61,8 +66,8 @@ export async function comprobanteNomina(doc: any, firmas: any[], reclamos: any[]
     if (y + 115 > 700) { p.addPage(); y = 42; }
     borde(x, y, w, 15);
     const mes = String(d.desde || '').slice(5, 7), anio = String(d.desde || '').slice(0, 4);
-    texto(`Año: ${anio}`, x + 60, y + 3, 120); texto(`Mes: ${mes}`, x + half - 30, y + 3, 90);
-    texto(`Período: ${String(d.desde || '').slice(8)} al ${String(d.hasta || '').slice(8)}`, x + w - 155, y + 3, 145);
+    texto(`Año: ${anio}`, x + 60, y + 3, 120); texto(d.tipoPeriodo === 'PRIMA' ? `Semestre: ${Number(mes) <= 6 ? 1 : 2}` : `Mes: ${mes}`, x + half - 30, y + 3, 90);
+    texto(d.tipoPeriodo === 'PRIMA' ? `Días liquidados: ${d.prima?.dias || '—'}` : `Período: ${String(d.desde || '').slice(8)} al ${String(d.hasta || '').slice(8)}`, x + w - 155, y + 3, 145);
     y += 29; borde(x, y, w, 16);
     texto(`Desde: ${d.desde}`, x + 18, y + 3, half - 24, true); texto(`Hasta: ${d.hasta}`, x + half, y + 3, half - 18, true, 8, 'right');
     y += 29; borde(x, y, w, 15); texto('DETALLES', x, y + 3, w, true, 9, 'center'); y += 27;
