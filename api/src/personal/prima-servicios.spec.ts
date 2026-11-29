@@ -67,3 +67,35 @@ describe('Registro de prima integrado con obligaciones', () => {
     await expect(s.periodo(a, { ...d, tipoPeriodo: 'PRIMA' })).rejects.toThrow('preparación');
   });
 });
+
+describe('Corrección de prima antes del pago', () => {
+  const a = { id: 1, empresaId: 2, sucursalId: 3 };
+  function montar(pagado = 0, abonos: any[] = []) {
+    const datos = { ...validarPeriodo(prepararPrima(d, empleado)), empleadoId: 'e', pagadoCentavos: pagado, cuentaNetoId: 41 };
+    const p = { id: 'p', tipo: 'PERIODO', datos, estado: 'PENDIENTE' };
+    const cuenta = { id: 41, monto: 1000000, saldo: 1000000, abonos, anulada: false };
+    const tx = { cuentaAdministrativa: { findFirst: jest.fn().mockResolvedValue(cuenta), update: jest.fn() } };
+    const store: any = { preparar: jest.fn(), bloquear: jest.fn(), obtener: jest.fn(async (_a, _id, tipo) => tipo === 'PERIODO' ? p : { id: 'e', datos: empleado }),
+      listar: jest.fn(async (_a, tipo) => tipo === 'PERIODO' ? [p] : []), actualizar: jest.fn(async (_a, p, datos) => ({ ...p, datos })), evento: jest.fn(), prisma: { $transaction: (fn: any) => fn(tx) } };
+    const s = new PersonalService(store, undefined as any);
+    jest.spyOn(s, 'catalogoNomina').mockResolvedValue({ version: 0, conceptos: CONCEPTOS_NOMINA });
+    return { s, store, tx };
+  }
+  it('corrige base y cuenta en la misma transacción, conservando trazabilidad', async () => {
+    const { s, store, tx } = montar();
+    const p = await s.editarPrima(a, 'p', { ...d, otrosSalariales: '100000' });
+    expect(p.datos.totalCentavos).toBe(105000000);
+    expect(tx.cuentaAdministrativa.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ monto: 1050000, saldo: 1050000 }) }));
+    expect(store.evento).toHaveBeenCalledWith(a, 'p', 'EDITAR_PRIMA', expect.objectContaining({ anteriorCentavos: 100000000, nuevoCentavos: 105000000 }), tx);
+  });
+  it('no altera una prima con pagos', async () => {
+    const { s, tx } = montar(100);
+    await expect(s.editarPrima(a, 'p', d)).rejects.toThrow('sin pagos');
+    expect(tx.cuentaAdministrativa.update).not.toHaveBeenCalled();
+  });
+  it('no altera una cuenta con abonos o inconsistencias', async () => {
+    const { s, tx } = montar(0, [{ id: 1 }]);
+    await expect(s.editarPrima(a, 'p', d)).rejects.toThrow('conciliación');
+    expect(tx.cuentaAdministrativa.update).not.toHaveBeenCalled();
+  });
+});

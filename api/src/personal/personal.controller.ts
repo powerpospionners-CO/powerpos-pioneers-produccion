@@ -213,6 +213,9 @@ export class PersonalController {
       sha256: f.datos.sha256,
     }));
   }
+  @Patch('primas/:id') editarPrima(@Request() r: any, @Param('id') id: string, @Body() d: any) {
+    return this.service.editarPrima(r.user, id, d);
+  }
   @Post('primas') prima(@Request() r: any, @Body() d: any) {
     return this.service.prima(r.user, d);
   }

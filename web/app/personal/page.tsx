@@ -825,7 +825,7 @@ function Contenido() {
                           }
                         />
                       </div>
-                      <PrimaServicios empleados={empleados} onGuardar={(d) => guardar("/personal/primas", d)} />
+                      <PrimaServicios empleados={empleados} periodos={periodos} onGuardar={(d, id) => guardar(id ? `/personal/primas/${id}` : "/personal/primas", d, !!id)} />
                       <div className="grid gap-6 lg:grid-cols-2">
                         <PagoNomina
                           periodos={periodos}
