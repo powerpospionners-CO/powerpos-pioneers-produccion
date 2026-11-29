@@ -141,7 +141,7 @@ export default function PagoNomina({
               .filter((r) => r.datos.pagadoCentavos < r.datos.totalCentavos)
               .map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.datos.empleado.nombre}: {r.datos.desde} a {r.datos.hasta} ·
+                  {r.datos.tipoPeriodo === "PRIMA" ? "Prima · " : "Nómina · "}{r.datos.empleado.nombre}: {r.datos.desde} a {r.datos.hasta} ·
                   saldo {money(r.datos.totalCentavos - r.datos.pagadoCentavos)}
                 </option>
               ))}
