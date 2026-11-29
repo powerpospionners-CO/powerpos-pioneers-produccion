@@ -8,7 +8,8 @@ import Navbar from '@/components/Navbar';
 import ExcelDownload from '@/components/ExcelDownload';
 import EstadosFinancieros from '@/components/EstadosFinancieros';
 import CuentaPucSelector from '@/components/CuentaPucSelector';
-import Link from 'next/link';
+import PanelContable from '@/components/PanelContable';
+import { useAuthStore } from '@/store/authStore';
 
 type Periodo = 'hoy' | 'semana' | 'mes' | 'anio' | 'personalizado';
 
@@ -46,6 +47,7 @@ function calcularRango(periodo: Periodo, desdePersonalizado: string, hastaPerson
 
 export default function FinancieroPage() {
   const { aviso, confirmar } = useNotificar();
+  const usuario = useAuthStore(s => s.usuario);
   const [resumen, setResumen] = useState<any>(null);
   const [movimientos, setMovimientos] = useState<any[]>([]);
   const [modal, setModal] = useState(false);
@@ -309,17 +311,7 @@ export default function FinancieroPage() {
             </div>
           </div>
 
-          <section aria-label="Panel contable" className="rounded-xl border border-gray-800 bg-gray-900 p-5">
-            <h2 className="mb-3 text-lg font-semibold">Panel contable</h2>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <Link href="/financiero/puc" className="rounded-lg border border-gray-700 p-3 text-orange-300">Plan de cuentas PUC · crear y editar cuentas</Link>
-              <Link href="/financiero/puc?vista=resultado" className="rounded-lg border border-gray-700 p-3">Estado de resultados por cuenta</Link>
-              <Link href="/financiero/puc?vista=balance" className="rounded-lg border border-gray-700 p-3">Balance general por cuenta</Link>
-              <Link href="/financiero/puc?vista=clasificar" className="rounded-lg border border-gray-700 p-3">Clasificar ingresos y gastos</Link>
-              <Link href="/administracion" className="rounded-lg border border-gray-700 p-3">Cartera, saldos iniciales y conciliación</Link>
-              <button type="button" onClick={abrirModalNuevo} className="rounded-lg border border-gray-700 p-3 text-left">Registrar movimiento · ingresos, egresos y nómina</button>
-            </div>
-          </section>
+          <PanelContable registrar={abrirModalNuevo} puedeNomina={usuario?.rol === "ADMIN_EMPRESA"} />
           <EstadosFinancieros desde={rango.desde} hasta={rango.hasta} />
 
           {/* Ventas por forma de pago */}

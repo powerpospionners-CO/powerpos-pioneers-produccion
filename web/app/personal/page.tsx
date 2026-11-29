@@ -7,6 +7,7 @@ import api from "@/lib/api";
 import AuthGuard from "@/components/AuthGuard";
 import Navbar from "@/components/Navbar";
 import DocumentosEmpresa from "@/components/DocumentosEmpresa";
+import CatalogoConceptosNomina from "@/components/CatalogoConceptosNomina";
 import AportesNomina from "@/components/AportesNomina";
 import PagoNomina from "@/components/PagoNomina";
 import EditorContratos from "@/components/EditorContratos";
@@ -213,7 +214,9 @@ function Contenido() {
     [conceptos, setConceptos] = useState<any[]>([
       {
         tipo: "DEVENGADO",
-        nombre: "Salario del periodo",
+        nombre: "Salario básico",
+        codigo: "SAL001",
+        unidad: "DIA",
         monto: "",
         fundamento: "",
         soporteId: "",
@@ -652,6 +655,7 @@ function Contenido() {
                             el responsable de nómina. No se calculan
                             automáticamente, salvo los aportes preparados con el asistente de abajo.
                           </p>
+                          <CatalogoConceptosNomina catalogo={data.catalogoNomina} onGuardado={cargar} />
                           <AportesNomina onAplicar={(aportes) => setConceptos((cs) => [
                             ...cs.filter((c: any) => !c.codigoLegal), ...aportes,
                           ])} />
@@ -662,12 +666,25 @@ function Contenido() {
                               key={i}
                               className="space-y-2 rounded-lg border border-gray-700 p-3"
                             >
+                              <label className="block text-sm">Concepto del catálogo
+                                <select className={control} value={c.codigo || ""} disabled={!!c.codigoLegal} onChange={e => {
+                                  const elegido = data.catalogoNomina?.conceptos.find((item: any) => item.codigo === e.target.value);
+                                  setConceptos(cs => cs.map((item, j) => j === i ? { ...item, codigo: elegido?.codigo || "", nombre: elegido?.nombre || "", tipo: elegido?.tipo || item.tipo, unidad: elegido?.unidad || "", cantidad: "" } : item));
+                                }}>
+                                  <option value="">Concepto manual / seleccionar</option>
+                                  {(data.catalogoNomina?.conceptos || []).filter((item: any) => item.activo && (!item.codigoLegal || item.codigo === c.codigo)).map((item: any) => <option key={item.codigo} value={item.codigo}>{item.codigo} · {item.nombre}</option>)}
+                                </select>
+                              </label>
+                              {c.unidad && !c.codigoLegal && <label className="block text-sm">{c.unidad === "HORA" ? "Horas" : c.unidad === "DIA" ? "Días" : "Unidades"} del concepto (opcional)
+                                <input className={control} type="number" min="0" max="99999" step="0.001" value={c.cantidad || ""} onChange={e => setConceptos(cs => cs.map((item, j) => j === i ? { ...item, cantidad: e.target.value } : item))} />
+                                <span className="text-xs text-gray-400">Se imprime en Hora/Día; el importe COP se registra por separado.</span>
+                              </label>}
                               <label>
                                 Tipo
                                 <select
                                   className={control}
                                   value={c.tipo}
-                                  disabled={!!(c as any).codigoLegal}
+                                  disabled={!!(c as any).codigoLegal || !!c.codigo}
                                   onChange={(e) =>
                                     setConceptos((cs) =>
                                       cs.map((x, j) =>
@@ -700,7 +717,7 @@ function Contenido() {
                                   <input
                                     className={control}
                                     value={c[k as keyof typeof c]}
-                                    readOnly={!!(c as any).codigoLegal}
+                                    readOnly={!!(c as any).codigoLegal || (k === "nombre" && !!c.codigo)}
                                     onChange={(e) =>
                                       setConceptos((cs) =>
                                         cs.map((x, j) =>

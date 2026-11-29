@@ -80,12 +80,12 @@ export async function comprobanteNomina(doc: any, firmas: any[], reclamos: any[]
     const ded = (d.conceptos || []).filter((c: any) => c.tipo === 'DEDUCCION');
     const cerrarTabla = () => { borde(x, inicioTabla, half, y - inicioTabla); borde(x + half, inicioTabla, half, y - inicioTabla); };
     for (let i = 0; i < Math.max(dev.length, ded.length, 1); i++) {
-      const h = Math.max(14, ...[dev[i], ded[i]].map(c => c ? medida(c.nombre, half - 145, false, 7.5) + 5 : 14));
+      const h = Math.max(14, ...[dev[i], ded[i]].map(c => c ? Math.max(medida(c.nombre, half - 145, false, 7.5), medida(c.codigo || c.codigoLegal || '—', 34, false, 7)) + 5 : 14));
       if (y + h > 705) { cerrarTabla(); p.addPage(); y = 40; texto('Detalle de nómina — continuación', x, y, w, true, 10); y += 24; encabezado(); inicioTabla = y; }
       for (const [col, c, lista] of [[0, dev[i], dev], [1, ded[i], ded]] as const) {
         const xx = x + col * half;
         if (c) {
-          texto(c.codigoLegal || c.codigo || '—', xx + 5, y + 3, 34, false, 7);
+          texto(c.codigo || c.codigoLegal || '—', xx + 5, y + 3, 34, false, 7);
           texto(c.nombre, xx + 42, y + 3, half - 145, false, 7.5);
           texto(c.cantidad === undefined ? '—' : String(c.cantidad), xx + half - 99, y + 3, 42, false, 7.5, 'center');
           texto(money(c.montoCentavos), xx + half - 54, y + 3, 48, false, 7.5, 'right');

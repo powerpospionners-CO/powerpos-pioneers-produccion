@@ -1,3 +1,5 @@
+import { CONCEPTOS_NOMINA, validarCatalogoNomina, aplicarCatalogoNomina } from './conceptos-nomina';
+import { prepararAportes } from './nomina-aportes';
 import { logoComprobante } from './logo-comprobante';
 import { comprobanteNomina, AVISO_CLAVE_NOMINA } from './comprobante-nomina.pdf';
 import { crearCuentasNomina, abonarNetoNomina } from './nomina-financiera';
@@ -70,6 +72,7 @@ export class PersonalService {
       });
     return {
       cargosEmpresa,
+      catalogoNomina: await this.catalogoNomina(a),
       empleados: empleados.map((e: any) => ({
         ...e,
         cuentaRevision: revisionCuenta(e.datos.cuentaNomina),
@@ -101,6 +104,35 @@ export class PersonalService {
           'El comprobante interno no es el documento soporte de nómina electrónica validado por la DIAN.',
       },
     };
+  }
+  async catalogoNomina(a: ActorPersonal, tx?: any) {
+    const r = (await this.store.listar(a, 'CONFIG_CONCEPTOS', undefined, tx))[0];
+    return { version: r?.version || 0, conceptos: r?.datos.conceptos || CONCEPTOS_NOMINA };
+  }
+  async guardarCatalogoNomina(a: ActorPersonal, d: any) {
+    await this.store.preparar();
+    const conceptos = validarCatalogoNomina(d.conceptos);
+    try {
+      return await this.store.prisma.$transaction(async tx => {
+        const r = (await this.store.listar(a, 'CONFIG_CONCEPTOS', undefined, tx))[0];
+        if ((r?.version || 0) !== d.version) throw new ConflictException('El catálogo cambió; actualiza antes de guardar');
+        const nuevo = r ? await this.store.actualizar(a, r, { conceptos }, r.estado, tx)
+          : await this.store.crear(a, 'CONFIG_CONCEPTOS', { conceptos }, { llave: 'catalogo' }, tx);
+        await this.store.evento(a, nuevo.id, 'CONFIGURAR_CONCEPTOS_NOMINA', {}, tx);
+        return { version: nuevo.version, conceptos };
+      });
+    } catch (e) {
+      if (e?.code === 'P2002') throw new ConflictException('El catálogo cambió; actualiza antes de guardar');
+      throw e;
+    }
+  }
+  async prepararAportesNomina(a: ActorPersonal, d: any) {
+    const catalogo = (await this.catalogoNomina(a)).conceptos;
+    return { conceptos: prepararAportes(d).map(c => {
+      const item = catalogo.find(x => x.codigoLegal === c.codigoLegal && x.activo);
+      if (!item) throw new BadRequestException('Activa salud y pensión en el catálogo de conceptos');
+      return { ...c, codigo: item.codigo, nombre: item.nombre, unidad: item.unidad };
+    }) };
   }
   async afiliacionesEmpresa(a: ActorPersonal, tx?: any) {
     return (
@@ -302,7 +334,7 @@ export class PersonalService {
       texto(d.empleadoId, 'empleado', 36),
       'EMPLEADO',
     );
-    const datos = validarPeriodo(d);
+    const datos = validarPeriodo({ ...d, conceptos: aplicarCatalogoNomina(d.conceptos, (await this.catalogoNomina(a)).conceptos) });
     for (const c of datos.conceptos)
       if (c.soporteId) await this.store.obtener(a, c.soporteId, 'ARCHIVO');
     return this.store.prisma.$transaction(async (tx) => {
