@@ -11,96 +11,113 @@ export function claveComprobante(identificacion: unknown) {
   return clave;
 }
 
-export async function comprobanteNomina(doc: any, firmas: any[], reclamos: any[]): Promise<Buffer> {
+export async function comprobanteNomina(doc: any, firmas: any[], reclamos: any[], logo: Buffer | null = null): Promise<Buffer> {
   const d = doc.datos, e = d.empleado || {}, empresa = d.empresa || {};
   const clave = claveComprobante(e.identificacion);
-  const money = (n: number) => new Intl.NumberFormat('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format((n || 0) / 100);
+  const money = (n: number) => new Intl.NumberFormat('es-CO', { minimumFractionDigits: n % 100 ? 2 : 0, maximumFractionDigits: 2 }).format((n || 0) / 100);
   const totales = totalesNomina(d.conceptos || []);
   return new Promise((resolve, reject) => {
-    const p = new PDFDocument({ size: 'A4', margins: { top: 40, bottom: 60, left: 40, right: 40 }, bufferPages: true,
+    const p = new PDFDocument({ size: 'A4', margins: { top: 34, bottom: 62, left: 34, right: 34 }, bufferPages: true,
       pdfVersion: '1.7ext3', userPassword: clave, ownerPassword: randomBytes(32).toString('hex'),
       permissions: { printing: 'highResolution', modifying: false, copying: false, annotating: false, fillingForms: false, contentAccessibility: true, documentAssembly: false },
       info: { Title: 'Comprobante de nómina', Author: 'PowerPOS' },
     });
     const parts: Buffer[] = [];
     p.on('data', (b: Buffer) => parts.push(b)); p.on('error', reject); p.on('end', () => resolve(Buffer.concat(parts)));
-    const x = 40, w = p.page.width - 80, half = w / 2;
-    const text = (s: string, xx: number, yy: number, width: number, bold = false, size = 9) => p.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size).fillColor('#142d32').text(s, xx, yy, { width, lineGap: 2 });
-    const box = (xx: number, yy: number, ww: number, hh: number, fill?: string) => {
+    const x = 34, w = p.page.width - 68, half = w / 2;
+    const texto = (s: string, xx: number, yy: number, width: number, bold = false, size = 8, align = 'left') => {
+      p.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size).fillColor('#111111').text(s, xx, yy, { width, lineGap: 1, align });
+    };
+    const medida = (s: string, width: number, bold = false, size = 8) => p.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size).heightOfString(s, { width, lineGap: 1 });
+    const borde = (xx: number, yy: number, ww: number, hh: number, fill?: string) => {
       p.save(); if (fill) p.rect(xx, yy, ww, hh).fill(fill);
-      p.rect(xx, yy, ww, hh).lineWidth(0.5).strokeColor('#b8c3c5').stroke(); p.restore();
+      p.rect(xx, yy, ww, hh).lineWidth(0.45).strokeColor('#8a8a8a').stroke(); p.restore();
     };
-    text(empresa.nombreLegal || empresa.nombre || 'Empresa', x, 40, w, true, 14);
-    let y = p.y + 5;
-    text(`NIT: ${empresa.nit || 'No registrado'}${empresa.direccion ? '  ·  ' + empresa.direccion : ''}`, x, y, w, false, 8);
-    y = p.y + 14;
-    p.moveTo(x, y).lineTo(x + w, y).lineWidth(2).strokeColor('#fa6900').stroke();
-    text('COMPROBANTE DE NÓMINA', x, y + 14, w, true, 15); y = p.y + 15;
+    if (logo) p.image(logo, x, 38, { fit: [165, 65], align: 'left', valign: 'center' });
+    texto(empresa.nombreLegal || empresa.nombre || 'Empresa', logo ? x + 200 : x, 45, logo ? w - 200 : w, true, 10, logo ? 'right' : 'left');
+    texto(`NIT: ${empresa.nit || 'No registrado'}`, logo ? x + 200 : x, p.y + 5, logo ? w - 200 : w, false, 8, logo ? 'right' : 'left');
+    let y = Math.max(130, p.y + 24);
+    texto('Comprobante de pago de nómina.', x, y, w, true, 12, 'center'); y = p.y + 14;
     const cuenta = d.cuentaDestino;
-    const datos = [
-      ['Nombres y apellidos', e.nombre || 'No registrado', 'Documento', e.identificacion || ''],
-      ['Cargo', e.cargo || 'No registrado', 'Ingreso', e.ingreso || 'No registrado'],
-      ['Básico mensual', e.salarioCentavos ? '$ ' + money(e.salarioCentavos) : 'No registrado', 'EPS', e.eps || 'No registrada'],
-      ['Banco / medio', cuenta?.banco || d.medio || 'No registrado', 'Fondo de pensión', e.fondoPensiones || 'No registrado'],
-      ['Cuenta de destino', cuenta ? `${cuenta.tipo} · terminada en ${cuenta.terminacion}` : 'No aplica / no registrada', 'Frecuencia', e.frecuencia || 'No registrada'],
+    const datos: string[][] = [
+      ['Nombres y Apellidos:', e.nombre || 'No registrado', 'Cargo:', e.cargo || 'No registrado'],
+      ['Número de documento:', e.identificacion || '', 'Fecha de ingreso:', e.ingreso || 'No registrada'],
+      ['Básico Mes:', e.salarioCentavos ? money(e.salarioCentavos) : 'No registrado', 'EPS:', e.eps || 'No registrada'],
+      ['Periodicidad:', e.frecuencia || 'No registrada', 'Fondo de pensión:', e.fondoPensiones || 'No registrado'],
+      ['Banco:', cuenta?.banco || 'No aplica / no registrado', 'Fecha del pago:', d.fechaPago || ''],
+      ['Tipo de cuenta:', cuenta?.tipo || 'No aplica', 'Medio de pago:', d.medio || 'No registrado'],
+      ['Cuenta:', cuenta ? `Terminada en ${cuenta.terminacion}` : 'No aplica / no registrada', 'Estado:', String(doc.estado).replace(/_/g, ' ')],
     ];
+    // Un único recuadro, con etiquetas en negrita y valores alineados, como la referencia.
+    let inicioBloque = y;
+    const anchoEtiqueta = 111, anchoValor = half - anchoEtiqueta - 10;
     for (const [l1, v1, l2, v2] of datos) {
-      p.font('Helvetica').fontSize(9);
-      const h = Math.max(p.heightOfString(`${l1}: ${v1}`, { width: half - 16 }), p.heightOfString(`${l2}: ${v2}`, { width: half - 16 })) + 14;
-      if (y + h > 700) { p.addPage(); y = 44; }
-      box(x, y, half, h); box(x + half, y, half, h);
-      text(`${l1}: ${v1}`, x + 8, y + 6, half - 16); text(`${l2}: ${v2}`, x + half + 8, y + 6, half - 16); y += h;
+      const h = Math.max(13, medida(v1, anchoValor) + 3, medida(v2, anchoValor) + 3);
+      if (y + h > 690) { borde(x, inicioBloque, w, y - inicioBloque + 4); p.addPage(); y = 42; inicioBloque = y; }
+      texto(l1, x + 5, y + 4, anchoEtiqueta - 6, true); texto(v1, x + anchoEtiqueta, y + 4, anchoValor);
+      texto(l2, x + half + 5, y + 4, anchoEtiqueta - 6, true); texto(v2, x + half + anchoEtiqueta, y + 4, anchoValor); y += h;
     }
-    if (y + 100 > 700) { p.addPage(); y = 44; }
-    y += 14; box(x, y, w, 28, '#edf2f3');
-    text(`Desde: ${d.desde}     Hasta: ${d.hasta}     Pago real: ${d.fechaPago}`, x + 8, y + 8, w - 16, true, 9); y += 42;
-    const heading = () => {
-      for (const [col, titulo] of [[0, 'DEVENGADOS'], [1, 'DEDUCCIONES']] as const) {
-        const xx = x + col * half;
-        box(xx, y, half, 24, '#e8eff0'); text(titulo, xx + 7, y + 7, half - 14, true);
-        box(xx, y + 24, half, 22, '#f5f7f7');
-        text('Código', xx + 7, y + 31, 42, true, 8); text('Concepto', xx + 51, y + 31, half - 125, true, 8); text('Valor COP', xx + half - 72, y + 31, 65, true, 8);
+    borde(x, inicioBloque, w, y - inicioBloque + 8); y += 24;
+    if (y + 115 > 700) { p.addPage(); y = 42; }
+    borde(x, y, w, 15);
+    const mes = String(d.desde || '').slice(5, 7), anio = String(d.desde || '').slice(0, 4);
+    texto(`Año: ${anio}`, x + 60, y + 3, 120); texto(`Mes: ${mes}`, x + half - 30, y + 3, 90);
+    texto(`Período: ${String(d.desde || '').slice(8)} al ${String(d.hasta || '').slice(8)}`, x + w - 155, y + 3, 145);
+    y += 29; borde(x, y, w, 16);
+    texto(`Desde: ${d.desde}`, x + 18, y + 3, half - 24, true); texto(`Hasta: ${d.hasta}`, x + half, y + 3, half - 18, true, 8, 'right');
+    y += 29; borde(x, y, w, 15); texto('DETALLES', x, y + 3, w, true, 9, 'center'); y += 27;
+    const encabezado = () => {
+      for (let col = 0; col < 2; col++) {
+        const xx = x + col * half; borde(xx, y, half, 31, '#f1f1f1');
+        texto(col ? 'DEDUCCIONES' : 'DEVENGADO', xx + 5, y + 4, half - 10, true);
+        texto('Código', xx + 5, y + 18, 34, true, 7.5); texto('Concepto', xx + 42, y + 18, half - 145, true, 7.5);
+        texto('Hora/Día', xx + half - 99, y + 18, 42, true, 7.5); texto('Valor', xx + half - 54, y + 18, 48, true, 7.5, 'right');
       }
-      y += 46;
+      y += 31;
     };
-    heading();
+    encabezado(); let inicioTabla = y;
     const dev = (d.conceptos || []).filter((c: any) => c.tipo === 'DEVENGADO');
     const ded = (d.conceptos || []).filter((c: any) => c.tipo === 'DEDUCCION');
+    const cerrarTabla = () => { borde(x, inicioTabla, half, y - inicioTabla); borde(x + half, inicioTabla, half, y - inicioTabla); };
     for (let i = 0; i < Math.max(dev.length, ded.length, 1); i++) {
-      p.font('Helvetica').fontSize(8);
-      const h = Math.max(26, ...[dev[i], ded[i]].map(c => c ? p.heightOfString(c.nombre, { width: half - 127 }) + 14 : 26));
-      if (y + h > 710) { p.addPage(); y = 44; text('DETALLE DE NÓMINA · CONTINUACIÓN', x, y, w, true, 11); y += 28; heading(); }
+      const h = Math.max(14, ...[dev[i], ded[i]].map(c => c ? medida(c.nombre, half - 145, false, 7.5) + 5 : 14));
+      if (y + h > 705) { cerrarTabla(); p.addPage(); y = 40; texto('Detalle de nómina — continuación', x, y, w, true, 10); y += 24; encabezado(); inicioTabla = y; }
       for (const [col, c, lista] of [[0, dev[i], dev], [1, ded[i], ded]] as const) {
-        const xx = x + col * half; box(xx, y, half, h);
+        const xx = x + col * half;
         if (c) {
-          text(c.codigoLegal || '—', xx + 7, y + 7, 42, false, 7);
-          text(c.nombre, xx + 51, y + 7, half - 127, false, 8);
-          p.font('Helvetica').fontSize(8).fillColor('#142d32').text(money(c.montoCentavos), xx + half - 75, y + 7, { width: 68, align: 'right' });
-        } else if (!lista.length && i === 0) text('Sin conceptos registrados', xx + 7, y + 7, half - 14, false, 8);
+          texto(c.codigoLegal || c.codigo || '—', xx + 5, y + 3, 34, false, 7);
+          texto(c.nombre, xx + 42, y + 3, half - 145, false, 7.5);
+          texto(c.cantidad === undefined ? '—' : String(c.cantidad), xx + half - 99, y + 3, 42, false, 7.5, 'center');
+          texto(money(c.montoCentavos), xx + half - 54, y + 3, 48, false, 7.5, 'right');
+        } else if (!lista.length && i === 0) texto(col ? 'Sin deducciones registradas' : 'Sin devengados registrados', xx + 5, y + 3, half - 10, false, 7.5);
       }
       y += h;
     }
-    if (y + 145 > 730) { p.addPage(); y = 44; }
-    y += 14;
-    box(x, y, half, 34, '#edf2f3'); box(x + half, y, half, 34, '#edf2f3');
-    text(`TOTAL DEVENGADO: $ ${money(totales.devengado)}`, x + 8, y + 11, half - 16, true);
-    text(`TOTAL DEDUCCIONES: $ ${money(totales.deducido)}`, x + half + 8, y + 11, half - 16, true);
-    y += 46; box(x, y, w, 37, '#fff1e6'); text(`NETO DEL PERÍODO: $ ${money(totales.neto)}`, x + 12, y + 11, w - 24, true, 12);
-    y += 49;
-    text(`VALOR DE ESTE PAGO: $ ${money(d.montoCentavos)}   ·   Abonos anteriores: $ ${money(d.pagadoAnteriorCentavos)}   ·   Saldo: $ ${money(d.saldoTrasAbonoCentavos)}`, x, y, w, true, 9);
-    y = p.y + 12;
-    const parrafo = (s: string, bold = false) => { text(s, x, y, w, bold, 8); y = p.y + 8; };
+    y = Math.max(y + 9, inicioTabla + 72); cerrarTabla();
+    if (y + 90 > 705) { p.addPage(); y = 42; }
+    y += 15; borde(x, y, w, 19);
+    texto(`TOTAL DEVENGADO:   ${money(totales.devengado)}`, x + 18, y + 5, half - 24, true);
+    texto(`TOTAL DEDUCCIONES:   ${money(totales.deducido)}`, x + half + 6, y + 5, half - 18, true);
+    y += 33; borde(x, y, w, 22); texto(`NETO A PAGAR:   ${money(totales.neto)}`, x, y + 6, w, true, 10, 'center');
+    y += 34;
+    texto(`Valor de este pago: ${money(d.montoCentavos)}   ·   Abonos anteriores: ${money(d.pagadoAnteriorCentavos)}   ·   Saldo: ${money(d.saldoTrasAbonoCentavos)}`, x, y, w, false, 7.5, 'center'); y = p.y + 11;
+    const parrafo = (s: string) => { texto(s, x, y, w, false, 7); y = p.y + 5; };
     if (d.referenciaTransferencia) parrafo(`Referencia bancaria: ${d.referenciaTransferencia}`);
-    parrafo(`Estado: ${String(doc.estado).replace(/_/g, ' ')}. ${doc.estado === 'REGISTRADO_SIN_CONFIRMAR' ? 'Registrado por el empleador; el trabajador todavía no ha confirmado la recepción.' : ''}`);
-    for (const c of ded) if (c.fundamento) parrafo(`${c.nombre} — Fundamento: ${c.fundamento}`);
+    if (doc.estado === 'REGISTRADO_SIN_CONFIRMAR') parrafo('Pago registrado por el empleador. El trabajador todavía no ha confirmado su recepción.');
+    for (const c of ded) if (c.fundamento) parrafo(`${c.nombre} — ${c.fundamento}`);
     for (const f of firmas) parrafo(`Confirmación: ${f.nombre} · ${f.fecha} · ${f.metodo}. ${f.aceptacion}`);
     for (const r of reclamos) parrafo(`RECLAMACIÓN: ${r.reclamo} · ${r.fecha}`);
-    parrafo('Valores expresados en COP. Este comprobante no acredita transmisión de nómina electrónica DIAN. Conservarlo o confirmar su recepción no implica renuncia a derechos laborales ni impide presentar diferencias.');
+    parrafo('Valores en COP. Comprobante interno; no acredita transmisión DIAN. Su recepción no implica renuncia a derechos ni impide reclamar diferencias.');
     parrafo(`Referencia: ${doc.id}\nHuella del registro: ${d.documentoHash}`);
     const paginas = p.bufferedPageRange();
     for (let i = 0; i < paginas.count; i++) {
-      p.switchToPage(i); p.page.margins.bottom = 20;
-      p.font('Helvetica').fontSize(8).fillColor('#53696d').text(`CONFIDENCIAL · Página ${i + 1} de ${paginas.count} · Generado con PowerPOS`, x, p.page.height - 39, { width: w, lineBreak: false, align: 'center' });
+      p.switchToPage(i); p.page.margins.bottom = 12;
+      // Marca discreta y pie de empresa, sin insignias de certificación de terceros.
+      p.save(); p.opacity(0.06).rotate(-43, { origin: [p.page.width / 2, p.page.height / 2] });
+      p.font('Helvetica-Bold').fontSize(48).fillColor('#999999').text('CONFIDENCIAL', 55, p.page.height / 2 - 25, { width: w, align: 'center', lineBreak: false }); p.restore();
+      texto(empresa.nombre || empresa.nombreLegal || 'Empresa', x, p.page.height - 57, w - 100, true, 7);
+      if (empresa.direccion) texto(empresa.direccion, x, p.page.height - 45, w - 100, false, 6.5);
+      texto(`Página ${i + 1} de ${paginas.count}`, x + w - 94, p.page.height - 44, 94, true, 7, 'right');
     }
     p.end();
   });

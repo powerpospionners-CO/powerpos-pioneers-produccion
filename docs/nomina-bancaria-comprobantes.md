@@ -45,3 +45,11 @@ Se cifra con AES-256. La clave de apertura es el documento de identidad del empl
 La invitación inicial y el envío posterior a la confirmación adjuntan el PDF cifrado. El correo explica cómo abrirlo, sin incluir el número de identidad. La copia de nómina por correo ya no adjunta el ZIP de evidencias en texto abierto: las constancias se incluyen en el PDF protegido. La descarga administrativa del expediente conserva sus controles de acceso y el paquete de evidencias. Los contratos y políticas conservan su flujo propio; el cambio de formato/cifrado corresponde a los comprobantes de nómina.
 
 El documento es un comprobante interno, no certifica transmisión DIAN ni sustituye PILA. Las descargas regeneradas presentan los datos originales; no inventan deducciones en pagos anteriores recibidos completos.
+
+### Presentación basada en la referencia y logo por empresa
+
+La cabecera muestra el logo propio de la empresa a la izquierda y su identificación legal a la derecha. La ficha laboral usa un único recuadro compacto, con etiquetas en negrita, seguido por año/mes/período, fechas, detalle paralelo de devengados y deducciones (código, concepto, hora/día cuando exista y valor), totales y neto centrado. Se conserva la información del abono, confirmaciones, reclamos y trazabilidad en texto discreto. Incluye marca confidencial y pie de la empresa, sin copiar marcas ni certificaciones de terceros.
+
+Los pagos nuevos conservan la URL del logo del empleador al registrarse. Para pagos anteriores que no lo tenían, se consulta solo el logo de su empresa al generar el PDF, sin cambiar el registro, conceptos o huella original. El archivo se lee exclusivamente del almacén local `uploads/logos`, con límites de tamaño y píxeles, se convierte a PNG y se incorpora al PDF conservando su proporción. No se realizan solicitudes remotas a direcciones introducidas en un logo. Si la empresa no tiene un logo disponible, se mantiene su identificación textual; debe cargarlo desde su configuración para que aparezca.
+
+La apertura con el documento del empleado y el cifrado AES-256 se mantienen. Las columnas vacías no inventan códigos, horas/días, deducciones, cuentas bancarias ni datos de retiro de un trabajador.

@@ -1,5 +1,8 @@
 import { claveComprobante, comprobanteNomina, AVISO_CLAVE_NOMINA } from './comprobante-nomina.pdf';
 import { PersonalService } from './personal.service';
+import * as sharpModule from 'sharp';
+const sharp = (sharpModule.default || sharpModule) as typeof sharpModule.default;
+import * as logos from './logo-comprobante';
 
 describe('Comprobante de nómina protegido por documento del empleado', () => {
   const doc = { id: 'pago-ficticio', tipo: 'PAGO', estado: 'RECIBIDO_FIRMADO', datos: {
@@ -20,6 +23,24 @@ describe('Comprobante de nómina protegido por documento del empleado', () => {
     expect(bytes).toContain('/Encrypt'); expect(bytes).toContain('/AESV3');
     expect(bytes).not.toContain('PERSONA FICTICIA PRIVADA');
     expect(bytes).not.toContain('001122334');
+  });
+  it('incorpora el logo como imagen y conserva la protección', async () => {
+    const logo = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#ff6a00' } }).png().toBuffer();
+    const bytes = (await comprobanteNomina(doc, [], [], logo)).toString('latin1');
+    expect(bytes).toContain('/Subtype /Image');
+    expect(bytes).toContain('/Encrypt');
+  });
+  it('para un comprobante anterior obtiene únicamente el logo de su empresa, sin cambiar la fotografía del pago', async () => {
+    const antes = JSON.stringify(doc);
+    const consulta = jest.fn().mockResolvedValue({ logo: '/uploads/logos/propio.png' });
+    const lectura = jest.spyOn(logos, 'logoComprobante').mockResolvedValue(null);
+    try {
+      const store: any = { obtener: jest.fn().mockResolvedValue(doc), listar: jest.fn().mockResolvedValue([]), prisma: { empresa: { findUnique: consulta } } };
+      await new PersonalService(store, undefined as any).documento({ id: 1, empresaId: 2, sucursalId: 3 }, doc.id);
+      expect(consulta).toHaveBeenCalledWith({ where: { id: 2 }, select: { logo: true } });
+      expect(lectura).toHaveBeenCalledWith('/uploads/logos/propio.png');
+      expect(JSON.stringify(doc)).toBe(antes);
+    } finally { lectura.mockRestore(); }
   });
   it('la copia final de un pago adjunta el PDF cifrado y evita enviar evidencias personales en un ZIP abierto', async () => {
     const store: any = { obtener: jest.fn().mockResolvedValue(doc), listar: jest.fn().mockResolvedValue([{ datos: { copiaCorreo: true, email: 'ficticio@example.com' } }]), crear: jest.fn() };

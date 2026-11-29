@@ -1,3 +1,4 @@
+import { logoComprobante } from './logo-comprobante';
 import { comprobanteNomina, AVISO_CLAVE_NOMINA } from './comprobante-nomina.pdf';
 import { crearCuentasNomina, abonarNetoNomina } from './nomina-financiera';
 import {
@@ -418,7 +419,7 @@ export class PersonalService {
       }
       const empresaRegistrada = await tx.empresa.findUnique({
         where: { id: a.empresaId },
-        select: { nombre: true, nit: true, direccion: true },
+        select: { nombre: true, nit: true, direccion: true, logo: true },
       });
       const privacidad = (
         await this.store.listar(a, 'CONFIG', undefined, tx)
@@ -1218,7 +1219,16 @@ export class PersonalService {
       reclamos = (await this.store.listar(a, 'RECLAMO', id)).map(
         (f: any) => f.datos,
       );
-    if (doc.tipo === 'PAGO') return { doc, pdf: await comprobanteNomina(doc, firmas, reclamos), firmas, reclamos };
+    if (doc.tipo === 'PAGO') {
+      // Los pagos nuevos conservan la URL del logo en su fotografía. Para los
+      // anteriores, solo se toma el logo actual de la empresa autenticada;
+      // los datos financieros y el documentoHash del pago no se modifican.
+      let urlLogo = doc.datos.empresa?.logo;
+      if (!urlLogo && this.store.prisma?.empresa) {
+        urlLogo = (await this.store.prisma.empresa.findUnique({ where: { id: a.empresaId }, select: { logo: true } }))?.logo;
+      }
+      return { doc, pdf: await comprobanteNomina(doc, firmas, reclamos, await logoComprobante(urlLogo)), firmas, reclamos };
+    }
     const pdf = await new Promise<Buffer>((resolve, reject) => {
       const p = new PDFDocument({
         size: 'A4',
