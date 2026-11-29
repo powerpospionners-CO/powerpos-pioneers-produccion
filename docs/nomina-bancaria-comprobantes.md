@@ -53,3 +53,13 @@ La cabecera muestra el logo propio de la empresa a la izquierda y su identificac
 Los pagos nuevos conservan la URL del logo del empleador al registrarse. Para pagos anteriores que no lo tenían, se consulta solo el logo de su empresa al generar el PDF, sin cambiar el registro, conceptos o huella original. El archivo se lee exclusivamente del almacén local `uploads/logos`, con límites de tamaño y píxeles, se convierte a PNG y se incorpora al PDF conservando su proporción. No se realizan solicitudes remotas a direcciones introducidas en un logo. Si la empresa no tiene un logo disponible, se mantiene su identificación textual; debe cargarlo desde su configuración para que aparezca.
 
 La apertura con el documento del empleado y el cifrado AES-256 se mantienen. Las columnas vacías no inventan códigos, horas/días, deducciones, cuentas bancarias ni datos de retiro de un trabajador.
+
+## Catálogo de conceptos y códigos internos
+
+En Personal y pagos → Períodos y pagos → Catálogo de conceptos y códigos de nómina, cada empresa/sede tiene su catálogo propio cifrado y auditado. Inicialmente incluye SAL001 (salario), TRA001 (auxilio de transporte), EXT001 (horas extras), VAC001, CES001, INT001, PRI001 y los aportes SALUD/PENSION del asistente. Son identificadores internos de PowerPOS; no se presentan como códigos universales, DIAN o PUC ni se copian los códigos de otro empleador.
+
+El administrador puede crear conceptos, editar códigos/nombres/unidades o desactivarlos para períodos futuros. La versión del catálogo evita sobrescribir cambios concurrentes. Salud y pensión mantienen su identidad de cálculo y no se pueden convertir en devengados ni duplicar. Los códigos de presentación pueden personalizarse.
+
+Al seleccionar un concepto se toma su código, nombre, tipo y unidad del catálogo de esa sede. El valor COP se registra y revisa por separado; una cantidad de horas/días no recalcula por sí misma el importe. La cantidad admite hasta tres decimales y se imprime en Hora/Día. El período conserva su propia fotografía: los cambios posteriores al catálogo no modifican el código, nombre, cantidad ni valor ya guardados.
+
+El auxilio de transporte se selecciona como devengado independiente del salario básico y aparece en su propia línea del PDF. No se divide automáticamente un salario histórico ni se agrega un auxilio que no fue registrado. Los períodos antiguos sin códigos conservan su información; no se les atribuyen retroactivamente códigos ni horas/días inventados.

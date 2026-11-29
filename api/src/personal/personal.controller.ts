@@ -1,4 +1,3 @@
-import { prepararAportes } from './nomina-aportes';
 import {
   Body,
   Controller,
@@ -49,7 +48,10 @@ export class PersonalController {
     private documentos: DocumentosEmpresaService,
   ) {}
   @Post('aportes/preparar')
-  prepararAportes(@Body() d: any) { return { conceptos: prepararAportes(d) }; }
+  prepararAportes(@Request() r: any, @Body() d: any) { return this.service.prepararAportesNomina(r.user, d); }
+
+  @Post('conceptos-nomina')
+  guardarConceptos(@Request() r: any, @Body() d: any) { return this.service.guardarCatalogoNomina(r.user, d); }
 
   @Post('afiliaciones-empresa') guardarAfiliacionesEmpresa(
     @Request() r: any,

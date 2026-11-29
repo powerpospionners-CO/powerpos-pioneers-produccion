@@ -114,6 +114,12 @@ export function validarPeriodo(d: any) {
       throw new BadRequestException(
         'Cada concepto debe tener un importe positivo',
       );
+    const codigo = c.codigo === undefined || c.codigo === '' ? undefined : texto(c.codigo, 'código', 12).toUpperCase();
+    if (codigo && !/^[A-Z][A-Z0-9_-]{1,11}$/.test(codigo)) throw new BadRequestException('Código de concepto inválido');
+    const cantidad = c.cantidad === undefined || c.cantidad === '' ? undefined : Number(c.cantidad);
+    if (cantidad !== undefined && (!['number', 'string'].includes(typeof c.cantidad) || !Number.isFinite(cantidad) || cantidad < 0 || cantidad > 99999 || Math.abs(cantidad * 1000 - Math.round(cantidad * 1000)) > 0.00001))
+      throw new BadRequestException('Usa una cantidad válida con máximo tres decimales');
+    if (c.unidad && !['HORA', 'DIA', 'UNIDAD'].includes(c.unidad)) throw new BadRequestException('Unidad de concepto inválida');
     let legal: any = null;
     if (c.codigoLegal !== undefined) {
       if (c.tipo !== 'DEDUCCION' || !['SALUD', 'PENSION'].includes(c.codigoLegal) || legales.has(c.codigoLegal))
@@ -131,6 +137,9 @@ export function validarPeriodo(d: any) {
       tipo: c.tipo,
       nombre: legal ? (c.codigoLegal === 'SALUD' ? 'Salud del trabajador (4%)' : 'Pensión del trabajador (4%)') : texto(c.nombre, 'concepto'),
       montoCentavos,
+      ...(codigo ? { codigo } : {}),
+      ...(cantidad !== undefined ? { cantidad } : {}),
+      ...(c.unidad ? { unidad: c.unidad } : {}),
       ...(legal ? legal : c.tipo === 'DEDUCCION'
         ? {
             fundamento: texto(c.fundamento, 'fundamento de la deducción', 1000),
