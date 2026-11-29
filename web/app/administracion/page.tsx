@@ -405,8 +405,8 @@ function Controles() {
                 <p className="rounded-lg border border-amber-800 bg-amber-950/30 p-3 text-sm text-amber-200">
                   Registra únicamente obligaciones o cartera que todavía no
                   estén contabilizadas como pagos o recaudos. Este control es
-                  independiente del POS y de Compras; no vuelvas a registrar sus
-                  ventas o compras pagadas. Los abonos generan movimientos de
+                  conserva los vínculos del POS, Compras y los nuevos períodos de Personal; no vuelvas a registrar sus
+                  ventas, compras o nóminas como cuentas manuales. Los abonos generan movimientos de
                   dinero y no modifican el inventario.
                 </p>
                 <form
@@ -490,6 +490,7 @@ function Controles() {
                 <div className="grid gap-3 md:grid-cols-2">
                   {cuentas.map((c) => (
                     <article key={c.id} className={panel}>
+                      <p className="text-xs text-gray-400">Cuenta #{c.id}</p>
                       <h2 className="font-semibold">
                         {c.tipo === "PAGAR" ? "Pagar a" : "Cobrar a"}{" "}
                         {c.tercero}
@@ -512,7 +513,7 @@ function Controles() {
                             ? "Saldada"
                             : "Pendiente"}
                       </p>
-                      {!c.anulada && Number(c.saldo) > 0 && (
+                      {!c.anulada && Number(c.saldo) > 0 && !c.documento.startsWith("personal-neto:") && (
                         <button
                           type="button"
                           disabled={ocupado}
@@ -526,7 +527,10 @@ function Controles() {
                           Registrar abono
                         </button>
                       )}
+                      {c.documento.startsWith("personal-neto:") && <p className="mt-2 text-sm text-orange-300">El pago al empleado se registra desde Personal y pagos para generar su comprobante.</p>}
+                      {c.documento.startsWith("personal-deduccion:") && <p className="mt-2 text-sm text-amber-200">Deducción pendiente de entregar. Registra el abono únicamente después del pago real al destinatario correspondiente; este registro no transmite PILA.</p>}
                       {!c.anulada &&
+                        !c.documento.startsWith("personal-") &&
                         !c.compraGastoId &&
                         !c.abonos.length &&
                         usuario?.rol === "ADMIN_EMPRESA" && (

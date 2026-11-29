@@ -1,3 +1,4 @@
+import { prepararAportes } from './nomina-aportes';
 import {
   Body,
   Controller,
@@ -47,6 +48,9 @@ export class PersonalController {
     private editor: ContratoEditorService,
     private documentos: DocumentosEmpresaService,
   ) {}
+  @Post('aportes/preparar')
+  prepararAportes(@Body() d: any) { return { conceptos: prepararAportes(d) }; }
+
   @Post('afiliaciones-empresa') guardarAfiliacionesEmpresa(
     @Request() r: any,
     @Body() d: any,

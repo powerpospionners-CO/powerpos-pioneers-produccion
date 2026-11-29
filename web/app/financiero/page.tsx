@@ -189,7 +189,7 @@ export default function FinancieroPage() {
   };
 
   const categorias = [
-    'VENTA', 'COMPRA_INSUMOS', 'NOMINA', 'SERVICIOS',
+    'COMPRA_INSUMOS', 'NOMINA', 'SERVICIOS',
     'ARRIENDO', 'MANTENIMIENTO', 'IMPUESTOS', 'OTROS'
   ];
 
@@ -294,6 +294,7 @@ export default function FinancieroPage() {
               <div className={`text-2xl font-bold ${(resumen?.utilidad || 0) >= 0 ? 'text-green-400' : 'text-red-400'}`}>
                 ${resumen?.utilidad?.toLocaleString() || 0}
               </div>
+              <p className="mt-1 text-xs text-gray-400">Incluye obligaciones registradas. Sus abonos no vuelven a generar gasto.</p>
             </div>
 
             <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
@@ -428,7 +429,7 @@ export default function FinancieroPage() {
             ) : (
               <div className="divide-y divide-gray-800">
                 {movimientosFiltrados.map((mov) => {
-                  const esEditable = mov.tipo === 'EGRESO' && !mov.pedidoId && !mov.compraGastoId;
+                  const esEditable = mov.tipo === 'EGRESO' && !mov.protegido && !mov.pedidoId && !mov.compraGastoId;
                   return (
                     <div key={mov.id} className="p-4 flex items-center justify-between">
                       <div className="flex items-center gap-3">

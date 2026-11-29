@@ -7,6 +7,7 @@ import api from "@/lib/api";
 import AuthGuard from "@/components/AuthGuard";
 import Navbar from "@/components/Navbar";
 import DocumentosEmpresa from "@/components/DocumentosEmpresa";
+import AportesNomina from "@/components/AportesNomina";
 import PagoNomina from "@/components/PagoNomina";
 import EditorContratos from "@/components/EditorContratos";
 import { useAuthStore } from "@/store/authStore";
@@ -209,7 +210,7 @@ function Contenido() {
     [accion, setAccion] = useState<Registro | null>(null),
     [historial, setHistorial] = useState<any>(null),
     [ocupado, setOcupado] = useState(false),
-    [conceptos, setConceptos] = useState([
+    [conceptos, setConceptos] = useState<any[]>([
       {
         tipo: "DEVENGADO",
         nombre: "Salario del periodo",
@@ -644,12 +645,18 @@ function Contenido() {
                       <div className="grid gap-6 lg:grid-cols-2">
                         <section className="space-y-4">
                           <h2 className="text-xl">Conceptos del periodo</h2>
+                          <p className="text-sm text-gray-400">Los comprobantes PDF se abren con el documento de identidad del empleado, sin puntos, espacios ni guiones. El correo explica cómo abrirlos sin mostrar su número.</p>
                           <p className="text-sm text-gray-400">
                             Valores del periodo, no del mes completo. Incluye
                             las novedades, aportes y retenciones que determine
                             el responsable de nómina. No se calculan
-                            automáticamente.
+                            automáticamente, salvo los aportes preparados con el asistente de abajo.
                           </p>
+                          <AportesNomina onAplicar={(aportes) => setConceptos((cs) => [
+                            ...cs.filter((c: any) => !c.codigoLegal), ...aportes,
+                          ])} />
+                          <p className="text-sm font-semibold">Devengado: {money(conceptos.filter(c => c.tipo === "DEVENGADO").reduce((n, c) => n + Math.round(Number(c.monto || 0) * 100), 0))} · Deducciones: {money(conceptos.filter(c => c.tipo === "DEDUCCION").reduce((n, c) => n + Math.round(Number(c.monto || 0) * 100), 0))} · Neto: {money(conceptos.reduce((n, c) => n + (c.tipo === "DEVENGADO" ? 1 : -1) * Math.round(Number(c.monto || 0) * 100), 0))}</p>
+                          {!conceptos.some(c => c.tipo === "DEDUCCION") && <p role="alert" className="text-sm text-amber-300">Este período no tiene deducciones. El comprobante mostrará cero. Revisa salud, pensión y las demás deducciones aplicables antes de guardarlo.</p>}
                           {conceptos.map((c, i) => (
                             <div
                               key={i}
@@ -660,6 +667,7 @@ function Contenido() {
                                 <select
                                   className={control}
                                   value={c.tipo}
+                                  disabled={!!(c as any).codigoLegal}
                                   onChange={(e) =>
                                     setConceptos((cs) =>
                                       cs.map((x, j) =>
@@ -692,6 +700,7 @@ function Contenido() {
                                   <input
                                     className={control}
                                     value={c[k as keyof typeof c]}
+                                    readOnly={!!(c as any).codigoLegal}
                                     onChange={(e) =>
                                       setConceptos((cs) =>
                                         cs.map((x, j) =>
@@ -704,7 +713,7 @@ function Contenido() {
                                   />
                                 </label>
                               ))}
-                              {c.tipo === "DEDUCCION" && (
+                              {c.tipo === "DEDUCCION" && !(c as any).codigoLegal && (
                                 <label className="block">
                                   Soporte PDF de la deducción
                                   <input
@@ -826,6 +835,7 @@ function Contenido() {
                                     p.datos.pagadoCentavos,
                                 )}
                               </p>
+                              {p.datos.cuentaNetoId && <p className="mt-2 text-sm text-gray-400">Cuenta del neto #{p.datos.cuentaNetoId}. Deducciones por entregar: {(p.datos.cuentasDeduccionesIds || []).length ? "#" + p.datos.cuentasDeduccionesIds.join(", #") : "sin deducciones registradas"}. <a className="text-orange-300 underline" href="/administracion">Revisar cuentas por pagar</a></p>}
                             </article>
                           ))}
                         </section>

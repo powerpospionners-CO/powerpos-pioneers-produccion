@@ -2,7 +2,7 @@
 
 En **Personal y pagos → Empleados**, el administrador registra banco (por ejemplo Davivienda), tipo de cuenta (ahorros o corriente) y número. El titular es el propio empleado. Los datos se almacenan cifrados en su expediente; las cuentas anteriores no se sustituyen dentro de los pagos ya registrados. El sistema no verifica titularidad contra el banco ni realiza transferencias, y no requiere claves bancarias.
 
-Los conceptos de **Periodos y pagos** se liquidan y revisan antes de registrar el giro. Se incluyen salario, auxilios y recargos como devengados, y cada deducción como concepto separado con fundamento y soporte. No se calculan automáticamente las obligaciones de nómina ni se descuentan nuevamente al registrar el pago. Los aportes del empleador no se introducen como deducciones del empleado.
+Los conceptos de **Periodos y pagos** se liquidan y revisan antes de registrar el giro. Se incluyen salario, auxilios y recargos como devengados, y cada deducción como concepto separado con fundamento y soporte. El asistente permite preparar salud y pensión del trabajador dependiente ordinario al 4% cada una, con un IBC del período expresamente revisado. El servidor verifica el porcentaje y rechaza aportes duplicados o alterados. Los demás conceptos se liquidan y revisan por el responsable de nómina; no se vuelven a descontar al registrar el pago. Los aportes del empleador no se introducen como deducciones del empleado.
 
 ## Flujo
 
@@ -25,3 +25,23 @@ El endpoint anterior de pagos permanece compatible para clientes previos; la int
 ## Verificación
 
 Pruebas unitarias de validación, ceros iniciales, enmascaramiento, revisión de destino, totalización y generación de PDF. La integración sobre bases efímeras PostgreSQL y MariaDB verifica permisos, cambio de cuenta, deducciones, abonos concurrentes/idempotentes, un correo automático con PDF, fallo y reenvío sin duplicar movimientos. Los correos y datos son ficticios; no se opera contra Davivienda.
+
+## Causación y cuentas por pagar
+
+Los períodos nuevos crean, en la misma transacción del expediente, una cuenta por pagar por el neto del trabajador y una por cada deducción. No se genera un movimiento de dinero por crear el período. Las cuentas muestran referencias privadas sin nombre, identificación ni cuenta bancaria del empleado.
+
+El pago desde Personal genera el egreso y el abono a la cuenta del neto conjuntamente. Si el saldo financiero difiere del expediente, se bloquea la operación para conciliarla. Los abonos no vuelven a generar gasto: tanto el resumen Financiero como los estados financieros reconocen las obligaciones del período y excluyen sus pagos de un segundo reconocimiento del gasto.
+
+Las deducciones quedan pendientes hasta registrar su entrega real en Administración, con soporte y referencia; no se transmiten ni se pagan a PILA automáticamente. El vencimiento inicial usa la fecha programada de nómina como fecha de seguimiento interno; no calcula el calendario PILA. Los aportes patronales, prestaciones y otras obligaciones deben liquidarse y registrarse por separado. Las cuentas del neto solo se pagan desde Personal; no se pueden anular cuentas laborales desde Administración.
+
+Los períodos y comprobantes anteriores no se recalculan ni se cambian retroactivamente. Si un empleado recibió el pago completo, no se agregan descuentos ficticios al comprobante. La incorporación de obligaciones históricas exige una conciliación específica para evitar duplicar gastos ya registrados.
+
+## Formato y protección del comprobante
+
+El PDF de nómina usa los datos de la empresa y la fotografía del empleado de ese pago, con cargo, ingreso, básico mensual, EPS, fondo de pensión y destino bancario enmascarado cuando estén registrados. Presenta devengados y deducciones en columnas, sus totales, el neto del período, el valor del abono y el saldo. No incluye datos de retiro ficticios en un pago ordinario ni copia marcas de terceros.
+
+Se cifra con AES-256. La clave de apertura es el documento de identidad del empleado del comprobante, conservando ceros iniciales y quitando puntos, espacios y guiones. Una identificación ausente impide generar el comprobante protegido; nunca se crea una clave vacía. La clave de propietario es aleatoria y no se reutiliza la cédula para permitir modificaciones.
+
+La invitación inicial y el envío posterior a la confirmación adjuntan el PDF cifrado. El correo explica cómo abrirlo, sin incluir el número de identidad. La copia de nómina por correo ya no adjunta el ZIP de evidencias en texto abierto: las constancias se incluyen en el PDF protegido. La descarga administrativa del expediente conserva sus controles de acceso y el paquete de evidencias. Los contratos y políticas conservan su flujo propio; el cambio de formato/cifrado corresponde a los comprobantes de nómina.
+
+El documento es un comprobante interno, no certifica transmisión DIAN ni sustituye PILA. Las descargas regeneradas presentan los datos originales; no inventan deducciones en pagos anteriores recibidos completos.

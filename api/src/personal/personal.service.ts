@@ -1,3 +1,5 @@
+import { comprobanteNomina, AVISO_CLAVE_NOMINA } from './comprobante-nomina.pdf';
+import { crearCuentasNomina, abonarNetoNomina } from './nomina-financiera';
 import {
   ConflictException,
   BadRequestException,
@@ -13,7 +15,6 @@ import {
   cuentaResumida,
   empleadoDocumental,
   revisionCuenta,
-  totalesNomina,
 } from './nomina-bancaria';
 import { claveCargo } from './perfiles-cargo';
 import { enlacePolitica, pdfPolitica } from './documentos-empresa.service';
@@ -332,6 +333,8 @@ export class PersonalService {
         },
         tx,
       );
+      const cuentas = await crearCuentasNomina(tx, a, p);
+      const vinculado = await this.store.actualizar(a, p, { ...p.datos, ...cuentas }, p.estado, tx);
       await this.store.evento(
         a,
         p.id,
@@ -339,7 +342,7 @@ export class PersonalService {
         { revisionPor: a.id },
         tx,
       );
-      return p;
+      return vinculado;
     });
   }
   async pago(a: ActorPersonal, d: any) {
@@ -444,6 +447,7 @@ export class PersonalService {
         a.sucursalId,
         tx,
       );
+      await abonarNetoNomina(tx, a, p, movimiento.id, monto, idempotencia);
       const snapshot = {
         empresa,
         empleado: p.datos.empleado,
@@ -937,7 +941,7 @@ export class PersonalService {
         doc.tipo === 'PAGO'
           ? 'Comprobante de pago de nómina para revisar'
           : 'Contrato y política de privacidad para revisar',
-        `Tienes un documento de tu empleador para revisar. ${avisoPolitica} Nadie debe firmar por ti. Abre ${base}/personal/firma#empresa=${a.empresaId}&sede=${a.sucursalId}&token=${token}\nEl enlace vence en 7 días. No compartas los códigos. Puedes pedir una copia en papel sin firmar electrónicamente.`,
+        `Tienes un documento de tu empleador para revisar. ${avisoPolitica} ${doc.tipo === 'PAGO' ? AVISO_CLAVE_NOMINA : ''} Nadie debe firmar por ti. Abre ${base}/personal/firma#empresa=${a.empresaId}&sede=${a.sucursalId}&token=${token}\nEl enlace vence en 7 días. No compartas los códigos. Puedes pedir una copia en papel sin firmar electrónicamente.`,
         adjuntos.length ? adjuntos : undefined,
       );
     } catch (error) {
@@ -1214,6 +1218,7 @@ export class PersonalService {
       reclamos = (await this.store.listar(a, 'RECLAMO', id)).map(
         (f: any) => f.datos,
       );
+    if (doc.tipo === 'PAGO') return { doc, pdf: await comprobanteNomina(doc, firmas, reclamos), firmas, reclamos };
     const pdf = await new Promise<Buffer>((resolve, reject) => {
       const p = new PDFDocument({
         size: 'A4',
@@ -1234,48 +1239,6 @@ export class PersonalService {
         .text(
           `Estado: ${doc.estado}\nReferencia: ${doc.id}\nEmpresa: ${doc.datos.empresa?.nombreLegal || doc.datos.empresa?.nombre}\nNIT: ${doc.datos.empresa?.nit}\nEmpleado: ${doc.datos.empleado?.nombre}\nIdentificacion: ${doc.datos.empleado?.identificacion}`,
         );
-      if (doc.tipo === 'PAGO')
-        p.moveDown().text(
-          `Periodo: ${doc.datos.desde} al ${doc.datos.hasta}\nFecha real del pago: ${doc.datos.fechaPago}\nImporte de este abono: COP ${(doc.datos.montoCentavos / 100).toFixed(2)}\nNeto del periodo: COP ${(doc.datos.netoPeriodoCentavos / 100).toFixed(2)}\nAbonos anteriores registrados: COP ${(doc.datos.pagadoAnteriorCentavos / 100).toFixed(2)}\nSaldo tras este abono: COP ${(doc.datos.saldoTrasAbonoCentavos / 100).toFixed(2)}\nMedio: ${doc.datos.medio}\nEste comprobante no acredita transmision DIAN.`,
-        );
-      if (doc.tipo === 'PAGO') {
-        p.moveDown().text(
-          'Conceptos revisados del periodo (este comprobante puede ser un abono parcial):',
-        );
-        const totales = totalesNomina(doc.datos.conceptos || []);
-        for (const tipo of ['DEVENGADO', 'DEDUCCION']) {
-          p.moveDown()
-            .font('Helvetica-Bold')
-            .text(tipo === 'DEVENGADO' ? 'DEVENGADOS' : 'DEDUCCIONES');
-          p.font('Helvetica');
-          const conceptos = (doc.datos.conceptos || []).filter(
-            (c: any) => c.tipo === tipo,
-          );
-          if (!conceptos.length) p.text('Sin conceptos registrados.');
-          for (const c of conceptos) {
-            p.text(`${c.nombre}: COP ${(c.montoCentavos / 100).toFixed(2)}`);
-            if (c.fundamento)
-              p.fontSize(9).text(`Fundamento: ${c.fundamento}`).fontSize(10);
-          }
-        }
-        p.moveDown()
-          .font('Helvetica-Bold')
-          .text(
-            `Total devengado: COP ${(totales.devengado / 100).toFixed(2)}\nTotal deducido: COP ${(totales.deducido / 100).toFixed(2)}\nNeto del periodo: COP ${(totales.neto / 100).toFixed(2)}\nValor de este pago: COP ${(doc.datos.montoCentavos / 100).toFixed(2)}`,
-          )
-          .font('Helvetica');
-        const cuenta = doc.datos.cuentaDestino;
-        if (cuenta)
-          p.moveDown().text(
-            `Destino declarado: ${cuenta.banco} · ${cuenta.tipo} · cuenta terminada en ${cuenta.terminacion}\nTitular: ${cuenta.titular}`,
-          );
-        if (doc.datos.referenciaTransferencia)
-          p.text(`Referencia bancaria: ${doc.datos.referenciaTransferencia}`);
-        if (doc.estado === 'REGISTRADO_SIN_CONFIRMAR')
-          p.moveDown().text(
-            'REGISTRADO POR EL EMPLEADOR. EL TRABAJADOR TODAVIA NO HA CONFIRMADO LA RECEPCION.',
-          );
-      }
       p.moveDown().text(`SHA-256 del documento: ${doc.datos.documentoHash}`);
       for (const f of firmas)
         p.moveDown().text(
@@ -1387,11 +1350,11 @@ export class PersonalService {
     await this.enviar(
       confirmacion.datos.email,
       'Copia de tu documento laboral',
-      'Adjuntamos el documento y sus evidencias. Conserva esta copia. Puedes presentar diferencias al responsable de tu empresa.',
+      doc.tipo === 'PAGO' ? `Adjuntamos tu comprobante y las constancias de confirmación incluidas en el PDF. ${AVISO_CLAVE_NOMINA} Conserva esta copia. Puedes presentar diferencias al responsable de tu empresa.` : 'Adjuntamos el documento y sus evidencias. Conserva esta copia. Puedes presentar diferencias al responsable de tu empresa.',
       [
         {
-          filename: 'documento-laboral.zip',
-          content: await this.paquete(a, id),
+          filename: doc.tipo === 'PAGO' ? 'comprobante-pago.pdf' : 'documento-laboral.zip',
+          content: doc.tipo === 'PAGO' ? await this.original(a, id) : await this.paquete(a, id),
         },
       ],
     );

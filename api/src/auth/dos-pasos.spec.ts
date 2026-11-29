@@ -211,7 +211,7 @@ describe('2FA exigida por la empresa y restablecimiento', () => {
     const original = db.usuario.findUnique;
     const claveSa = await bcrypt.hash('Clave super 1', 4);
     db.usuario.findUnique = async (q: any) => (q.where.id === 50 ? { id: 50, password: claveSa } : original(q));
-    db.auditoria = { create: jest.fn().mockResolvedValue({}) };
+    db.auditoria = { create: jest.fn().mockResolvedValue({}), findFirst: jest.fn().mockResolvedValue(null) };
     await activar(admin);
     await expect(s.restablecerPorSuperadmin(admin as any, 1, 'admin@empresa.co', 'x', '', 'motivo suficiente')).rejects.toThrow('superadministrador');
     await expect(s.restablecerPorSuperadmin(superadmin as any, 1, 'admin@empresa.co', 'x', '', 'corto')).rejects.toThrow('motivo');
@@ -222,7 +222,17 @@ describe('2FA exigida por la empresa y restablecimiento', () => {
     expect(await s.dosPasosActivo(db, 7)).toBe(true);
     await s.restablecerPorSuperadmin(superadmin as any, 1, 'ADMIN@empresa.co', 'Clave super 1', codigosSa[0], 'Perdió el celular y los códigos');
     expect(await s.dosPasosActivo(db, 7)).toBe(false);
-    expect(db.auditoria.create.mock.calls[0][0].data).toMatchObject({ accion: 'RESTABLECER_2FA', usuarioId: 50, detalle: { motivo: 'Perdió el celular y los códigos' } });
+    const sid = await s.crearSesion(db, admin, { ip: '10.0.0.1', agente: 'Chrome' });
+    await expect(s.restablecerPorSuperadmin(superadmin as any, 2, 'admin@empresa.co', 'Clave super 1', codigosSa[1], 'Solicitud del dueño de la empresa', 'OPCIONAL')).rejects.toThrow('no encontrado');
+    await s.restablecerPorSuperadmin(superadmin as any, 1, 'admin@empresa.co', 'Clave super 1', codigosSa[2], 'Solicitud del dueño de la empresa', 'OPCIONAL');
+    expect(await s.dosPasosPendiente(db, admin)).toBe(false);
+    expect((await s.resumen(admin)).dosPasosObligatorio).toBe(false);
+    expect(await s.sesionValida(db, 7, sid)).toBe(false);
+    expect(await s.dosPasosPendiente(db, { ...admin, empresaId: 2 })).toBe(true);
+    expect((await s.resumen(superadmin as any)).dosPasosObligatorio).toBe(true);
+    await s.restablecerPorSuperadmin(superadmin as any, 1, 'admin@empresa.co', 'Clave super 1', codigosSa[3], 'Se restablece la protección obligatoria', 'EXIGIR');
+    expect(await s.dosPasosPendiente(db, admin)).toBe(true);
+    expect(db.auditoria.create.mock.calls.at(-1)[0].data).toMatchObject({ accion: 'RESTABLECER_2FA', usuarioId: 50, detalle: { motivo: 'Se restablece la protección obligatoria', modo: 'EXIGIR' } });
   });
 
   it('bloquea la confirmación tras cinco contraseñas incorrectas', async () => {

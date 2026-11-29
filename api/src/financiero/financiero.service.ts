@@ -1,9 +1,10 @@
+import { rangoFinanciero } from './periodo-financiero';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { excelReport } from '../common/excel-report';
 import { desgloseCobros } from '../pedidos/operaciones-venta.reglas';
 import { PrismaService } from '../prisma/prisma.service';
 import { guardarMarcaRecaudo, idsGastosRecaudo, validarMarcaRecaudo } from '../caja/gastos-recaudo';
-import { Prisma } from '@prisma/client';
+import { Prisma, CategoriaMovimiento } from '@prisma/client';
 import { PlanCuentasService } from './plan-cuentas.service';
 
 @Injectable()
@@ -11,6 +12,16 @@ export class FinancieroService {
   constructor(private prisma: PrismaService, private readonly plan?: PlanCuentasService) {}
 
   async registrarMovimiento(datos: any, usuarioId: number, empresaId: number, sucursalId: number, transaccion?: Prisma.TransactionClient) {
+    if (!['INGRESO', 'EGRESO'].includes(datos.tipo) || !Object.values(CategoriaMovimiento).includes(datos.categoria))
+      throw new BadRequestException('Tipo o categoría de movimiento inválidos');
+    const importe = Number(datos.monto);
+    if (!Number.isFinite(importe) || importe <= 0 || importe >= 100000000 || Math.abs(importe * 100 - Math.round(importe * 100)) > 0.00001)
+      throw new BadRequestException('El monto debe ser positivo y tener máximo dos decimales');
+    if (typeof datos.descripcion !== 'string' || !datos.descripcion.trim() || datos.descripcion.length > 1000)
+      throw new BadRequestException('La descripción es obligatoria (máximo 1000 caracteres)');
+    if (datos.fecha) rangoFinanciero(datos.fecha);
+    if (!transaccion && (datos.pedidoId || ['VENTA', 'COSTO_VENTA', 'COMISION_DISTRIBUIDOR'].includes(datos.categoria)))
+      throw new BadRequestException('Las ventas, costos y comisiones se registran desde su módulo de origen');
     const consulta = transaccion || this.prisma;
     validarMarcaRecaudo(datos.pagadoConRecaudo, datos.tipo, datos.categoria, datos.pedidoId);
     if (datos.categoria === 'COMPRA_MERCANCIA') {
@@ -34,7 +45,7 @@ export class FinancieroService {
           monto: datos.monto,
           pedidoId: datos.pedidoId || null,
           comprobante: datos.comprobante || null,
-          fecha: datos.fecha ? new Date(datos.fecha) : new Date(),
+          fecha: datos.fecha ? rangoFinanciero(datos.fecha).gte : new Date(),
         },
         include: { usuario: { select: { nombre: true } } },
       });
@@ -79,7 +90,11 @@ export class FinancieroService {
     }
 
     const data: Record<string, unknown> = {};
-    if (datos.categoria !== undefined) data.categoria = datos.categoria;
+    if (datos.categoria !== undefined) {
+      if (!Object.values(CategoriaMovimiento).includes(datos.categoria) || ['VENTA', 'COSTO_VENTA', 'COMPRA_MERCANCIA', 'COMISION_DISTRIBUIDOR'].includes(datos.categoria))
+        throw new BadRequestException('Registra esa categoría desde su módulo de origen');
+      data.categoria = datos.categoria;
+    }
     if (datos.descripcion !== undefined) {
       const descripcion = String(datos.descripcion).trim();
       if (!descripcion) throw new BadRequestException('La descripción es obligatoria');
@@ -87,11 +102,11 @@ export class FinancieroService {
     }
     if (datos.monto !== undefined) {
       const monto = Number(datos.monto);
-      if (!Number.isFinite(monto) || monto <= 0) throw new BadRequestException('El monto debe ser un número mayor a 0');
+      if (!Number.isFinite(monto) || monto <= 0 || monto >= 100000000 || Math.abs(monto * 100 - Math.round(monto * 100)) > 0.00001) throw new BadRequestException('El monto debe ser un número mayor a 0');
       data.monto = monto;
     }
     if (datos.comprobante !== undefined) data.comprobante = datos.comprobante || null;
-    if (datos.fecha !== undefined) data.fecha = new Date(datos.fecha);
+    if (datos.fecha !== undefined) data.fecha = rangoFinanciero(datos.fecha).gte;
 
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM movimientos_financieros WHERE id = ${id} AND "empresaId" = ${empresaId} FOR UPDATE`;
@@ -170,10 +185,12 @@ export class FinancieroService {
   private async validarMovimientoAdministrativo(tx: import('@prisma/client').Prisma.TransactionClient, id: number) {
     const movimiento = await tx.movimientoFinanciero.findUnique({where:{id},select:{comprobante:true}});
     if (movimiento?.comprobante?.startsWith('personal-pago:')) throw new ForbiddenException('Este pago laboral conserva evidencia inmutable y no se puede editar ni eliminar desde Financiero');
-    const [abono, conciliacion] = await Promise.all([
+    const [abono, conciliacion, comision] = await Promise.all([
       tx.abonoAdministrativo.findUnique({ where: { movimientoId: id }, select: { id: true } }),
       tx.conciliacionAdministrativa.findUnique({ where: { movimientoId: id }, select: { id: true } }),
+      tx.liquidacionDistribuidor.findUnique({ where: { movimientoFinancieroId: id }, select: { id: true } }),
     ]);
+    if (comision) throw new ForbiddenException('Esta comisión está vinculada a una liquidación de distribuidor y no se puede editar ni eliminar desde Financiero');
     if (abono || conciliacion) throw new ForbiddenException('Un abono o movimiento conciliado requiere una reversión documentada; no se puede editar ni eliminar');
   }
 
@@ -183,9 +200,7 @@ export class FinancieroService {
     if (filtros?.tipo) where.tipo = filtros.tipo;
     if (filtros?.categoria) where.categoria = filtros.categoria;
     if (filtros?.fechaDesde || filtros?.fechaHasta) {
-      where.fecha = {};
-      if (filtros.fechaDesde) where.fecha.gte = new Date(filtros.fechaDesde);
-      if (filtros.fechaHasta) where.fecha.lte = new Date(filtros.fechaHasta);
+      where.fecha = rangoFinanciero(filtros.fechaDesde, filtros.fechaHasta);
     }
 
     // El límite de 100 solo tiene sentido cuando no hay rango de fechas (para
@@ -202,20 +217,21 @@ export class FinancieroService {
       include: {
         usuario: { select: { nombre: true } },
         pedido: { select: { numero: true, costoVentaHistorico: true } },
+        abonoAdministrativo: { select: { id: true } },
+        conciliacionAdministrativa: { select: { id: true } },
+        liquidacionDistribuidor: { select: { id: true } },
       },
       orderBy: { fecha: 'desc' },
       take: sinLimite ? undefined : 100,
     });
     const marcados = await idsGastosRecaudo(this.prisma, empresaId, movimientos.map(m => m.id));
-    return movimientos.map(m => ({ ...m, pagadoConRecaudo: marcados.has(m.id), costoCompleto: m.categoria === 'COSTO_VENTA' ? m.pedido?.costoVentaHistorico !== null && m.pedido?.costoVentaHistorico !== undefined : undefined }));
+    return movimientos.map(m => ({ ...m, protegido: !!(m.pedidoId || m.compraGastoId || m.abonoAdministrativo || m.conciliacionAdministrativa || m.liquidacionDistribuidor || m.comprobante?.startsWith('personal-pago:')), pagadoConRecaudo: marcados.has(m.id), costoCompleto: m.categoria === 'COSTO_VENTA' ? m.pedido?.costoVentaHistorico !== null && m.pedido?.costoVentaHistorico !== undefined : undefined }));
   }
 
   private async ventasPorMetodoPagoEnRango(empresaId: number, fechaDesde?: string, fechaHasta?: string) {
     const where: any = { sucursal: { empresaId }, estado: { not: 'ANULADO' } };
     if (fechaDesde || fechaHasta) {
-      where.creadoEn = {};
-      if (fechaDesde) where.creadoEn.gte = new Date(fechaDesde);
-      if (fechaHasta) where.creadoEn.lte = new Date(fechaHasta);
+      where.creadoEn = rangoFinanciero(fechaDesde, fechaHasta);
     }
     const pedidos = await this.prisma.pedido.findMany({
       where,
@@ -239,9 +255,7 @@ export class FinancieroService {
     const where: any = { empresaId };
 
     if (fechaDesde || fechaHasta) {
-      where.fecha = {};
-      if (fechaDesde) where.fecha.gte = new Date(fechaDesde);
-      if (fechaHasta) where.fecha.lte = new Date(fechaHasta);
+      where.fecha = rangoFinanciero(fechaDesde, fechaHasta);
     }
 
     const movimientos = await this.prisma.movimientoFinanciero.findMany({ where });
@@ -287,10 +301,21 @@ export class FinancieroService {
 
     const { ventasPorMetodoPago, totalVentasRango, cantidadPedidosRango, ajusteCartera } = await this.ventasPorMetodoPagoEnRango(empresaId, fechaDesde, fechaHasta);
 
+    const [obligaciones, abonos] = await Promise.all([
+      this.prisma.cuentaAdministrativa.findMany({ where: { empresaId, tipo: 'PAGAR', anulada: false, ...(where.fecha ? { creadoEn: where.fecha } : {}) }, select: { categoria: true, monto: true } }),
+      this.prisma.abonoAdministrativo.findMany({ where: { movimientoId: { in: movimientos.map(m => m.id) }, cuenta: { empresaId, tipo: 'PAGAR' } }, select: { movimientoId: true } }),
+    ]);
+    const idsAbonos = new Set(abonos.map(a => a.movimientoId));
+    const abonosGastos = movimientos.filter(m => idsAbonos.has(m.id) && m.tipo === 'EGRESO' && !['COMPRA_MERCANCIA', 'COMPRA_INSUMOS'].includes(m.categoria)).reduce((n, m) => n + Number(m.monto), 0);
+    const obligacionesGastos = obligaciones.filter(c => !['COMPRA_MERCANCIA', 'COMPRA_INSUMOS'].includes(c.categoria)).reduce((n, c) => n + Number(c.monto), 0);
     const ingresosDevengados = totalIngresos + ajusteCartera;
-    const utilidad = ingresosDevengados - totalEgresos + totalComprasInventario;
+    const egresosDevengados = totalEgresos - totalComprasInventario - abonosGastos + obligacionesGastos;
+    const utilidad = Math.round((ingresosDevengados - egresosDevengados) * 100) / 100;
     return {
       ingresosDevengados,
+      egresosDevengados,
+      obligacionesGastos,
+      abonosGastos,
       ajusteCartera,
       totalIngresos,
       totalEgresos,
@@ -320,7 +345,7 @@ export class FinancieroService {
     }
 
     return excelReport('Financiero', `Periodo: ${fechaDesde || 'Inicio'} a ${fechaHasta || 'Hoy'} · COP`, [
-      { name: 'Resumen', headers: ['Indicador', 'Valor'], money: [1], rows: [['Ingresos', resumen.totalIngresos], ['Egresos', resumen.totalEgresos], ['Compras inventario', resumen.totalComprasInventario], ['Utilidad neta', resumen.utilidad], ['Ventas del periodo', resumen.totalVentasRango]], chart: { title: 'Resumen financiero · COP', label: 0, value: 1 } },
+      { name: 'Resumen', headers: ['Indicador', 'Valor'], money: [1], rows: [['Ingresos', resumen.totalIngresos], ['Egresos', resumen.totalEgresos], ['Compras inventario', resumen.totalComprasInventario], ['Obligaciones causadas (gastos)', resumen.obligacionesGastos], ['Abonos a obligaciones (sin duplicar gasto)', resumen.abonosGastos], ['Egresos devengados (con costos)', resumen.egresosDevengados], ['Resultado registrado', resumen.utilidad], ['Ventas del periodo', resumen.totalVentasRango]], chart: { title: 'Resumen financiero · COP', label: 0, value: 1 } },
       { name: 'Medios de pago', headers: ['Medio', 'Ventas'], money: [1], rows: resumen.ventasPorMetodoPago.map(v => [v.metodo, v.total]), chart: { title: 'Ventas por medio de pago · COP', label: 0, value: 1, type: 'pie' } },
       { name: 'Evolucion', headers: ['Día con movimientos', 'Ingresos', 'Egresos'], money: [1,2], rows: [...evolucion].sort(([a],[b]) => a.localeCompare(b)).map(([fecha,v]) => [fecha, Math.round(v.ingreso * 100) / 100, Math.round(v.egreso * 100) / 100]), chart: { title: 'Evolución del resumen financiero · COP', label: 0, value: 1, type: 'line', limit: 366, series: [{ name: 'Ingresos', value: 1 }, { name: 'Egresos', value: 2 }] } },
       { name: 'Categorias', headers: ['Categoría', 'Ingresos', 'Egresos'], money: [1,2], rows: Object.entries(resumen.porCategoria as Record<string, { ingreso: number; egreso: number }>).map(([k,v]) => [k,v.ingreso,v.egreso]) },
