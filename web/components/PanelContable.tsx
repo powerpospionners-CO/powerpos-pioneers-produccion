@@ -4,6 +4,7 @@ import { ArrowUpRight, BookOpen, ChartNoAxesCombined, ChartPie, FolderTree, Land
 
 export default function PanelContable({ registrar, puedeNomina }: { registrar: () => void; puedeNomina: boolean }) {
   const accesos = [
+    { titulo: 'Créditos de clientes', detalle: 'Consulta cliente, venta, saldo, vencimiento y abonos.', etiqueta: 'Cartera', href: '/creditos', icono: Landmark },
     { titulo: 'Plan de cuentas', detalle: 'Organiza y edita las cuentas de tu empresa.', etiqueta: 'PUC', href: '/financiero/puc', icono: FolderTree },
     { titulo: 'Estado de resultados', detalle: 'Consulta ingresos, costos y gastos por cuenta.', etiqueta: 'Resultados', href: '/financiero/puc?vista=resultado', icono: ChartNoAxesCombined },
     { titulo: 'Balance general', detalle: 'Revisa activos, pasivos y patrimonio registrados.', etiqueta: 'Balance', href: '/financiero/puc?vista=balance', icono: ChartPie },

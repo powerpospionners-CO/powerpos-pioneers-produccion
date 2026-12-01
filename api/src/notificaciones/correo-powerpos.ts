@@ -278,3 +278,7 @@ export function correoNuevoAcceso(datos: { nombre: string; dispositivo: string; 
     pie: 'Este aviso se envía automáticamente para proteger tu cuenta de PowerPOS.',
   });
 }
+
+export function correoCreditoCliente(empresa: string, mensaje: string): CorreoPowerpos {
+  return plantilla({ estilo: 'atencion', titulo: 'Detalle de tu compra a crédito', introduccion: `Te escribimos de ${empresa}.`, mensaje, contexto: [['Empresa', empresa]], pie: 'Este aviso informa el crédito registrado por la empresa. No es un comprobante de pago ni una factura electrónica. Para aclaraciones comunícate con el negocio.' });
+}

@@ -1,5 +1,6 @@
+import { CreditoCorreoService } from './credito-correo.service';
 import { Prisma } from '@prisma/client';
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { bloquearCajaSucursal } from '../caja/caja-lock';
 import { PedidosService } from '../pedidos/pedidos.service';
@@ -9,7 +10,7 @@ import { monto } from '../tienda/reglas';
 
 @Injectable()
 export class PedidosDistribuidorService {
-  constructor(private prisma: PrismaService, private readonly pedidos: PedidosService) {}
+  constructor(private prisma: PrismaService, private readonly pedidos: PedidosService, @Optional() private readonly creditoCorreo?: CreditoCorreoService) {}
 
   async crearPedido(datos: any, distribuidorId: number, sucursalId: number, empresaId: number, usuarioId: number) {
     return this.guardarPedido(datos, distribuidorId, sucursalId, empresaId, usuarioId);
@@ -36,7 +37,9 @@ export class PedidosDistribuidorService {
       if (distribuidor.sucursalId !== sucursalId) throw new BadRequestException('El distribuidor pertenece a otra sede.');
       if (clienteReferencia !== undefined && (typeof clienteReferencia !== 'string' || clienteReferencia.length > 180)) throw new BadRequestException('La referencia del cliente admite máximo 180 caracteres.');
 
-      const solicitud = JSON.stringify({ items, clienteReferencia: clienteReferencia || null, modalidad: datos.modalidad, sucursalId });
+      const clienteIdPedido = datos.clienteId == null ? null : datos.clienteId;
+      if (clienteIdPedido !== null && (!Number.isSafeInteger(clienteIdPedido) || clienteIdPedido < 1 || !await tx.cliente.findFirst({ where: { id: clienteIdPedido, empresaId, activo: true } }))) throw new BadRequestException('Selecciona un cliente activo de esta empresa');
+      const solicitud = JSON.stringify({ items, clienteReferencia: clienteReferencia || null, modalidad: datos.modalidad, sucursalId, ...(clienteIdPedido ? { clienteId: clienteIdPedido } : {}) });
       const original = editarId ? await tx.pedidoDistribuidor.findFirst({ where: { id: editarId, empresaId, distribuidorId, sucursalId }, include: { detalles: true } }) : null;
       if (editarId && !original) throw new NotFoundException('Pedido no encontrado');
       const control = editarId ? (await controlesDistribuidor(tx, empresaId, [editarId])).get(editarId) : null;
@@ -105,8 +108,8 @@ export class PedidosDistribuidorService {
           include: { detalles: { include: { producto: true } } },
         });
         await tx.auditoria.create({ data: { empresaId, usuarioId, entidad: 'PEDIDO_DISTRIBUIDOR', entidadId: original.id, accion: 'EDITAR', detalle: { anterior: { clienteReferencia: original.clienteReferencia, total: Number(original.total), items: original.detalles.map(d => ({ productoId: d.productoId, presentacionId: d.presentacionId, cantidad: d.cantidad })) }, nuevo: { items, clienteReferencia: clienteReferencia || null, total } } } });
-        await tx.auditoria.create({ data: { empresaId, usuarioId, entidad: CONTROL_DISTRIBUIDOR, entidadId: original.id, accion: 'EDITAR', detalle: { ...control, modalidad: datos.modalidad, revision: datos.revision + 1, claveEdicion: datos.clave, solicitudEdicion: solicitud } } });
-        return { ...actualizado, modalidad: datos.modalidad, revision: datos.revision + 1, estadoGestion: 'PENDIENTE_RETIRO', entregado: false, saldoPendiente: total, comisionDisponible: false };
+        await tx.auditoria.create({ data: { empresaId, usuarioId, entidad: CONTROL_DISTRIBUIDOR, entidadId: original.id, accion: 'EDITAR', detalle: { ...control, clienteId: clienteIdPedido, modalidad: datos.modalidad, revision: datos.revision + 1, claveEdicion: datos.clave, solicitudEdicion: solicitud } } });
+        return { ...actualizado, clienteId: clienteIdPedido, modalidad: datos.modalidad, revision: datos.revision + 1, estadoGestion: 'PENDIENTE_RETIRO', entregado: false, saldoPendiente: total, comisionDisponible: false };
       }
       const numero = await this.generarNumero(sucursalId, tx);
 
@@ -128,9 +131,9 @@ export class PedidosDistribuidorService {
       });
 
       await tx.auditoria.create({ data: { empresaId, usuarioId, entidad: 'SOLICITUD_DISTRIBUIDOR', entidadId: distribuidorId, accion: 'CREAR', detalle: { clave: datos.clave, solicitud, pedidoId: pedido.id } } });
-      await tx.auditoria.create({ data: { empresaId, usuarioId, entidad: CONTROL_DISTRIBUIDOR, entidadId: pedido.id, accion: 'CREAR', detalle: { modalidad: datos.modalidad, pedidoCajaId: null } } });
+      await tx.auditoria.create({ data: { empresaId, usuarioId, entidad: CONTROL_DISTRIBUIDOR, entidadId: pedido.id, accion: 'CREAR', detalle: { modalidad: datos.modalidad, clienteId: clienteIdPedido, pedidoCajaId: null } } });
 
-      return {...pedido,modalidad:datos.modalidad,revision:0,estadoGestion:'PENDIENTE_RETIRO',entregado:false,saldoPendiente:total,comisionDisponible:false};
+      return {...pedido,clienteId:clienteIdPedido,modalidad:datos.modalidad,revision:0,estadoGestion:'PENDIENTE_RETIRO',entregado:false,saldoPendiente:total,comisionDisponible:false};
     }, { timeout: 15000 });
   }
 
@@ -179,7 +182,9 @@ export class PedidosDistribuidorService {
       const control = (await controlesDistribuidor(tx,actor.empresaId,[id])).get(id);
       if (!control) throw new BadRequestException('Pedido histórico: requiere conciliación administrativa, no un nuevo cobro.');
       const descuento = monto(datos.descuento ?? 0, 'Descuento', 0, 99999999.99);
-      const solicitud = JSON.stringify({ pagos:datos.pagos || [], condicionPago:datos.condicionPago || 'CONTADO', vencimientoCredito:datos.vencimientoCredito || null, cambio:datos.cambio || 0, ...(descuento > 0 ? { descuento } : {}) });
+      const clienteElegido = datos.clienteId ?? control.clienteId;
+      const creditoCliente = datos.condicionPago === 'CREDITO' && (datos.responsableCredito === 'CLIENTE' || clienteElegido != null);
+      const solicitud = JSON.stringify({ ...(datos.clienteId != null ? { clienteId: datos.clienteId } : {}), ...(datos.responsableCredito ? { responsableCredito: datos.responsableCredito } : {}), pagos:datos.pagos || [], condicionPago:datos.condicionPago || 'CONTADO', vencimientoCredito:datos.vencimientoCredito || null, cambio:datos.cambio || 0, ...(descuento > 0 ? { descuento } : {}) });
       if (control.pedidoCajaId) {
         if (control.claveEntrega!==datos.clave || control.solicitudEntrega!==solicitud) throw new BadRequestException('Este pedido ya fue entregado.');
         const venta = await tx.pedido.findFirst({ where:{id:control.pedidoCajaId,sucursal:{empresaId:actor.empresaId}},include:{cuentaCredito:true} });
@@ -190,11 +195,16 @@ export class PedidosDistribuidorService {
       const totalAntesDescuento = Number(p.total);
       const totalFinal = Math.round((totalAntesDescuento - descuento) * 100) / 100;
       if (!p.distribuidor.activo || p.distribuidor.sucursalId!==p.sucursalId) throw new BadRequestException('El distribuidor no está activo en esta sede.');
-      if (control.modalidad==='PAGO_ANTES' && datos.condicionPago==='CREDITO') throw new BadRequestException('Esta modalidad exige el pago completo antes de retirar.');
+      if (control.modalidad==='PAGO_ANTES' && datos.condicionPago==='CREDITO' && !creditoCliente) throw new BadRequestException('Esta modalidad exige el pago completo antes de retirar.');
       const aCredito = datos.condicionPago==='CREDITO';
       if (!aCredito && (!Array.isArray(datos.pagos) || !datos.pagos.length)) throw new BadRequestException('Registra el medio de pago y el monto recibido antes de entregar.');
       let clienteId: number | undefined;
-      if (aCredito) {
+      if (clienteElegido != null || creditoCliente) {
+        if (!Number.isSafeInteger(clienteElegido) || clienteElegido < 1) throw new BadRequestException('Selecciona el cliente que recibe el crédito');
+        const cliente = await tx.cliente.findFirst({ where: { id: clienteElegido, empresaId: actor.empresaId, activo: true } });
+        if (!cliente) throw new BadRequestException('El cliente no está activo en esta empresa');
+        clienteId = cliente.id;
+      } else if (aCredito) {
         const documento = `DISTRIBUIDOR-${p.distribuidorId}`;
         const cliente = await tx.cliente.upsert({ where:{empresaId_documento:{empresaId:actor.empresaId,documento}},create:{empresaId:actor.empresaId,documento,nombre:`Distribuidor ${p.distribuidor.codigo} · ${p.distribuidor.nombre}`},update:{} });
         if (!cliente.activo) throw new BadRequestException('La cuenta del distribuidor está inactiva.');
@@ -203,10 +213,11 @@ export class PedidosDistribuidorService {
       const precios = Object.fromEntries(p.detalles.map(d=>[`${d.productoId}:${d.presentacionId || 0}`,Number(d.precioUnitario)]));
       const factores = Object.fromEntries(p.detalles.map(d=>[`${d.productoId}:${d.presentacionId || 0}`,d.factorUnidades]));
       const claveIdempotencia = createHash('sha256').update(`entrega-distribuidor:${actor.empresaId}:${id}`).digest('hex');
-      const venta = await this.pedidos.crearEnTransaccion({ sucursalId:p.sucursalId,claveIdempotencia,clienteId,descuento,metodoPago:datos.metodoPago,pagos:datos.pagos,condicionPago:datos.condicionPago,vencimientoCredito:datos.vencimientoCredito,cambio:datos.cambio,observacion:`Pedido distribuidor ${p.numero} · ${p.distribuidor.nombre}${p.clienteReferencia?` · Cliente: ${p.clienteReferencia}`:''}`,items:p.detalles.map(d=>({productoId:d.productoId,presentacionId:d.presentacionId,cantidad:d.cantidad})) },actor.id,actor.empresaId,tx,0,{precios,factores});
+      const venta = await this.pedidos.crearEnTransaccion({ sucursalId:p.sucursalId,claveIdempotencia,clienteId,descuento,metodoPago:datos.metodoPago,pagos:datos.pagos,condicionPago:datos.condicionPago,vencimientoCredito:datos.vencimientoCredito,cambio:datos.cambio,observacion:`Pedido distribuidor ${p.numero} · ${p.distribuidor.nombre}${p.clienteReferencia?` · Referencia: ${p.clienteReferencia}`:''}`,items:p.detalles.map(d=>({productoId:d.productoId,presentacionId:d.presentacionId,cantidad:d.cantidad})) },actor.id,actor.empresaId,tx,0,{precios,factores});
       if (Math.round(Number(venta.total)*100)!==Math.round(totalFinal*100)) throw new BadRequestException('El total del pedido cambió; revisa sus presentaciones antes de entregar.');
       if (descuento > 0) await tx.pedidoDistribuidor.update({ where: { id }, data: { total: totalFinal, comisionMonto: Math.round(totalFinal * Number(p.comisionPorcentaje)) / 100 } });
-      await tx.auditoria.create({data:{empresaId:actor.empresaId,usuarioId:actor.id,entidad:CONTROL_DISTRIBUIDOR,entidadId:id,accion:'ENTREGAR',detalle:{...control,totalAntesDescuento,descuento,pedidoCajaId:venta.id,claveEntrega:datos.clave,solicitudEntrega:solicitud,entregadoEn:new Date().toISOString()}}});
+      await tx.auditoria.create({data:{empresaId:actor.empresaId,usuarioId:actor.id,entidad:CONTROL_DISTRIBUIDOR,entidadId:id,accion:'ENTREGAR',detalle:{...control,clienteId:clienteId ?? null,responsableCredito:creditoCliente?'CLIENTE':aCredito?'DISTRIBUIDOR':null,totalAntesDescuento,descuento,pedidoCajaId:venta.id,claveEntrega:datos.clave,solicitudEntrega:solicitud,entregadoEn:new Date().toISOString()}}});
+      if (creditoCliente && clienteId && this.creditoCorreo) await this.creditoCorreo.encolar(tx,actor,venta,clienteId,datos.vencimientoCredito);
       return {pedidoCajaId:venta.id,numero:venta.numero,saldoPendiente:Number((venta as any).cuentaCredito?.saldo || 0)};
     },{timeout:20000});
   }

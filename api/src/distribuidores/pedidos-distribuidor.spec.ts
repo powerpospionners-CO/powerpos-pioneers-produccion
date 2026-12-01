@@ -143,3 +143,18 @@ describe('Corrección de pedidos pendientes', () => {
     expect(tx.auditoria.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ accion: 'ANULAR', entidadId: 1 }) }));
   });
 });
+
+describe('Cliente registrado del pedido del distribuidor',()=>{
+ it('guarda el cliente por su ID y conserva el dueño de la comisión',async()=>{
+  const {service,tx}=escenario();tx.cliente={findFirst:jest.fn().mockResolvedValue({id:45})};
+  const r=await service.crearPedido({modalidad:'PAGO_ANTES',clave:'pedido-cliente-01',clienteId:45,clienteReferencia:'Cliente de prueba',items:[{productoId:5,cantidad:3}]},7,2,1,9);
+  expect(r.clienteId).toBe(45);
+  expect(tx.pedidoDistribuidor.create.mock.calls[0][0].data).toMatchObject({distribuidorId:7,comisionMonto:3000});
+  expect(tx.auditoria.create).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({entidad:'CONTROL_PEDIDO_DISTRIBUIDOR',detalle:expect.objectContaining({clienteId:45})})}));
+ });
+ it('rechaza vincular otro cliente sin disponibilidad en la empresa',async()=>{
+  const {service,tx}=escenario();tx.cliente={findFirst:jest.fn().mockResolvedValue(null)};
+  await expect(service.crearPedido({modalidad:'PAGO_ANTES',clave:'pedido-cliente-02',clienteId:45,items:[{productoId:5,cantidad:3}]},7,2,1,9)).rejects.toThrow('cliente activo');
+  expect(tx.pedidoDistribuidor.create).not.toHaveBeenCalled();
+ });
+});

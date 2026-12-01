@@ -59,3 +59,38 @@ describe('Entrega de distribuidor a cargo de caja',()=>{
     expect(await service.entregar(1,datos,actor)).toMatchObject({pedidoCajaId:10,saldoPendiente:0});expect(pos.crearEnTransaccion).not.toHaveBeenCalled();
   });
 });
+
+describe('Crédito al cliente sin perder el distribuidor', () => {
+  const datos = { clave: 'entrega-cliente-01', clienteId: 45, responsableCredito: 'CLIENTE', condicionPago: 'CREDITO', vencimientoCredito: '2099-01-01', pagos: [] };
+  it.each(['PAGO_ANTES','COBRO_POSTERIOR'])('crea crédito al cliente real y conserva al distribuidor en %s', async modalidad => {
+    const { service, tx, pos } = escenario(modalidad);
+    tx.cliente.findFirst = jest.fn().mockResolvedValue({ id:45,activo:true });
+    await service.entregar(1,datos,actor);
+    expect(tx.cliente.findFirst).toHaveBeenCalledWith({where:{id:45,empresaId:2,activo:true}});
+    expect(tx.cliente.upsert).not.toHaveBeenCalled();
+    expect(pos.crearEnTransaccion).toHaveBeenCalledWith(expect.objectContaining({clienteId:45,condicionPago:'CREDITO',observacion:expect.stringContaining('DIST-2-1')}),3,2,tx,0,expect.anything());
+    expect(tx.auditoria.create).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({detalle:expect.objectContaining({clienteId:45,responsableCredito:'CLIENTE'})})}));
+    expect((await tx.pedidoDistribuidor.findFirst()).distribuidorId).toBe(7);
+  });
+  it('no admite cliente ajeno o inactivo',async()=>{
+    const {service,tx,pos}=escenario('COBRO_POSTERIOR');tx.cliente.findFirst=jest.fn().mockResolvedValue(null);
+    await expect(service.entregar(1,datos,actor)).rejects.toThrow('no está activo');expect(pos.crearEnTransaccion).not.toHaveBeenCalled();
+  });
+  it('exige identificar al cliente y no inventa una deuda del distribuidor',async()=>{
+    const {service,tx,pos}=escenario('COBRO_POSTERIOR');
+    await expect(service.entregar(1,{...datos,clienteId:undefined},actor)).rejects.toThrow('Selecciona el cliente');
+    expect(tx.cliente.upsert).not.toHaveBeenCalled();expect(pos.crearEnTransaccion).not.toHaveBeenCalled();
+  });
+  it('recupera el cliente seleccionado por el distribuidor',async()=>{
+    const {service,tx,pos,control}=escenario('PAGO_ANTES');control.clienteId=45;tx.cliente.findFirst=jest.fn().mockResolvedValue({id:45});
+    await service.entregar(1,{...datos,clienteId:undefined},actor);
+    expect(pos.crearEnTransaccion.mock.calls[0][0].clienteId).toBe(45);
+  });
+  it('el reintento del crédito no vuelve a vender y no permite cambiar el deudor',async()=>{
+    const {service,tx,pos,control}=escenario('PAGO_ANTES');tx.cliente.findFirst=jest.fn().mockResolvedValue({id:45});
+    tx.auditoria.create.mockImplementation(({data})=>Object.assign(control,data.detalle));
+    await service.entregar(1,datos,actor);await service.entregar(1,datos,actor);
+    expect(pos.crearEnTransaccion).toHaveBeenCalledTimes(1);
+    await expect(service.entregar(1,{...datos,clienteId:46},actor)).rejects.toThrow('ya fue entregado');
+  });
+});

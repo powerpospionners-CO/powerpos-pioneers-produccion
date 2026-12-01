@@ -1,3 +1,4 @@
+import { listarCreditos } from './cartera-creditos';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -20,7 +21,7 @@ export class OperacionesVentaService {
     return pedido;
   }
   creditos(actor: ActorVenta) {
-    return this.prisma.cuentaAdministrativa.findMany({ where: { empresaId: actor.empresaId, pedidoId: { not: null }, ...(actor.rol === 'CAJERO' ? { sucursalId: actor.sucursalId || -1 } : {}) }, include: { pedido: { select: { numero: true, devueltoTotal: true, cliente: { select: { nombre: true, documento: true } } } }, abonos: true }, orderBy: { id: 'desc' }, take: 200 });
+    return listarCreditos(this.prisma, actor);
   }
   private async caja(tx: Prisma.TransactionClient, pedidoId: number, actor: ActorVenta) {
     const p = await tx.pedido.findFirst({ where: { id: pedidoId, sucursal: { empresaId: actor.empresaId } }, select: { sucursalId: true } });
