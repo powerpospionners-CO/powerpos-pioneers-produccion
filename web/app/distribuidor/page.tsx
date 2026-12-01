@@ -23,7 +23,7 @@ type ItemCarrito = { key: string; productoId: number; presentacionId: number | n
 type Pedido = {
   id: number; numero: string; estado: string; total: string; comisionMonto: string; comisionPorcentaje: string;
   descuento?: number; totalAntesDescuento?: number;
-  modalidad?: string; revision?: number; estadoGestion?: string; saldoPendiente?: number; entregado?: boolean; comisionDisponible?: boolean;
+  responsableCredito?: string; modalidad?: string; revision?: number; estadoGestion?: string; saldoPendiente?: number; entregado?: boolean; comisionDisponible?: boolean;
   clienteId?: number; liquidacionId: number | null; clienteReferencia: string | null; creadoEn: string;
 };
 type DetallePedido = Pedido & { detalles: { id: number; productoId: number; presentacionId: number | null; cantidad: number; precioUnitario: string; subtotal: string; presentacionNombre: string | null; producto: { nombre: string } }[] };
@@ -335,7 +335,7 @@ export default function DistribuidorPage() {
                       <td className="py-2 text-right">{moneda(Number(p.total))}</td>
                       <td className="py-2 text-right text-orange-400">{moneda(Number(p.comisionMonto))}</td>
                       <td className="py-2 text-center text-xs">
-                        {p.estadoGestion?.replaceAll('_',' ') || p.estado}{p.saldoPendiente!=null && p.saldoPendiente > 0 && <p className="mt-1 text-amber-200">Por entregar a caja: {moneda(p.saldoPendiente)}</p>}
+                        {p.estadoGestion?.replaceAll('_',' ') || p.estado}{p.saldoPendiente!=null && p.saldoPendiente > 0 && <p className="mt-1 text-amber-200">{p.responsableCredito==='CLIENTE'?'Saldo a cargo del cliente':'Por entregar a caja'}: {moneda(p.saldoPendiente)}</p>}
                       </td>
                       <td className="whitespace-nowrap px-2 py-2 text-center">
                         <span className="inline-flex items-center justify-center gap-1">
