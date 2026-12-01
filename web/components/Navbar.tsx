@@ -31,6 +31,7 @@ const ITEMS = [
   { href: '/clientes', label: 'Clientes', icon: Users },
   { href: '/personal', label: 'Personal y pagos', icon: Users },
   { href: '/financiero', label: 'Financiero', icon: DollarSign },
+  { href: '/creditos', label: 'Créditos', icon: Wallet },
   { href: '/contabilidad', label: 'Contabilidad', icon: BookOpen },
   { href: '/compras', label: 'Compras', icon: ShoppingCart },
   { href: '/administracion', label: 'Administración', icon: Wallet },
@@ -62,6 +63,7 @@ const MODULO_POR_RUTA: Record<string, string> = {
   '/clientes': 'clientes',
   '/personal': 'financiero',
   '/financiero': 'financiero',
+  '/creditos': 'financiero',
   '/contabilidad': 'financiero',
   '/compras': 'financiero',
   '/administracion': 'financiero',
@@ -131,6 +133,7 @@ export default function Navbar() {
     const individual = usuario?.permisosUsuario?.[MODULO_POR_RUTA[item.href] || item.href.slice(1)];
     if (individual === false || (typeof individual === 'object' && individual.ver !== true)) return false;
     if (item.href === '/administracion' && (!esAdminOGerente || usuario?.permisos?.administracion !== true)) return false;
+    if (item.href === '/creditos' && !esAdminOGerente) return false;
     if (item.href === '/compras' && !esAdminOGerente) return false;
     if (item.href === '/caja/recaudo') return esAdminOGerente && recaudoEfectivoHabilitado;
     if (item.href === '/distribuidores') return esAdminOGerente && distribuidoresHabilitado;

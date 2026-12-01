@@ -22,6 +22,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
             "/reportes",
             "/auditoria",
             "/financiero",
+            "/creditos",
             "/estadisticas",
             "/administracion",
             "/superadmin",

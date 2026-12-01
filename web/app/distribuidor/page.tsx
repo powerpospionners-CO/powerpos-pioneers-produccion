@@ -23,8 +23,8 @@ type ItemCarrito = { key: string; productoId: number; presentacionId: number | n
 type Pedido = {
   id: number; numero: string; estado: string; total: string; comisionMonto: string; comisionPorcentaje: string;
   descuento?: number; totalAntesDescuento?: number;
-  modalidad?: string; revision?: number; estadoGestion?: string; saldoPendiente?: number; entregado?: boolean; comisionDisponible?: boolean;
-  liquidacionId: number | null; clienteReferencia: string | null; creadoEn: string;
+  responsableCredito?: string; modalidad?: string; revision?: number; estadoGestion?: string; saldoPendiente?: number; entregado?: boolean; comisionDisponible?: boolean;
+  clienteId?: number; liquidacionId: number | null; clienteReferencia: string | null; creadoEn: string;
 };
 type DetallePedido = Pedido & { detalles: { id: number; productoId: number; presentacionId: number | null; cantidad: number; precioUnitario: string; subtotal: string; presentacionNombre: string | null; producto: { nombre: string } }[] };
 
@@ -38,12 +38,13 @@ export default function DistribuidorPage() {
   const [errorClientes, setErrorClientes] = useState('');
   const [cantidadesEditadas, setCantidadesEditadas] = useState<Record<string, string>>({});
   const [busqueda, setBusqueda] = useState('');
-  const borrador = useBorradorVenta('distribuidor', { carrito: [] as ItemCarrito[], clienteReferencia: '', modalidad: 'PAGO_ANTES', solicitud: null as Record<string, any> | null, edicion: null as { id: number; numero: string; revision: number; precios?: Record<string, number>; comisionPorcentaje?: number } | null });
+  const borrador = useBorradorVenta('distribuidor', { carrito: [] as ItemCarrito[], clienteReferencia: '', clienteId: 0, modalidad: 'PAGO_ANTES', solicitud: null as Record<string, any> | null, edicion: null as { id: number; numero: string; revision: number; precios?: Record<string, number>; comisionPorcentaje?: number } | null });
   const [edicion, setEdicion] = useCampoBorrador(borrador, 'edicion');
   const [carrito, setCarrito] = useCampoBorrador(borrador, 'carrito');
   const [ultimoAgregado, setUltimoAgregado] = useState<{ key: string } | null>(null);
   const [modalidad, setModalidad] = useCampoBorrador(borrador, 'modalidad');
   const [compatible, setCompatible] = useState(false);
+  const [clienteId, setClienteId] = useCampoBorrador(borrador, 'clienteId');
   const [clienteReferencia, setClienteReferencia] = useCampoBorrador(borrador, 'clienteReferencia');
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
@@ -125,6 +126,7 @@ export default function DistribuidorPage() {
       const datos = borrador.almacen.getSnapshot().datos.solicitud ?? {
         items: carrito.map((l) => ({ productoId: l.productoId, presentacionId: l.presentacionId, cantidad: l.cantidad })),
         clienteReferencia: clienteReferencia || undefined,
+        clienteId: clienteId || undefined,
         ...(edicion ? { revision: edicion.revision, pedidoEdicionId: edicion.id } : {}),
         modalidad, clave: generarClaveVenta(),
       };
@@ -184,6 +186,7 @@ export default function DistribuidorPage() {
       borrador.almacen.reiniciar();
       setCarrito(data.detalles.map(d => ({ key: `${d.productoId}:${d.presentacionId ?? 'base'}`, productoId: d.productoId, presentacionId: d.presentacionId, cantidad: d.cantidad, precio: Number(d.precioUnitario), nombre: d.producto.nombre + (d.presentacionNombre ? ` — ${d.presentacionNombre}` : '') })));
       setClienteReferencia(data.clienteReferencia || '');
+      setClienteId(data.clienteId || 0);
       setModalidad(data.modalidad || 'PAGO_ANTES');
       setEdicion({ id: data.id, numero: data.numero, revision: data.revision ?? 0, precios: Object.fromEntries(data.detalles.map(d => [`${d.productoId}:${d.presentacionId ?? 'base'}`, Number(d.precioUnitario)])), comisionPorcentaje: Number(data.comisionPorcentaje) });
       setCantidadesEditadas({}); setUltimoAgregado(null); setError(''); setBusqueda('');
@@ -294,8 +297,9 @@ export default function DistribuidorPage() {
               <div className="mt-4 space-y-3 border-t border-gray-800 pt-4">
                 <label className="block text-sm text-gray-300">Modalidad de retiro<select aria-label="Modalidad de retiro" value={modalidad} onChange={e=>setModalidad(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 p-3"><option value="PAGO_ANTES">Pagar antes de retirar la mercancía</option><option value="COBRO_POSTERIOR">Retirar y entregar el dinero después</option></select></label><p className="text-xs text-gray-400">La cajera confirmará la salida de la mercancía. La disponibilidad se verifica al retirar. La comisión se liquida aparte cuando el pedido esté pagado.</p>
                 <label className="block text-sm text-gray-300">Cliente registrado
-                  <select aria-label="Cliente registrado" value={clientes.find(c => `${c.nombre}${c.documento ? ` · ${c.documento}` : ''}`.slice(0,180) === clienteReferencia)?.id ?? ''} onChange={e => {
+                  <select aria-label="Cliente registrado" value={clienteId || ''} onChange={e => {
                     const cliente = clientes.find(c => c.id === Number(e.target.value));
+                    setClienteId(cliente?.id || 0);
                     setClienteReferencia(cliente ? `${cliente.nombre}${cliente.documento ? ` · ${cliente.documento}` : ''}`.slice(0,180) : '');
                   }} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 p-3">
                     <option value="">Seleccionar cliente (opcional)</option>
@@ -303,7 +307,7 @@ export default function DistribuidorPage() {
                   </select>
                 </label>
                 {errorClientes && <p role="alert" className="text-sm text-red-300">{errorClientes} <button type="button" onClick={() => void cargarClientes()} className="underline">Reintentar</button></p>}
-                <input aria-label="Cliente o referencia" maxLength={180} value={clienteReferencia} onChange={(e) => setClienteReferencia(e.target.value)} placeholder="Cliente o referencia (opcional)" className="w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-white" />
+                <input aria-label="Cliente o referencia" maxLength={180} value={clienteReferencia} onChange={(e) => {setClienteReferencia(e.target.value);setClienteId(0);}} placeholder="Cliente o referencia (opcional)" className="w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-white" />
                 <div className="flex items-center justify-between text-sm text-gray-400">
                   <span>Total del pedido</span><span className="text-lg font-bold text-white">{moneda(total)}</span>
                 </div>
@@ -331,7 +335,7 @@ export default function DistribuidorPage() {
                       <td className="py-2 text-right">{moneda(Number(p.total))}</td>
                       <td className="py-2 text-right text-orange-400">{moneda(Number(p.comisionMonto))}</td>
                       <td className="py-2 text-center text-xs">
-                        {p.estadoGestion?.replaceAll('_',' ') || p.estado}{p.saldoPendiente!=null && p.saldoPendiente > 0 && <p className="mt-1 text-amber-200">Por entregar a caja: {moneda(p.saldoPendiente)}</p>}
+                        {p.estadoGestion?.replaceAll('_',' ') || p.estado}{p.saldoPendiente!=null && p.saldoPendiente > 0 && <p className="mt-1 text-amber-200">{p.responsableCredito==='CLIENTE'?'Saldo a cargo del cliente':'Por entregar a caja'}: {moneda(p.saldoPendiente)}</p>}
                       </td>
                       <td className="whitespace-nowrap px-2 py-2 text-center">
                         <span className="inline-flex items-center justify-center gap-1">

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Delete, Param, Body, Query, UseGuards, Request, Res } from '@nestjs/common';
+import { Controller, Header, Get, Post, Patch, Delete, Param, Body, Query, UseGuards, Request, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { FinancieroService } from './financiero.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -12,6 +12,13 @@ import { CorreccionCostosService } from './correccion-costos.service';
 @Controller('financiero')
 export class FinancieroController {
   constructor(private readonly financieroService: FinancieroService, private readonly estados: EstadosFinancierosService, private readonly costos: CorreccionCostosService) {}
+
+  @Post('creditos/:id/reintentar-correo')
+  reintentarCorreoCredito(@Request() req: any, @Param('id') id: string) { return this.financieroService.reintentarCorreoCredito(req.user.empresaId, Number(id)); }
+
+  @Get('creditos')
+  @Header('Cache-Control', 'no-store, private')
+  creditos(@Request() req: any, @Query('pagina') pagina?: string) { return this.financieroService.creditos(req.user.empresaId, pagina === undefined ? 0 : Number(pagina)); }
 
   @Get('estados')
   estadosFinancieros(@Request() req: any, @Query('fechaDesde') desde?: string, @Query('fechaHasta') hasta?: string) {

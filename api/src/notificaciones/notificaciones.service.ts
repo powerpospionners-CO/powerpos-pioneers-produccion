@@ -22,6 +22,7 @@ import {
   correoSoporte,
   correoDosPasosRestablecida,
   correoAvisoCliente,
+  correoCreditoCliente,
   correoSuscripcion,
   logoCorreo,
 } from './correo-powerpos';
@@ -118,6 +119,10 @@ export class NotificacionesService {
     }
   }
 
+  async enviarAvisoCredito(correo: string, empresa: string, mensaje: string) {
+    try { await this.enviarEmail(`Compra a crédito · ${empresa}`, correoCreditoCliente(empresa, mensaje), [correo]); return true; }
+    catch { this.logger.warn('No se pudo confirmar el aviso de crédito al cliente'); return false; }
+  }
   async enviarAvisoCliente(correo: string, empresa: string, titulo: string, mensaje: string) {
     try {
       await this.enviarEmail(`${titulo} · ${empresa}`, correoAvisoCliente(empresa, titulo, mensaje), [correo]);

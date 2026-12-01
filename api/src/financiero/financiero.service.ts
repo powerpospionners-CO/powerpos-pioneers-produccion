@@ -1,3 +1,4 @@
+import { listarCreditos } from '../pedidos/cartera-creditos';
 import { rangoFinanciero } from './periodo-financiero';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { excelReport } from '../common/excel-report';
@@ -9,6 +10,13 @@ import { PlanCuentasService } from './plan-cuentas.service';
 
 @Injectable()
 export class FinancieroService {
+  async reintentarCorreoCredito(empresaId: number, pedidoId: number) {
+    if (!Number.isSafeInteger(pedidoId) || pedidoId < 1) throw new BadRequestException('Venta inválida');
+    const r=await this.prisma.auditoria.updateMany({where:{empresaId,entidad:'AVISO_CREDITO_CLIENTE',entidadId:pedidoId,accion:{in:['SIN_CORREO','REVISAR']}},data:{accion:'PENDIENTE'}});
+    if (!r.count) throw new BadRequestException('El aviso no está disponible para reintentar; actualiza su estado');
+    return { pendiente: true };
+  }
+  creditos(empresaId: number, pagina: number) { return listarCreditos(this.prisma, { empresaId, rol: 'ADMIN_EMPRESA' }, pagina); }
   constructor(private prisma: PrismaService, private readonly plan?: PlanCuentasService) {}
 
   async registrarMovimiento(datos: any, usuarioId: number, empresaId: number, sucursalId: number, transaccion?: Prisma.TransactionClient) {
