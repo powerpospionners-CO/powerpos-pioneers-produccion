@@ -49,7 +49,7 @@ export type Datos = {
   restaurante: boolean;
   // desglose: base e IVA por tarifa (empresas responsables de IVA). costo ya sin IVA descontable.
   ventas: { fecha: string; total: number; costo: number | null; pagos: { metodo: string; monto: number }[]; desglose?: Desglose }[];
-  devoluciones: { fecha: string; metodo: string; monto: number; desglose?: Desglose }[];
+  devoluciones: { fecha: string; metodo: string; monto: number; deudaReducida?: number; costoRestituido?: number; desglose?: Desglose }[];
   cobrosCredito: { fecha: string; metodo: string; monto: number }[];
   propinas: { fecha: string; metodo: string; monto: number }[];
   // abono: el movimiento paga una cuenta por pagar ya registrada (no es un gasto nuevo).
@@ -105,6 +105,7 @@ export function libroDiario(d: Datos): Comprobante[] {
       });
       const conCosto = ventas.filter((v) => v.costo !== null);
       const costo = conCosto.reduce((s, v) => s + (v.costo || 0), 0);
+      if (costo <= 0 && conCosto.length < ventas.length) salida[salida.length - 1].verificar = `${ventas.length - conCosto.length} ventas sin costo registrado`;
       if (costo > 0)
         salida.push({
           numero: num('CV'), fecha, tipo: 'Costo de ventas', descripcion: `${conCosto.length} ventas con costo registrado`,
@@ -114,12 +115,17 @@ export function libroDiario(d: Datos): Comprobante[] {
     }
     const devs = d.devoluciones.filter((x) => x.fecha === fecha);
     if (devs.length) {
-      const total = devs.reduce((s, x) => s + x.monto, 0);
+      const total = devs.reduce((s, x) => s + x.monto + (x.deudaReducida || 0), 0);
       salida.push({
         numero: num('DV'), fecha, tipo: 'Devoluciones', descripcion: `${devs.length} devoluciones`,
-        lineas: [...lineasIngreso('417505', total, devs.map((x) => x.desglose), 'Devoluciones en ventas', nombres, false), ...agrupar(devs.map((x) => ({ cuenta: cuentaMedio(x.metodo), monto: x.monto }))).map(([c, v]) => linea(c, 'Reembolso al cliente', 0, v, nombres))],
+        lineas: [...lineasIngreso('417505', total, devs.map((x) => x.desglose), 'Devoluciones en ventas', nombres, false), ...agrupar(devs.flatMap((x) => [{ cuenta: cuentaMedio(x.metodo), monto: x.monto }, { cuenta: '130505', monto: x.deudaReducida || 0 }])).map(([c, v]) => linea(c, c === '130505' ? 'Reducción de cartera por devolución' : 'Reembolso al cliente', 0, v, nombres))],
       });
     }
+    const costoRestituido = r2(devs.reduce((s, x) => s + (x.costoRestituido || 0), 0));
+    if (costoRestituido > 0) salida.push({
+      numero: num('CD'), fecha, tipo: 'Costo restituido por devoluciones', descripcion: 'Mercancía repuesta al inventario',
+      lineas: [linea('143505', 'Reposición por devolución', costoRestituido, 0, nombres), linea(cuentaCosto, 'Reversión del costo de venta', 0, costoRestituido, nombres)],
+    });
     const cobros = d.cobrosCredito.filter((x) => x.fecha === fecha);
     if (cobros.length) {
       const total = cobros.reduce((s, x) => s + x.monto, 0);
