@@ -415,6 +415,8 @@ const { activarDosPasos } = require('./dos-pasos-prueba.cjs');
     assert.deepEqual(ciudadesPublicas.config.ciudadesEntrega,['Pereira','Dosquebradas']);assert.equal(ciudadesPublicas.config.horarios.length,7);
     console.log('PASS horarios y ciudades: selección semanal persistida, resumen público, días inválidos rechazados, zonas homónimas separadas por ciudad y tarifa del servidor');
 
+    // Habilitar edición solo en este usuario ficticio después de probar su bloqueo de catálogo.
+    await db.usuario.update({where:{id:usuario.id},data:{permisos:{pos:{ver:true,editar:true},productos:{ver:true,editar:true}}}});
     const ramenRef = await db.producto.create({data:{empresaId:empresa.id,categoriaId:categoria.id,nombre:'Ramen por referencia',precio:1000,costo:400,controlaStock:true,stockActual:10}});
     const polloRef = await db.productoCodigoBarras.create({data:{empresaId:empresa.id,productoId:ramenRef.id,codigoBarras:randomUUID(),sabor:'Pollo'}});
     const carneRef = await db.productoCodigoBarras.create({data:{empresaId:empresa.id,productoId:ramenRef.id,codigoBarras:randomUUID(),sabor:'Carne'}});
@@ -440,7 +442,7 @@ const { activarDosPasos } = require('./dos-pasos-prueba.cjs');
     const saldoRef=(await http.get(`/productos/${ramenRef.id}/referencias`).set('Authorization',token).expect(200)).body.find(r=>r.id===polloRef.id);
     assert.equal(saldoRef.cantidad,0);assert.equal(saldoRef.reservada,0);assert.equal(saldoRef.stockActual,0);
     await http.post(`/tiendas/${slugBold}/pedidos`).send({...solicitudRef,clave:randomUUID()}).expect(400);
-    const posRef=(await http.post('/pedidos').set('Authorization',token).send({clave:randomUUID(),sucursalId:sede.id,metodoPago:'EFECTIVO',items:[{productoId:ramenRef.id,cantidad:2,codigoVarianteId:carneRef.id}]}).expect(201)).body;
+    const posRef=(await http.post('/pedidos').set('Authorization',token).send({claveIdempotencia:randomUUID(),sucursalId:sede.id,metodoPago:'EFECTIVO',items:[{productoId:ramenRef.id,cantidad:2,codigoVarianteId:carneRef.id}]}).expect(201)).body;
     const detalleRef=await db.detallePedido.findFirst({where:{pedidoId:posRef.id}});
     assert(detalleRef.consumoInventario.some(c=>c.tipo==='REFERENCIA'&&c.id===carneRef.id&&c.cantidad===2));
     const devolverRef={clave:randomUUID(),metodoPago:'EFECTIVO',motivo:'Devolución ficticia del sabor',reponer:true,items:[{detalleId:detalleRef.id,cantidad:1}]};
