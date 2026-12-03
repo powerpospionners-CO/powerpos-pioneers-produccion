@@ -1,5 +1,6 @@
+import { ExistenciasReferenciasService } from '../productos/existencias-referencias.service';
 import { listarCreditos } from './cartera-creditos';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { bloquearCajaSucursal } from '../caja/caja-lock';
@@ -13,7 +14,7 @@ export type DevolucionVenta = { clave: string; metodoPago: string; motivo: strin
 const redondear = (n: number) => Math.round(n*100)/100;
 @Injectable()
 export class OperacionesVentaService {
-  constructor(private readonly prisma: PrismaService, private readonly eventos?: PedidosEventosService) {}
+  constructor(private readonly prisma: PrismaService, private readonly eventos?: PedidosEventosService, @Optional() private readonly existenciasReferencias?: ExistenciasReferenciasService) {}
   async buscar(numero: string, actor: ActorVenta) {
     const referencia = texto(numero, 'Número de venta', 100);
     const pedido = await this.prisma.pedido.findFirst({ where: { numero: referencia, sucursal: { empresaId: actor.empresaId }, ...(actor.rol === 'CAJERO' ? { sucursalId: actor.sucursalId || -1 } : {}) }, select: { id: true } });
@@ -115,6 +116,9 @@ export class OperacionesVentaService {
           if(c.tipo==='PRODUCTO') {
             const r=await tx.producto.updateMany({where:{id:c.id,empresaId:actor.empresaId,stockActual:{lte:2147483647-c.cantidad}},data:{stockActual:{increment:c.cantidad}}});
             if(!r.count)throw new BadRequestException('No se pudo reponer el producto de esta empresa');
+          } else if(c.tipo==='REFERENCIA') {
+            if(!this.existenciasReferencias)throw new BadRequestException('No se puede reponer la referencia');
+            await this.existenciasReferencias.reponer(tx,actor.empresaId,c.id,c.cantidad);
           } else if(c.tipo==='INGREDIENTE') {
             const r=await tx.ingrediente.updateMany({where:{id:c.id,empresaId:actor.empresaId},data:{stock:{increment:c.cantidad}}});
             if(!r.count)throw new BadRequestException('No se pudo reponer el ingrediente de esta empresa');

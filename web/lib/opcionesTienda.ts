@@ -8,7 +8,7 @@ export type OpcionesLinea = {
 type ProductoConOpciones = {
   id: number;
   precio: string | number;
-  referencias?: { id: number; sabor: string; imagen?: string | null }[];
+  referencias?: { id: number; sabor: string; stockActual?: number; imagen?: string | null }[];
   presentaciones?: { id: number; nombre: string; precio: number }[];
   adicionales?: { id: number; nombre: string; precio: number }[];
 };
@@ -38,6 +38,7 @@ export function precioLinea(p: ProductoConOpciones | undefined, o: OpcionesLinea
   if (!p) return null;
   if (o.codigoVarianteId && (o.presentacionId || !p.referencias?.some(r => r.id === o.codigoVarianteId))) return null;
   if (p.referencias?.length && !o.codigoVarianteId) return null;
+  if (stockReferencia(p, o) <= 0) return null;
   const presentacion = o.presentacionId
     ? p.presentaciones?.find((x) => x.id === o.presentacionId)
     : null;
@@ -63,4 +64,11 @@ export function etiquetaOpciones(p: ProductoConOpciones | undefined, o: Opciones
   }
   if (o.observacion) partes.push(`Nota: ${o.observacion}`);
   return partes.join(" · ");
+}
+
+// El stock del sabor es independiente del de otros sabores del mismo producto.
+export function stockReferencia(p: ProductoConOpciones | undefined, o: OpcionesLinea): number {
+  if (!p?.referencias?.length) return Infinity;
+  const r=p.referencias.find(r=>r.id===o.codigoVarianteId);
+  return r ? (r.stockActual === undefined ? Infinity : Math.max(0,Number(r.stockActual)||0)) : 0;
 }

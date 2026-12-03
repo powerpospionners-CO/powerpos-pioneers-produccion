@@ -34,10 +34,10 @@ export default function OpcionesProducto({
           <legend>Selecciona una referencia o sabor</legend>
           {referencias.map((r) => (
             <label key={r.id}>
-              <input type="radio" name={`referencia-${producto.id}`} checked={valor.codigoVarianteId === r.id}
+              <input type="radio" name={`referencia-${producto.id}`} disabled={r.stockActual !== undefined && r.stockActual <= 0} checked={valor.codigoVarianteId === r.id}
                 onChange={() => onChange({ ...valor, codigoVarianteId: r.id, presentacionId: undefined })} />
               {(r.imagen || producto.imagen) && <img src={r.imagen || producto.imagen} alt="" width={64} height={64} style={{ width: 64, height: 64, objectFit: "contain", borderRadius: 8 }} />}
-              <span>{r.sabor}</span>
+              <span>{r.sabor}{r.stockActual !== undefined && <small className="block">{r.stockActual > 0 ? `${r.stockActual} disponibles` : "0 disponibles · Agotado"}</small>}</span>
             </label>
           ))}
           {!valor.codigoVarianteId && <p>Elige una referencia para agregar este producto.</p>}

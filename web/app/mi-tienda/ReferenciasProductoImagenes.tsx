@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import axios from "axios";
+import CantidadReferencia from "@/components/CantidadReferencia";
 import api from "@/lib/api";
 import { conGuardado } from "@/lib/cargas";
-type Referencia = { id: number; sabor: string; imagen: string | null };
+type Referencia = { id: number; sabor: string; imagen: string | null; cantidad: number | null; reservada: number; stockActual: number };
 const boton = "rounded-lg border border-gray-600 px-4 py-2 disabled:opacity-50";
 export default function ReferenciasProductoImagenes({ productoId }: { productoId: number }) {
   const [referencias, setReferencias] = useState<Referencia[]>([]);
@@ -48,6 +49,7 @@ export default function ReferenciasProductoImagenes({ productoId }: { productoId
       <fieldset disabled={ocupado} className="mt-4 grid gap-4 sm:grid-cols-2">
         {referencias.map(r => <div key={r.id} className="rounded-lg border border-gray-700 p-3">
           <strong>{r.sabor}</strong>
+          <CantidadReferencia productoId={productoId} referenciaId={r.id} sabor={r.sabor} cantidad={r.cantidad} reservada={r.reservada} onGuardado={saldo=>setReferencias(actual=>actual.map(x=>x.id===r.id?{...x,...saldo}:x))} />
           {r.imagen ? <img src={r.imagen} alt={r.sabor} className="my-3 h-32 w-full rounded-lg bg-white object-contain" /> : <p className="my-3 text-sm text-gray-400">Sin imagen propia; se mostrará la del producto.</p>}
           <label className="block text-sm" htmlFor={`imagen-referencia-${r.id}`}>Seleccionar imagen de {r.sabor}</label>
           <input id={`imagen-referencia-${r.id}`} type="file" accept="image/jpeg,image/png,image/gif,image/webp" className="my-2 block w-full text-sm" onChange={e => {

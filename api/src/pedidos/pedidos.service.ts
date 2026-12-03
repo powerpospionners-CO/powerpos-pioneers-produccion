@@ -1,3 +1,4 @@
+import { ExistenciasReferenciasService } from '../productos/existencias-referencias.service';
 import { AjustesService } from '../ajustes/ajustes.service';
 import { normalizarPagos, normalizarAbonosIniciales, calcularCostoVenta } from './calculos-venta';
 import { createHash } from 'node:crypto';
@@ -34,6 +35,7 @@ export class PedidosService {
     @Optional() private readonly propinas?: PropinasService,
     @Optional() private readonly iva?: IvaService,
     @Optional() private readonly ajustes?: AjustesService,
+    @Optional() private readonly existenciasReferencias?: ExistenciasReferenciasService,
   ) {}
 
   async inventarioPendiente(empresaId: number, sucursalId: number) {
@@ -324,10 +326,11 @@ export class PedidosService {
           (!producto.ventaGranel && (producto.presentaciones?.length ?? 0) > 0
             ? 'Unidad'
             : null),
+        codigoVarianteId: item.codigoVarianteId || null,
         varianteSabor,
         factorUnidades,
         precioUnitario,
-        consumos: [] as { tipo: 'PRODUCTO' | 'INGREDIENTE'; id: number; cantidad: number }[],
+        consumos: [] as { tipo: 'PRODUCTO' | 'INGREDIENTE' | 'REFERENCIA'; id: number; cantidad: number }[],
         componentes: producto.esCombo ? await db.comboComponente.findMany({ where: { comboId: producto.id, producto: { empresaId } }, include: { producto: true } }) : [],
       });
     }
@@ -358,9 +361,17 @@ export class PedidosService {
     if (credito && (total <= 0 || (cambio > 0 && !abonosIniciales.some(p=>p.metodoPago==='EFECTIVO')))) throw new BadRequestException('El crédito requiere un saldo pendiente; el cambio solo aplica a un abono en efectivo');
     const { metodoPago, pagos } = credito ? { metodoPago: 'CREDITO', pagos: [] } : normalizarPagos(datos, Math.round(total * 100) / 100);
 
-    const consumoInventario: { tipo: 'PRODUCTO' | 'INGREDIENTE'; id: number; cantidad: number }[] = [];
+    const consumoInventario: { tipo: 'PRODUCTO' | 'INGREDIENTE' | 'REFERENCIA'; id: number; cantidad: number }[] = [];
     const permitirPendiente = !esRestaurante && opciones.ventaMostrador === true && !contextoDistribuidor
       && (await this.inventarioPendiente(empresaId, sucursalId)).activo;
+    let saldosReferencias: Awaited<ReturnType<ExistenciasReferenciasService['leer']>> = [];
+    if (this.existenciasReferencias) {
+      const ids = [...new Set(itemsValidados.flatMap(i=>i.producto.esCombo ? i.componentes.map(c=>c.productoId) : [i.producto.id]))].sort((a,b)=>a-b);
+      if (ids.length) {
+        await db.$queryRaw(Prisma.sql`SELECT id FROM productos WHERE "empresaId" = ${empresaId} AND id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`);
+        saldosReferencias = await this.existenciasReferencias.leer(empresaId, db, ids);
+      }
+    }
     // El descuento sigue siendo atómico. El límite inferior conserva el rango del historial de inventario.
     const stockMinimoVenta = (cantidad: number) => permitirPendiente ? -9999999 + cantidad : cantidad;
     for (const item of itemsValidados) {
@@ -377,6 +388,7 @@ export class PedidosService {
             data: { stockActual: { decrement: unidadesBase } },
           });
           if (!actualizado.count) throw new BadRequestException(`Existencias insuficientes de ${componente.producto.nombre} (para ${item.producto.nombre})`);
+          if (this.existenciasReferencias && saldosReferencias.some(r => r.productoId === componente.productoId)) throw new BadRequestException('Vende por separado los productos con inventario por referencia; el combo no identifica su sabor');
           consumoInventario.push({ tipo: 'PRODUCTO', id: componente.productoId, cantidad: unidadesBase });
           item.consumos.push({ tipo: 'PRODUCTO', id: componente.productoId, cantidad: unidadesBase });
         }
@@ -391,6 +403,15 @@ export class PedidosService {
       if (!actualizado.count) throw new BadRequestException(`Existencias insuficientes de ${item.producto.nombre}${item.presentacionNombre ? ` (${item.presentacionNombre})` : ''}`);
       consumoInventario.push({ tipo: 'PRODUCTO', id: item.producto.id, cantidad: unidadesBase });
       item.consumos.push({ tipo: 'PRODUCTO', id: item.producto.id, cantidad: unidadesBase });
+      if (this.existenciasReferencias) {
+        const saldos = saldosReferencias.filter(r => r.productoId === item.producto.id);
+        if (saldos.length) {
+          if (!item.codigoVarianteId || !saldos.some(r => r.referenciaId === item.codigoVarianteId)) throw new BadRequestException(`Selecciona una referencia con cantidades asignadas de ${item.producto.nombre}`);
+          await this.existenciasReferencias.consumir(db, empresaId, item.codigoVarianteId, unidadesBase);
+          const consumo = { tipo: 'REFERENCIA' as const, id: item.codigoVarianteId, cantidad: unidadesBase };
+          consumoInventario.push(consumo); item.consumos.push(consumo);
+        }
+      }
     }
 
     if (esRestaurante) {
@@ -776,6 +797,9 @@ export class PedidosService {
           for (const consumo of pedido.consumoInventario as { tipo: string; id: number; cantidad: number }[]) {
             if (consumo.tipo === 'PRODUCTO') {
               await tx.producto.update({ where: { id: consumo.id }, data: { stockActual: { increment: consumo.cantidad } } });
+            } else if (consumo.tipo === 'REFERENCIA') {
+              if (!this.existenciasReferencias) throw new BadRequestException('No se puede reponer la referencia');
+              await this.existenciasReferencias.reponer(tx, empresaId, consumo.id, consumo.cantidad);
             } else {
               await tx.ingrediente.update({ where: { id: consumo.id }, data: { stock: { increment: consumo.cantidad } } });
             }

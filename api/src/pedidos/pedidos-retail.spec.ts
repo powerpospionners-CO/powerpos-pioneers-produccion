@@ -5,6 +5,7 @@ import { PedidosService } from './pedidos.service';
 function escenario(tipoNegocio: 'RESTAURANTE' | 'SUPERMERCADO', stockActualizado = 1, ajustes?: any) {
   const db: any = {
     $executeRaw: jest.fn().mockResolvedValue(1),
+    $queryRaw: jest.fn().mockResolvedValue([]),
     empresa: { findFirst: jest.fn().mockResolvedValue({ id: 1, activo: true, tipoNegocio, fidelizacionConfig: {} }) },
     caja: { findFirst: jest.fn().mockResolvedValue({ id: 4, usuarioId: 3, usuario: { id: 3, nombre: 'Cajero' } }) },
     usuario: { findUnique: jest.fn().mockResolvedValue({ nombre: 'Cajero', rol: 'CAJERO' }) },
@@ -308,4 +309,23 @@ describe('Existencias pendientes únicamente en mostrador', () => {
     await service.crearPedido(venta, 3, 1);
     expect(crear.mock.calls[0][6]).toMatchObject({ ventaMostrador: true });
   });
+});
+
+describe('Stock de sabores en caja',()=>{
+ const venta={sucursalId:2,metodoPago:'EFECTIVO',items:[{productoId:5,cantidad:2}]};
+ it('conserva el descuento de referencia en el historial para reponerlo al devolver',async()=>{
+  const {db,service}=escenario('SUPERMERCADO');
+  const existencias={leer:jest.fn().mockResolvedValue([{productoId:5,referenciaId:11,cantidad:2,reservada:0}]),consumir:jest.fn()};
+  (service as any).existenciasReferencias=existencias;
+  db.productoCodigoBarras.findFirst.mockResolvedValue({sabor:'Pollo'});
+  await service.crearEnTransaccion({...venta,items:[{productoId:5,cantidad:1,codigoVarianteId:11}]},3,1,db);
+  expect(existencias.consumir).toHaveBeenCalledWith(db,1,11,1);
+  expect(db.pedido.create.mock.calls[0][0].data.consumoInventario).toContainEqual({tipo:'REFERENCIA',id:11,cantidad:1});
+ });
+ it('no permite vender sin identificar el sabor cuando ya se repartieron existencias',async()=>{
+  const {db,service}=escenario('SUPERMERCADO');
+  (service as any).existenciasReferencias={leer:jest.fn().mockResolvedValue([{productoId:5,referenciaId:11,cantidad:2,reservada:0}])};
+  await expect(service.crearEnTransaccion(venta,3,1,db)).rejects.toThrow('Selecciona una referencia');
+  expect(db.pedido.create).not.toHaveBeenCalled();
+ });
 });

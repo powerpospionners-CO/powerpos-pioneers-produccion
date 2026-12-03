@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ExistenciasReferenciasService } from './existencias-referencias.service';
+import { BadRequestException, ConflictException, Injectable, Optional, NotFoundException } from '@nestjs/common';
 import * as XLSX from 'xlsx';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificacionesService } from '../notificaciones/notificaciones.service';
@@ -55,6 +56,7 @@ export class ProductosService {
   constructor(
     private prisma: PrismaService,
     private notificaciones: NotificacionesService,
+    @Optional() private existenciasReferencias?: ExistenciasReferenciasService,
   ) {}
 
   private async validarDatosComercio(datos: any, empresaId: number, productoId?: number) {
@@ -479,7 +481,7 @@ export class ProductosService {
       }
     }
 
-    return this.prisma.producto.update({
+    const persistir = (db: any) => db.producto.update({
       where: { id },
       data: productoData,
       include: {
@@ -492,6 +494,14 @@ export class ProductosService {
         codigosBarras: { orderBy: { id: 'asc' } },
       },
     });
+    if (this.existenciasReferencias && ['stockActual','controlaStock','esCombo','ventaGranel'].some(k=>productoData[k] !== undefined)) {
+      return this.prisma.$transaction(async tx=>{
+        await tx.$queryRaw`SELECT id FROM productos WHERE id = ${id} AND "empresaId" = ${empresaId} FOR UPDATE`;
+        await this.existenciasReferencias!.validarTotal(tx,empresaId,id,productoData.stockActual,productoData);
+        return persistir(tx);
+      });
+    }
+    return persistir(this.prisma);
   }
 
   async actualizarImagen(id: number, empresaId: number, imagen: string) {
@@ -556,6 +566,7 @@ export class ProductosService {
       stockNuevo = cantidad;
     }
 
+    if (this.existenciasReferencias && datos.tipo !== 'ENTRADA') await this.existenciasReferencias.validarTotal(tx,empresaId,id,stockNuevo);
     if (stockNuevo > 9999999) throw new BadRequestException('El stock supera el máximo permitido por el historial de inventario');
     const actualizado = await tx.producto.update({
       where: { id },
@@ -754,6 +765,16 @@ export class ProductosService {
       where: { id: codigoId, productoId, empresaId },
     });
     if (!codigo) throw new NotFoundException('Código de barras no encontrado');
+    if (this.existenciasReferencias) {
+      // Preparar la tabla fuera de la transacción evita DDL con commit implícito en MySQL.
+      await this.existenciasReferencias.preparar();
+      return this.prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM productos WHERE id = ${productoId} AND "empresaId" = ${empresaId} FOR UPDATE`;
+        const saldo = (await this.existenciasReferencias!.leer(empresaId, tx)).find(r=>r.referenciaId===codigoId);
+        if (saldo) throw new BadRequestException('Esta referencia conserva historial de inventario y devoluciones. Déjala en cero para no ofrecerla en la web.');
+        return tx.productoCodigoBarras.delete({where:{id:codigoId}});
+      });
+    }
     return this.prisma.productoCodigoBarras.delete({ where: { id: codigoId } });
   }
 

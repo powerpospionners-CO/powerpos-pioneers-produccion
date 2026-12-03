@@ -40,7 +40,7 @@ describe('Referencias dentro del producto web', () => {
     const service=new TiendaService(db,{} as any,{disponible:async()=>false} as any,undefined,undefined,undefined,{imagenes} as any);
     const catalogo=await service.catalogo('mercado');
     expect(catalogo.productos).toHaveLength(1);
-    expect(catalogo.productos[0].referencias).toEqual([{...refs[0],imagen:'https://example.com/mango.png'},{...refs[1],imagen:null}]);
+    expect(catalogo.productos[0].referencias).toEqual([{...refs[0],imagen:'https://example.com/mango.png',stockActual:0},{...refs[1],imagen:null,stockActual:0}]);
     expect(catalogo.productos[0]).not.toHaveProperty('codigosBarras');
     expect(db.producto.findMany.mock.calls[0][0].select.codigosBarras).toMatchObject({where:{empresaId:2},select:{id:true,sabor:true}});
   });
@@ -64,7 +64,7 @@ describe('Imágenes de referencias por empresa',()=>{
   it('lee el último cambio y respeta la eliminación sin modificar el producto',async()=>{
     const {db,service}=caso();
     db.auditoria.findMany.mockResolvedValue([{entidadId:11,detalle:{imagen:'https://example.com/antigua.png'}},{entidadId:11,detalle:{imagen:null}}]);
-    expect(await service.listar(2,7)).toEqual([{id:11,sabor:'Mango',imagen:null}]);
+    expect(await service.listar(2,7)).toEqual([{id:11,sabor:'Mango',imagen:null,cantidad:null,reservada:0,stockActual:0}]);
     expect(db.auditoria.findMany).toHaveBeenCalledWith(expect.objectContaining({where:{empresaId:2,entidad:'IMAGEN_REFERENCIA',entidadId:{in:[11]}}}));
     expect(db.auditoria.create).not.toHaveBeenCalled();
   });
