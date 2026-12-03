@@ -772,7 +772,7 @@ export default function ProductosPage() {
           costo: form.costo ? Math.round(Number(form.costo) / factorGranelGuardar * 100) / 100 : null,
           codigoBarras: form.codigoBarras,
           controlaStock: form.controlaStock,
-          stockActual: Math.round(Number(form.stockActual) * factorGranelGuardar),
+          ...(editando && editando.stockActual < 0 ? {} : { stockActual: Math.round(Number(form.stockActual) * factorGranelGuardar) }),
           stockMinimo: Math.round(Number(form.stockMinimo) * factorGranelGuardar),
           aceptaAdicionales: false,
           ventaGranel: form.ventaGranel,
@@ -1295,7 +1295,8 @@ export default function ProductosPage() {
                     {editando && <SeccionCodigosBarras producto={editando} onCambio={(actualizado) => { setEditando(actualizado); setProductos((prev) => prev.map((p) => p.id === actualizado.id ? actualizado : p)); }} />}
                     <label className="flex items-center gap-2 text-sm text-gray-300"><input type="checkbox" checked={form.controlaStock} onChange={(e) => setForm({ ...form, controlaStock: e.target.checked })} /> Controlar existencias</label>
                     <div className="grid grid-cols-2 gap-3">
-                      <label className="text-sm text-gray-400">Existencias actuales{form.ventaGranel ? ` (${ETIQUETA_UNIDAD_GRANEL[form.unidadGranel].toLowerCase()})` : ''}<input type="number" min="0" step={form.ventaGranel ? '0.01' : '1'} value={form.stockActual} onChange={(e) => setForm({ ...form, stockActual: e.target.value })} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-white" /></label>
+                      <label className="text-sm text-gray-400">Existencias actuales{form.ventaGranel ? ` (${ETIQUETA_UNIDAD_GRANEL[form.unidadGranel].toLowerCase()})` : ''}<input type="number" min="0" step={form.ventaGranel ? '0.01' : '1'} value={form.stockActual} disabled={!!editando && editando.stockActual < 0} onChange={(e) => setForm({ ...form, stockActual: e.target.value })} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-white" /></label>
+                      {editando && editando.stockActual < 0 && <p className="text-xs text-amber-200">Las existencias negativas se conservan al editar este producto. Registra lo recibido desde Inventario → Entrada o Compras para compensar las ventas pendientes.</p>}
                       <label className="text-sm text-gray-400">Mínimo para alerta{form.ventaGranel ? ` (${ETIQUETA_UNIDAD_GRANEL[form.unidadGranel].toLowerCase()})` : ''}<input type="number" min="0" step={form.ventaGranel ? '0.01' : '1'} value={form.stockMinimo} onChange={(e) => setForm({ ...form, stockMinimo: e.target.value })} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-white" /></label>
                     </div>
                     <p className="text-xs text-gray-500">Las existencias se reducen al registrar la venta. Edita este valor al recibir mercancía.</p>
