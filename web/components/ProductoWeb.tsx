@@ -42,6 +42,8 @@ export default function ProductoWeb({
     producto.disponible,
   );
   const precio = precioLinea(producto, opciones);
+  const imagenReferencia = producto.referencias?.find(r => r.id === opciones.codigoVarianteId)?.imagen;
+  const imagenActual = imagenReferencia || fotos[foto];
   return (
     <section className="section product-page">
       <Link href={volver} prefetch={false} className="text-link">
@@ -50,8 +52,8 @@ export default function ProductoWeb({
       <div className="product-page-grid">
         <div>
           <div className="product-page-photo">
-            {fotos[foto] ? (
-              <img src={fotos[foto]} alt={producto.nombre} />
+            {imagenActual ? (
+              <img src={imagenActual} alt={producto.nombre} />
             ) : (
               <p>Imagen no disponible</p>
             )}

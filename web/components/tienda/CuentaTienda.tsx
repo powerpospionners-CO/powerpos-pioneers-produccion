@@ -10,6 +10,7 @@ export type ItemCuenta = {
   cantidad: number;
   precio: number;
   presentacionId?: number;
+  codigoVarianteId?: number;
   adicionales?: { adicionalId: number; cantidad: number }[];
   observacion?: string;
 };

@@ -135,3 +135,12 @@ test('los productos con presentaciones o adicionales piden elegir opciones antes
  const sin=renderToStaticMarkup(React.createElement(Tienda,{tienda:{...datos,productos:[{...datos.productos[0],disponible:true,stockActual:5}]},slug:'ferreteria',seccion:'productos'}));
  assert(!sin.includes('Elegir opciones'));
 });
+
+test('las referencias se escogen dentro de la ficha del producto existente',()=>{
+ const tienda={...datos,productos:[{...datos.productos[0],disponible:true,stockActual:5,referencias:[{id:11,sabor:'Mango',imagen:'https://example.com/mango.png'},{id:12,sabor:'Sandía',imagen:null}]}]};
+ const html=renderToStaticMarkup(React.createElement(Tienda,{tienda,slug:'ferreteria',seccion:'productos',productoId:800}));
+ assert(html.includes('Selecciona una referencia o sabor'));
+ assert(html.includes('Mango'));assert(html.includes('Sandía'));
+ assert(html.includes('https://example.com/mango.png'));
+ assert.match(html,/<button[^>]*disabled=""[^>]*>Agregar al carrito<\/button>/);
+});

@@ -12,6 +12,7 @@ export type ProductoPublico = {
   categoriaId?: number;
   origen?: string;
   presentacion?: string;
+  referencias?: { id: number; sabor: string; imagen: string | null }[];
   presentaciones?: { id: number; nombre: string; precio: number }[];
   adicionales?: { id: number; nombre: string; precio: number }[];
 };

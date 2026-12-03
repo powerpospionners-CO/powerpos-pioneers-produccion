@@ -1,12 +1,14 @@
 // Opciones de una línea del carrito: presentación, adicionales y nota del cliente.
 export type OpcionesLinea = {
   presentacionId?: number;
+  codigoVarianteId?: number;
   adicionales: { adicionalId: number; cantidad: number }[];
   observacion?: string;
 };
 type ProductoConOpciones = {
   id: number;
   precio: string | number;
+  referencias?: { id: number; sabor: string; imagen?: string | null }[];
   presentaciones?: { id: number; nombre: string; precio: number }[];
   adicionales?: { id: number; nombre: string; precio: number }[];
 };
@@ -14,10 +16,11 @@ type ProductoConOpciones = {
 export const sinOpciones = (): OpcionesLinea => ({ adicionales: [] });
 
 export const tieneOpciones = (p?: ProductoConOpciones) =>
-  !!(p?.presentaciones?.length || p?.adicionales?.length);
+  !!(p?.referencias?.length || p?.presentaciones?.length || p?.adicionales?.length);
 
 export function normalizarOpciones(o: OpcionesLinea): OpcionesLinea {
   return {
+    ...(o.codigoVarianteId ? { codigoVarianteId: o.codigoVarianteId } : {}),
     ...(o.presentacionId ? { presentacionId: o.presentacionId } : {}),
     adicionales: o.adicionales
       .filter((a) => a.cantidad > 0)
@@ -33,6 +36,8 @@ export const claveLinea = (productoId: number, o: OpcionesLinea) =>
 // Precio por unidad con el catálogo vigente; null si una opción ya no existe.
 export function precioLinea(p: ProductoConOpciones | undefined, o: OpcionesLinea) {
   if (!p) return null;
+  if (o.codigoVarianteId && (o.presentacionId || !p.referencias?.some(r => r.id === o.codigoVarianteId))) return null;
+  if (p.referencias?.length && !o.codigoVarianteId) return null;
   const presentacion = o.presentacionId
     ? p.presentaciones?.find((x) => x.id === o.presentacionId)
     : null;
@@ -48,6 +53,8 @@ export function precioLinea(p: ProductoConOpciones | undefined, o: OpcionesLinea
 
 export function etiquetaOpciones(p: ProductoConOpciones | undefined, o: OpcionesLinea) {
   const partes: string[] = [];
+  const referencia = p?.referencias?.find(r => r.id === o.codigoVarianteId);
+  if (referencia) partes.push(referencia.sabor);
   const presentacion = o.presentacionId ? p?.presentaciones?.find((x) => x.id === o.presentacionId) : null;
   if (presentacion) partes.push(presentacion.nombre);
   for (const a of o.adicionales) {

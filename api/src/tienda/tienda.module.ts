@@ -1,3 +1,4 @@
+import { ProductosModule } from '../productos/productos.module';
 import { Module } from '@nestjs/common';
 import { PedidosModule } from '../pedidos/pedidos.module';
 import { RolesGuard } from '../auth/roles.guard';
@@ -14,7 +15,7 @@ import { TiendaExperienciaService } from './tienda-experiencia.service';
 import { LimitePublicoGuard } from './limite-publico.guard';
 import { CampanasService } from './campanas.service';
 @Module({
-  imports: [PedidosModule],
+  imports: [PedidosModule, ProductosModule],
   providers: [TiendaService, BoldService, RolesGuard, PedidosPublicosGuard, TiendaRegistros, TiendaExtrasService, TiendaExperienciaService, LimitePublicoGuard, CampanasService],
   controllers: [TiendaAdminController, TiendaPublicaController],
 })

@@ -14,6 +14,7 @@ export default function OpcionesProducto({
   valor: OpcionesLinea;
   onChange: (v: OpcionesLinea) => void;
 }) {
+  const referencias = producto.referencias || [];
   const presentaciones = producto.presentaciones || [];
   const adicionales = producto.adicionales || [];
   const precio = precioLinea(producto, valor);
@@ -28,7 +29,21 @@ export default function OpcionesProducto({
     });
   return (
     <div className="product-options">
-      {presentaciones.length > 0 && (
+      {referencias.length > 0 && (
+        <fieldset>
+          <legend>Selecciona una referencia o sabor</legend>
+          {referencias.map((r) => (
+            <label key={r.id}>
+              <input type="radio" name={`referencia-${producto.id}`} checked={valor.codigoVarianteId === r.id}
+                onChange={() => onChange({ ...valor, codigoVarianteId: r.id, presentacionId: undefined })} />
+              {(r.imagen || producto.imagen) && <img src={r.imagen || producto.imagen} alt="" width={64} height={64} style={{ width: 64, height: 64, objectFit: "contain", borderRadius: 8 }} />}
+              <span>{r.sabor}</span>
+            </label>
+          ))}
+          {!valor.codigoVarianteId && <p>Elige una referencia para agregar este producto.</p>}
+        </fieldset>
+      )}
+      {referencias.length === 0 && presentaciones.length > 0 && (
         <fieldset>
           <legend>Presentación</legend>
           <label>
