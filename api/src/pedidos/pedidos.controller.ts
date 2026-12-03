@@ -13,6 +13,16 @@ import { ParseIntPipe } from '@nestjs/common';
 export class PedidosController {
   constructor(private readonly pedidosService: PedidosService, private readonly eventos: PedidosEventosService, private readonly operaciones: OperacionesVentaService) {}
 
+  @Get('inventario-pendiente')
+  @Roles('CAJERO', 'ADMIN_EMPRESA', 'GERENTE')
+  inventarioPendiente(@Request() req: any) { return this.pedidosService.inventarioPendiente(req.user.empresaId, req.user.sucursalId); }
+
+  @Patch('inventario-pendiente')
+  @Roles('ADMIN_EMPRESA')
+  configurarInventarioPendiente(@Request() req: any, @Body() body: { activo: boolean }) {
+    return this.pedidosService.configurarInventarioPendiente(req.user.empresaId, req.user.sucursalId, body.activo, req.user.id);
+  }
+
   @Get('creditos')
   @Roles('CAJERO', 'ADMIN_EMPRESA', 'GERENTE')
   creditos(@Request() req: any) { return this.operaciones.creditos(req.user); }

@@ -1,7 +1,8 @@
+import { ProductosService } from '../productos/productos.service';
 import { BadRequestException } from '@nestjs/common';
 import { PedidosService } from './pedidos.service';
 
-function escenario(tipoNegocio: 'RESTAURANTE' | 'SUPERMERCADO', stockActualizado = 1) {
+function escenario(tipoNegocio: 'RESTAURANTE' | 'SUPERMERCADO', stockActualizado = 1, ajustes?: any) {
   const db: any = {
     $executeRaw: jest.fn().mockResolvedValue(1),
     empresa: { findFirst: jest.fn().mockResolvedValue({ id: 1, activo: true, tipoNegocio, fidelizacionConfig: {} }) },
@@ -20,7 +21,7 @@ function escenario(tipoNegocio: 'RESTAURANTE' | 'SUPERMERCADO', stockActualizado
     },
     movimientoFinanciero: { create: jest.fn().mockResolvedValue({ id: 1 }) },
   };
-  const service = new PedidosService({} as any, { emitir: jest.fn() } as any, { enviarAlerta: jest.fn() } as any);
+  const service = new PedidosService({} as any, { emitir: jest.fn() } as any, { enviarAlerta: jest.fn().mockResolvedValue(undefined) } as any, undefined, undefined, ajustes);
   return { db, service };
 }
 
@@ -247,5 +248,64 @@ describe('Combos/canastas', () => {
     };
     const ventaCombo = { sucursalId: 2, metodoPago: 'EFECTIVO', items: [{ productoId: 9, cantidad: 1 }] };
     await expect(service.crearEnTransaccion(ventaCombo, 3, 1, db)).rejects.toThrow('Tomate');
+  });
+});
+
+
+describe('Existencias pendientes únicamente en mostrador', () => {
+  const venta = { sucursalId: 2, metodoPago: 'EFECTIVO', items: [{ productoId: 5, cantidad: 3 }] };
+  const config = (activo = true) => ({ leer: jest.fn().mockResolvedValue({ activo }), guardar: jest.fn() });
+  it('vende tres desde cero y una entrada de diez deja siete sin duplicar venta ni cobro', async () => {
+    const ajustes = config(); const { db, service } = escenario('SUPERMERCADO', 1, ajustes);
+    const producto = { id: 5, empresaId: 1, nombre: 'Mercancía', precio: 10000, costo: 6000, stockActual: 0, controlaStock: true, activo: true, disponible: true, ingredientes: [], adicionales: [] };
+    db.producto.findFirst.mockImplementation(async () => ({ ...producto }));
+    db.producto.updateMany.mockImplementation(async ({ where, data }: any) => {
+      if (producto.stockActual < where.stockActual.gte) return { count: 0 };
+      producto.stockActual -= data.stockActual.decrement; return { count: 1 };
+    });
+    await service.crearEnTransaccion(venta, 3, 1, db, 0, undefined, { ventaMostrador: true });
+    expect(producto.stockActual).toBe(-3);
+    expect(db.pedido.create.mock.calls[0][0].data.consumoInventario).toContainEqual({ tipo: 'PRODUCTO', id: 5, cantidad: 3 });
+    expect(ajustes.leer).toHaveBeenCalledWith(1, 2, 'venta-stock-pendiente', { activo: false });
+    expect(db.pedido.create.mock.calls[0][0].data.costoVentaHistorico).toBe(18000);
+    const cobros = db.movimientoFinanciero.create.mock.calls.length;
+    db.$queryRaw = jest.fn(); db.$transaction = jest.fn(fn => fn(db));
+    db.producto.update = jest.fn(async ({ data }: any) => Object.assign(producto, data)); db.movimientoInventario = { create: jest.fn() };
+    const inventario = new ProductosService(db, {} as any);
+    expect(await inventario.ajustarStock(5, { tipo: 'ENTRADA', cantidad: 1 }, 3, 1)).toMatchObject({ stockAnterior: -3, stockNuevo: -2 });
+    expect(await inventario.ajustarStock(5, { tipo: 'ENTRADA', cantidad: 9 }, 3, 1)).toMatchObject({ stockAnterior: -2, stockNuevo: 7 });
+    expect(db.pedido.create).toHaveBeenCalledTimes(1); expect(db.movimientoFinanciero.create).toHaveBeenCalledTimes(cobros);
+  });
+  it.each([undefined, { entregado: true }])('no permite negativos a otros canales: %p', async opciones => {
+    const ajustes = config(); const { db, service } = escenario('SUPERMERCADO', 0, ajustes);
+    await expect(service.crearEnTransaccion(venta, 3, 1, db, 0, undefined, opciones)).rejects.toThrow('Existencias insuficientes');
+    expect(ajustes.leer).not.toHaveBeenCalled(); expect(db.pedido.create).not.toHaveBeenCalled();
+  });
+  it('el contexto de distribuidor conserva el control normal aunque el navegador lo solicite', async () => {
+    const { db, service } = escenario('SUPERMERCADO', 0, config());
+    await expect(service.crearEnTransaccion({ ...venta, ventaMostrador: true }, 3, 1, db, 0, { precios: { '5:0': 10000 }, factores: { '5:0': 1 } }, { ventaMostrador: true })).rejects.toThrow('Existencias insuficientes');
+  });
+  it('usa unidades base para productos pesados y no desborda el entero', async () => {
+    const { db, service } = escenario('SUPERMERCADO', 1, config());
+    await service.crearEnTransaccion({ ...venta, items: [{ productoId: 5, cantidad: 250 }] }, 3, 1, db, 0, undefined, { ventaMostrador: true });
+    expect(db.producto.updateMany).toHaveBeenCalledWith({ where: { id: 5, empresaId: 1, stockActual: { gte: -9999749 } }, data: { stockActual: { decrement: 250 } } });
+  });
+  it('aplica el descuento a los componentes del combo y no al combo', async () => {
+    const { db, service } = escenario('SUPERMERCADO', 1, config());
+    db.producto.findFirst.mockResolvedValue({ id: 9, nombre: 'Canasta', precio: 10000, disponible: true, esCombo: true, controlaStock: false, ingredientes: [], adicionales: [] });
+    db.comboComponente = { findMany: jest.fn().mockResolvedValue([{ productoId: 10, cantidad: 2, producto: { id: 10, nombre: 'Tomate', controlaStock: true } }]) };
+    await service.crearEnTransaccion({ ...venta, items: [{ productoId: 9, cantidad: 3 }] }, 3, 1, db, 0, undefined, { ventaMostrador: true });
+    expect(db.producto.updateMany).toHaveBeenCalledWith({ where: { id: 10, empresaId: 1, stockActual: { gte: -9999993 } }, data: { stockActual: { decrement: 6 } } });
+  });
+  it('sin habilitación de la sede conserva el bloqueo', async () => {
+    const { db, service } = escenario('SUPERMERCADO', 0, config(false));
+    await expect(service.crearEnTransaccion(venta, 3, 1, db, 0, undefined, { ventaMostrador: true })).rejects.toThrow('Existencias insuficientes');
+  });
+  it('la entrada POS real establece el contexto desde el servidor', async () => {
+    const { service } = escenario('SUPERMERCADO');
+    (service as any).prisma = { $transaction: jest.fn(fn => fn({ pedido: { findUnique: jest.fn().mockResolvedValue({ id: 8 }) } })) };
+    const crear = jest.spyOn(service, 'crearEnTransaccion').mockResolvedValue({ id: 8, sucursalId: 2 } as any);
+    await service.crearPedido(venta, 3, 1);
+    expect(crear.mock.calls[0][6]).toMatchObject({ ventaMostrador: true });
   });
 });

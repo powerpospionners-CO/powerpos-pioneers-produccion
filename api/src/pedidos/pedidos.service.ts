@@ -1,3 +1,4 @@
+import { AjustesService } from '../ajustes/ajustes.service';
 import { normalizarPagos, normalizarAbonosIniciales, calcularCostoVenta } from './calculos-venta';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
@@ -32,7 +33,23 @@ export class PedidosService {
     private readonly notificaciones: NotificacionesService,
     @Optional() private readonly propinas?: PropinasService,
     @Optional() private readonly iva?: IvaService,
+    @Optional() private readonly ajustes?: AjustesService,
   ) {}
+
+  async inventarioPendiente(empresaId: number, sucursalId: number) {
+    if (!Number.isSafeInteger(sucursalId) || sucursalId < 1) throw new BadRequestException('Selecciona una sede');
+    if (!this.ajustes) return { activo: false };
+    const r = await this.ajustes.leer(empresaId, sucursalId, 'venta-stock-pendiente', { activo: false });
+    return { activo: r.activo === true };
+  }
+
+  async configurarInventarioPendiente(empresaId: number, sucursalId: number, activo: unknown, usuarioId: number) {
+    if (typeof activo !== 'boolean') throw new BadRequestException('Indica si se permiten existencias pendientes');
+    if (!Number.isSafeInteger(sucursalId) || sucursalId < 1 || !this.ajustes) throw new BadRequestException('Selecciona una sede');
+    const sucursal = await this.prisma.sucursal.findFirst({ where: { id: sucursalId, empresaId, activo: true }, select: { id: true } });
+    if (!sucursal) throw new BadRequestException('La sede no pertenece a esta empresa');
+    return this.ajustes.guardar(empresaId, sucursalId, 'venta-stock-pendiente', { activo }, usuarioId);
+  }
 
   // Base e IVA por tarifa para imprimir el recibo desde el navegador. Una falla no afecta la venta.
   private async desgloseIva(pedido: any, empresaId: number) {
@@ -59,7 +76,7 @@ export class PedidosService {
     const pedido: any = await this.prisma.$transaction(async tx => {
       const clave = datos?.claveIdempotencia ? String(datos.claveIdempotencia).slice(0, 100) : null;
       const previo = clave ? await tx.pedido.findUnique({ where: { claveIdempotencia: clave }, select: { id: true } }) : null;
-      const creado: any = await this.crearEnTransaccion(datos, usuarioId, empresaId, tx, 0, undefined, opciones);
+      const creado: any = await this.crearEnTransaccion(datos, usuarioId, empresaId, tx, 0, undefined, { ...opciones, ventaMostrador: true });
       if (previo) {
         // El reintento devuelve el importe original; nunca agrega o cambia una propina posterior.
         const original = this.propinas ? await this.propinas.dePedido(empresaId, creado.id) : null;
@@ -80,7 +97,7 @@ export class PedidosService {
     return pedido;
   }
 
-  async crearEnTransaccion(datos: any, usuarioId: number, empresaId: number, db: Prisma.TransactionClient, costoDomicilio = 0, contextoDistribuidor?: { precios: Record<string, number>; factores: Record<string, number> }, opciones: { entregado?: boolean } = {}) {
+  async crearEnTransaccion(datos: any, usuarioId: number, empresaId: number, db: Prisma.TransactionClient, costoDomicilio = 0, contextoDistribuidor?: { precios: Record<string, number>; factores: Record<string, number> }, opciones: { entregado?: boolean; ventaMostrador?: boolean } = {}) {
     const { items, clienteId, observacion, sucursalId, cajaId } =
       datos;
 
@@ -342,6 +359,10 @@ export class PedidosService {
     const { metodoPago, pagos } = credito ? { metodoPago: 'CREDITO', pagos: [] } : normalizarPagos(datos, Math.round(total * 100) / 100);
 
     const consumoInventario: { tipo: 'PRODUCTO' | 'INGREDIENTE'; id: number; cantidad: number }[] = [];
+    const permitirPendiente = !esRestaurante && opciones.ventaMostrador === true && !contextoDistribuidor
+      && (await this.inventarioPendiente(empresaId, sucursalId)).activo;
+    // El descuento sigue siendo atómico. El límite inferior conserva el rango del historial de inventario.
+    const stockMinimoVenta = (cantidad: number) => permitirPendiente ? -9999999 + cantidad : cantidad;
     for (const item of itemsValidados) {
       // Un combo/canasta no tiene stock propio: vender uno descuenta el de
       // cada producto que lo compone (ej. vender 1 "Canasta básica" baja
@@ -352,7 +373,7 @@ export class PedidosService {
           if (!componente.producto.controlaStock) continue;
           const unidadesBase = componente.cantidad * item.cantidad;
           const actualizado = await db.producto.updateMany({
-            where: { id: componente.productoId, empresaId, stockActual: { gte: unidadesBase } },
+            where: { id: componente.productoId, empresaId, stockActual: { gte: stockMinimoVenta(unidadesBase) } },
             data: { stockActual: { decrement: unidadesBase } },
           });
           if (!actualizado.count) throw new BadRequestException(`Existencias insuficientes de ${componente.producto.nombre} (para ${item.producto.nombre})`);
@@ -364,7 +385,7 @@ export class PedidosService {
       if (!item.producto.controlaStock) continue;
       const unidadesBase = item.cantidad * item.factorUnidades;
       const actualizado = await db.producto.updateMany({
-        where: { id: item.producto.id, empresaId, stockActual: { gte: unidadesBase } },
+        where: { id: item.producto.id, empresaId, stockActual: { gte: stockMinimoVenta(unidadesBase) } },
         data: { stockActual: { decrement: unidadesBase } },
       });
       if (!actualizado.count) throw new BadRequestException(`Existencias insuficientes de ${item.producto.nombre}${item.presentacionNombre ? ` (${item.presentacionNombre})` : ''}`);
