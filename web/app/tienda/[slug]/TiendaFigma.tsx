@@ -24,6 +24,7 @@ import {
   etiquetaOpciones,
   normalizarOpciones,
   precioLinea,
+  stockReferencia,
   sinOpciones,
   tieneOpciones,
   type OpcionesLinea,
@@ -510,6 +511,7 @@ function App({
     const unidades = cart
       .filter((x) => x.id === item.id)
       .reduce((s, x) => s + x.quantity, 0);
+    const porReferencia = cart.filter(x=>x.id===item.id && x.opciones.codigoVarianteId===item.opciones.codigoVarianteId).reduce((s,x)=>s+x.quantity,0);
     return {
       ...item,
       ...base,
@@ -517,11 +519,12 @@ function App({
       linea: item.linea,
       opciones: item.opciones,
       price: precio ?? 0,
+      stock: Math.min(base?.stock || 0, stockReferencia(publico(item.id), item.opciones)),
       image: publico(item.id)?.referencias?.find(r => r.id === item.opciones.codigoVarianteId)?.imagen || base?.image || item.image,
       etiqueta: etiquetaOpciones(publico(item.id), item.opciones),
       disponible:
         !!base &&
-        precio !== null &&
+        precio !== null && porReferencia <= stockReferencia(publico(item.id), item.opciones) &&
         puedePedirProducto(base.stock, unidades, base.disponible),
     };
   });
@@ -544,7 +547,8 @@ function App({
       const otras = current
         .filter((item) => item.id === product.id && item.linea !== linea)
         .reduce((s, item) => s + item.quantity, 0);
-      const max = Math.max(0, product.stock - otras);
+      const otrasReferencia = current.filter(x=>x.id===product.id && x.opciones.codigoVarianteId===o.codigoVarianteId && x.linea!==linea).reduce((s,x)=>s+x.quantity,0);
+      const max = Math.max(0, Math.min(product.stock - otras, stockReferencia(publico(product.id),o) - otrasReferencia));
       if (!found && max <= 0) return current;
       return found
         ? current.map((item) =>
@@ -568,7 +572,8 @@ function App({
       const otras = current
         .filter((x) => x.id === item.id && x.linea !== linea)
         .reduce((s, x) => s + x.quantity, 0);
-      const max = (products.find((p) => p.id === item.id)?.stock || 0) - otras;
+      const otrasReferencia = current.filter(x=>x.id===item.id && x.opciones.codigoVarianteId===item.opciones.codigoVarianteId && x.linea!==linea).reduce((s,x)=>s+x.quantity,0);
+      const max = Math.min((products.find((p) => p.id === item.id)?.stock || 0) - otras, stockReferencia(publico(item.id),item.opciones) - otrasReferencia);
       return current.map((x) =>
         x.linea === linea
           ? { ...x, quantity: Math.max(1, Math.min(max, quantity)) }
@@ -1590,7 +1595,7 @@ function App({
                     </strong>
                   </p>
                   <Quantity
-                    max={selected.stock}
+                    max={Math.min(selected.stock, stockReferencia(publico(selected.id),opcionesSel))}
                     disabled={!selected.disponible}
                     value={quantities[selected.id] || 1}
                     onChange={(n) =>

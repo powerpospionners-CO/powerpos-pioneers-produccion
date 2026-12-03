@@ -28,3 +28,9 @@ test('una referencia se selecciona dentro del producto y distingue sabores en el
  assert.notEqual(claveLinea(7,{codigoVarianteId:11,adicionales:[]}),claveLinea(7,{codigoVarianteId:12,adicionales:[]}));
  assert.equal(precioLinea(producto,{codigoVarianteId:11,adicionales:[]}),null);
 });
+
+test('un sabor agotado no se puede comprar aunque otro tenga existencias',()=>{
+ const p={id:7,precio:'1000',referencias:[{id:11,sabor:'Pollo',stockActual:0},{id:12,sabor:'Carne',stockActual:8}]};
+ assert.equal(precioLinea(p,{codigoVarianteId:11,adicionales:[]}),null);
+ assert.equal(precioLinea(p,{codigoVarianteId:12,adicionales:[]}),1000);
+});

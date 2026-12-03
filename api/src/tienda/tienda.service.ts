@@ -1,3 +1,4 @@
+import { ExistenciasReferenciasService } from '../productos/existencias-referencias.service';
 import { ReferenciasService } from '../productos/referencias.service';
 import {validarComercial,productosComerciales,validarSitio} from './contenido-comercial';
 import { ahoraColombia, validarFunciones } from './tienda-extras.reglas';
@@ -78,6 +79,7 @@ export class TiendaService {
     @Optional() private extras?: TiendaExtrasService,
     @Optional() private experiencia?: TiendaExperienciaService,
     @Optional() private referencias?: ReferenciasService,
+    @Optional() private existenciasReferencias?: ExistenciasReferenciasService,
   ) {}
 
   async configuracion(empresaId: number) {
@@ -330,6 +332,7 @@ export class TiendaService {
       },
       orderBy: { nombre: 'asc' },
     });
+    const saldosReferencias = this.existenciasReferencias ? await this.existenciasReferencias.leer(e.id) : [];
     const imagenesReferencias = this.referencias ? await this.referencias.imagenes(e.id, productos.flatMap(p => (p.codigosBarras || []).map(r => r.id))) : new Map<number, string | null>();
     const restaurante = e.tipoNegocio === 'RESTAURANTE';
     const globales = restaurante
@@ -363,7 +366,7 @@ export class TiendaService {
         return agregarOrigen({
           ...p,
           categoria: { nombre: categoria.nombre },
-          ...((codigosBarras || []).length ? { referencias: codigosBarras.map(r => ({ id: r.id, sabor: r.sabor, imagen: imagenesReferencias.get(r.id) || null })) } : {}),
+          ...((codigosBarras || []).length ? { referencias: codigosBarras.map(r => ({ id: r.id, sabor: r.sabor, imagen: imagenesReferencias.get(r.id) || null, stockActual: Math.max(0, (saldosReferencias.find(x => x.referenciaId === r.id)?.cantidad || 0) - (saldosReferencias.find(x => x.referenciaId === r.id)?.reservada || 0)) })) } : {}),
           ...(presentaciones?.length ? { presentaciones: presentaciones.map((x) => ({ id: x.id, nombre: x.nombre, precio: Number(x.precio) })) } : {}),
           ...(opciones.length ? { adicionales: opciones } : {}),
         }, leerOrigenes(e.tiendaConfig));
@@ -458,6 +461,8 @@ export class TiendaService {
     const globales = restaurante && lineas.some((l) => l.adicionales.length)
       ? await this.prisma.adicional.findMany({ where: { empresaId: e.id, activo: true, disponible: true, empaqueParaLlevar: false }, include: { ingrediente: true } })
       : [];
+    const saldosReferencias = this.existenciasReferencias ? await this.existenciasReferencias.leer(e.id) : null;
+    const unidadesReferencia = new Map<number, number>();
     const unidades = new Map<number, number>();
     const items = lineas.map((l) => {
       const p = productos.find((p) => p.id === l.productoId)!;
@@ -467,6 +472,12 @@ export class TiendaService {
       const referencia = l.codigoVarianteId ? (p.codigosBarras || []).find(r => r.id === l.codigoVarianteId) : null;
       if (l.codigoVarianteId && !referencia) throw new BadRequestException('La referencia elegida no pertenece al producto');
       if ((p.codigosBarras || []).length && !referencia) throw new BadRequestException(`Selecciona una referencia de ${p.nombre}`);
+      if (referencia && saldosReferencias) {
+        const saldo = saldosReferencias.find(r => r.referenciaId === referencia.id);
+        const pedidas = (unidadesReferencia.get(referencia.id) || 0) + l.cantidad;
+        unidadesReferencia.set(referencia.id, pedidas);
+        if (!saldo || saldo.cantidad - saldo.reservada < pedidas) throw new BadRequestException(`Existencias insuficientes de ${p.nombre} · ${referencia.sabor}`);
+      }
       const permitidos = adicionalesDeProducto(p, globales, e.id, restaurante);
       const adicionales = l.adicionales.map((a) => {
         const ad = permitidos.find((x) => x.id === a.adicionalId);
@@ -484,7 +495,7 @@ export class TiendaService {
         cantidad: l.cantidad,
         precio,
         precioUnitario,
-        ...(referencia ? { codigoVarianteId: referencia.id, varianteSabor: referencia.sabor } : {}),
+        ...(referencia ? { codigoVarianteId: referencia.id, varianteSabor: referencia.sabor, ...(saldosReferencias ? { reservaReferencia: true } : {}) } : {}),
         ...(presentacion ? { presentacionId: presentacion.id } : {}),
         ...(adicionales.length ? { adicionales } : {}),
         ...(l.observacion ? { observacion: l.observacion } : {}),
@@ -555,8 +566,9 @@ export class TiendaService {
         },
       });
     try {
-      const pedido = cupon || cuenta || canje || conAvisos
+      const pedido = cupon || cuenta || canje || conAvisos || items.some(i => i.reservaReferencia)
         ? await this.prisma.$transaction(async (tx) => {
+            if (items.some(i => i.reservaReferencia)) await this.existenciasReferencias!.reservar(tx, e.id, items);
             const p = await crear(tx);
             if (cupon) {
               const vigente = await this.extras!.calcularCupon(e.id, body.cupon, subtotal, tx);
@@ -687,6 +699,10 @@ export class TiendaService {
           if (Math.abs((uso?.descuento || 0) + (canje?.valor || 0) - descuento) > 0.009)
             throw new ConflictException('No se pudo verificar el descuento de este pedido. Contacta a soporte antes de aceptarlo.');
           // No vincular por teléfono a un cliente existente: el comprador público no autenticó su identidad.
+          if (items.some(i => i.reservaReferencia)) {
+            if (!this.existenciasReferencias) throw new BadRequestException('No se pudo verificar la reserva del producto');
+            await this.existenciasReferencias.liberar(tx, user.empresaId, items);
+          }
           const venta = await this.pedidos.crearEnTransaccion(
             {
               items,
@@ -719,6 +735,10 @@ export class TiendaService {
               'Solo se rechazan solicitudes sin aceptar',
             );
           await this.bold.validarRechazo(p, tx);
+          if ((p.items as any[]).some(i => i.reservaReferencia)) {
+            if (!this.existenciasReferencias) throw new BadRequestException('No se pudo liberar la reserva del producto');
+            await this.existenciasReferencias.liberar(tx, user.empresaId, p.items as any[]);
+          }
           if (descuentoPedido(p) > 0) await this.extras?.liberarCupon(user.empresaId, p.id, tx);
           return tx.pedidoWeb.update({
             where: { id },

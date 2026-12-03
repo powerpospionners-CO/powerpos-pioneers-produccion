@@ -1,3 +1,4 @@
+import { ExistenciasReferenciasService } from './existencias-referencias.service';
 import { ReferenciasService } from './referencias.service';
 import { promises as fs } from 'node:fs';
 import * as sharpModule from 'sharp';
@@ -16,7 +17,7 @@ import { OrigenesService, agregarOrigen } from './origenes.service';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('productos')
 export class ProductosController {
-  constructor(private readonly productosService: ProductosService, private readonly origenes: OrigenesService, @Optional() private readonly referencias?: ReferenciasService) {}
+  constructor(private readonly productosService: ProductosService, private readonly origenes: OrigenesService, @Optional() private readonly referencias?: ReferenciasService, @Optional() private readonly existenciasReferencias?: ExistenciasReferenciasService) {}
 
   @Get('origenes')
   listarOrigenes(@Request() req: any) { return this.origenes.listar(req.user.empresaId); }
@@ -66,6 +67,14 @@ export class ProductosController {
   referenciasProducto(@Param('id') id: string, @Request() req: any) {
     if (!this.referencias) throw new BadRequestException('Referencias no disponibles');
     return this.referencias.listar(req.user.empresaId, Number(id));
+  }
+
+  @Patch(':id/referencias/:referenciaId/existencias')
+  @Roles('ADMIN_EMPRESA', 'GERENTE')
+  existenciasReferencia(@Param('id') id: string, @Param('referenciaId') referenciaId: string, @Body() body: any, @Request() req: any) {
+    if (!this.existenciasReferencias) throw new BadRequestException('Existencias no disponibles');
+    if (body?.anterior !== null && (!Number.isSafeInteger(body?.anterior) || body.anterior < 0)) throw new BadRequestException('Actualiza la cantidad anterior de la referencia');
+    return this.existenciasReferencias.configurar(req.user.empresaId, Number(id), Number(referenciaId), body?.cantidad, req.user.id, body.anterior);
   }
 
   @Patch(':id/referencias/:referenciaId/imagen')

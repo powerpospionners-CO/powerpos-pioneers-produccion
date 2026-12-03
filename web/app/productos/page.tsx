@@ -11,6 +11,7 @@ import Navbar from '@/components/Navbar';
 import { useAuthStore } from '@/store/authStore';
 import { guardarTarifaProducto, SelectorIvaProducto, useIvaProductos, type TarifaIva } from '@/components/contabilidad/IvaProducto';
 import ConfiguracionComandas from '@/components/ConfiguracionComandas';
+import CantidadReferencia from '@/components/CantidadReferencia';
 import OrigenesProductos from '@/components/OrigenesProductos';
 
 interface Categoria {
@@ -104,6 +105,9 @@ function SeccionCodigosBarras({ producto, onCambio }: { producto: Producto; onCa
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const codigos = producto.codigosBarras || [];
+  const [saldos, setSaldos] = useState<{id:number;cantidad:number|null;reservada:number}[]>([]);
+  const [errorSaldos,setErrorSaldos] = useState('');
+  useEffect(()=>{let vigente=true; api.get(`/productos/${producto.id}/referencias`).then(r=>{if(vigente){setSaldos(r.data);setErrorSaldos('');}}).catch(()=>{if(vigente)setErrorSaldos('No se pudieron cargar las cantidades por referencia. Cierra y abre el producto para reintentar.');});return()=>{vigente=false;};},[producto.id,producto.codigosBarras]);
 
   const recargar = async () => {
     const { data } = await api.get(`/productos/${producto.id}`);
@@ -144,13 +148,14 @@ function SeccionCodigosBarras({ producto, onCambio }: { producto: Producto; onCa
     <section className="space-y-3 rounded-xl border border-gray-800 p-3">
       <div>
         <p className="text-sm font-semibold text-gray-300">Códigos de barras por sabor</p>
-        <p className="text-xs text-gray-500">Escanea cada sabor para identificarlo en la venta. Todos usan el precio y las existencias de este producto; no son presentaciones.</p>
+        <p className="text-xs text-gray-500">Escanea cada sabor para identificarlo en la venta. Comparten el precio del producto. Reparte las existencias totales entre sus sabores; guardar cantidades aquí no crea una nueva entrada de inventario.</p>
       </div>
       {codigos.length > 0 && (
         <ul className="space-y-2">
           {codigos.map((codigo) => (
-            <li key={codigo.id} className="flex items-center justify-between gap-2 rounded-lg bg-gray-800 px-3 py-2 text-sm">
+            <li key={codigo.id} className="rounded-lg bg-gray-800 px-3 py-2 text-sm">
               <span className="min-w-0 truncate text-gray-200">{codigo.sabor} · {codigo.codigoBarras}</span>
+              {saldos.some(r=>r.id===codigo.id) && <CantidadReferencia productoId={producto.id} referenciaId={codigo.id} sabor={codigo.sabor} cantidad={saldos.find(r=>r.id===codigo.id)?.cantidad ?? null} reservada={saldos.find(r=>r.id===codigo.id)?.reservada || 0} onGuardado={saldo=>setSaldos(actual=>actual.map(r=>r.id===codigo.id?{...r,...saldo}:r))} />}
               <button type="button" onClick={() => quitar(codigo)} aria-label={`Quitar sabor ${codigo.sabor}`} className="shrink-0 text-gray-400 hover:text-red-400"><Trash2 size={14} /></button>
             </li>
           ))}
@@ -161,6 +166,7 @@ function SeccionCodigosBarras({ producto, onCambio }: { producto: Producto; onCa
         <input value={sabor} onChange={(e) => setSabor(e.target.value)} maxLength={80} placeholder="Sabor (ej. Mango)" className="min-w-0 rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-white" />
         <button type="button" disabled={ocupado || !codigoBarras.trim() || !sabor.trim()} onClick={agregar} className="rounded-lg bg-orange-500 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{ocupado ? 'Guardando…' : 'Agregar'}</button>
       </div>
+      {errorSaldos && <p role="alert" className="text-sm text-red-400">{errorSaldos}</p>}
       {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
     </section>
   );

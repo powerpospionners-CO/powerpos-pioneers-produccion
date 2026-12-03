@@ -1545,6 +1545,19 @@ model PedidoWeb {
   @@map("pedidos_web")
 }
 
+// Distribución del inventario existente entre referencias; las reservas web no son ventas.
+model ReferenciaExistencia {
+  id String @id @default(uuid())
+  empresaId Int
+  referenciaId Int
+  productoId Int
+  cantidad Int @default(0)
+  reservada Int @default(0)
+  @@unique([empresaId, referenciaId])
+  @@index([empresaId, productoId])
+  @@map("referencias_existencias")
+}
+
 // Bloqueos InnoDB ligados a la transacción; reemplazan advisory locks PostgreSQL.
 model BloqueoTransaccionMysql {
   namespace String @db.VarChar(32)
