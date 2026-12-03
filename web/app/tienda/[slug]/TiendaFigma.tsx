@@ -517,6 +517,7 @@ function App({
       linea: item.linea,
       opciones: item.opciones,
       price: precio ?? 0,
+      image: publico(item.id)?.referencias?.find(r => r.id === item.opciones.codigoVarianteId)?.imagen || base?.image || item.image,
       etiqueta: etiquetaOpciones(publico(item.id), item.opciones),
       disponible:
         !!base &&
@@ -535,7 +536,7 @@ function App({
     quantity = quantities[product.id] || 1,
     opciones: OpcionesLinea = sinOpciones(),
   ) => {
-    if (!product.disponible) return;
+    if (!product.disponible || precioLinea(publico(product.id), opciones) === null) return;
     const o = normalizarOpciones(opciones);
     const linea = claveLinea(product.id, o);
     setCart((current) => {
@@ -1394,6 +1395,7 @@ function App({
                   const p = products.find((x) => x.id === item.productoId);
                   if (p)
                     addToCart(p, item.cantidad, {
+                      codigoVarianteId: item.codigoVarianteId,
                       presentacionId: item.presentacionId,
                       adicionales: (item.adicionales || []).map((a) => ({ adicionalId: a.adicionalId, cantidad: a.cantidad })),
                       observacion: item.observacion,
@@ -1550,7 +1552,7 @@ function App({
               >
                 <Icon name="close" />
               </button>
-              <ProductImage product={selected} className="detail-photo" />
+              <ProductImage product={{ ...selected, image: publico(selected.id)?.referencias?.find(r => r.id === opcionesSel.codigoVarianteId)?.imagen || selected.image }} className="detail-photo" />
               <div className="detail-content">
                 <div className="eyebrow">
                   <span /> {selected.country || selected.category}

@@ -1,4 +1,8 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, UseInterceptors, UploadedFile, Request, Query, Res, BadRequestException } from '@nestjs/common';
+import { ReferenciasService } from './referencias.service';
+import { promises as fs } from 'node:fs';
+import * as sharpModule from 'sharp';
+const sharp = sharpModule as unknown as typeof sharpModule.default;
+import { Optional, Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, UseInterceptors, UploadedFile, Request, Query, Res, BadRequestException } from '@nestjs/common';
 import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage, diskStorage } from 'multer';
@@ -12,7 +16,7 @@ import { OrigenesService, agregarOrigen } from './origenes.service';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('productos')
 export class ProductosController {
-  constructor(private readonly productosService: ProductosService, private readonly origenes: OrigenesService) {}
+  constructor(private readonly productosService: ProductosService, private readonly origenes: OrigenesService, @Optional() private readonly referencias?: ReferenciasService) {}
 
   @Get('origenes')
   listarOrigenes(@Request() req: any) { return this.origenes.listar(req.user.empresaId); }
@@ -57,6 +61,20 @@ export class ProductosController {
     return productos.map(p => agregarOrigen(p, origenes));
   }
 
+  @Get(':id/referencias')
+  @Roles('ADMIN_EMPRESA', 'GERENTE')
+  referenciasProducto(@Param('id') id: string, @Request() req: any) {
+    if (!this.referencias) throw new BadRequestException('Referencias no disponibles');
+    return this.referencias.listar(req.user.empresaId, Number(id));
+  }
+
+  @Patch(':id/referencias/:referenciaId/imagen')
+  @Roles('ADMIN_EMPRESA', 'GERENTE')
+  quitarImagenReferencia(@Param('id') id: string, @Param('referenciaId') referenciaId: string, @Body() body: any, @Request() req: any) {
+    if (!this.referencias || body?.imagen !== null) throw new BadRequestException('Indica la imagen que deseas quitar');
+    return this.referencias.imagen(req.user.empresaId, Number(id), Number(referenciaId), null, req.user.id);
+  }
+
   @Post(':id/imagen')
   @Roles('ADMIN_EMPRESA', 'GERENTE')
   @UseInterceptors(FileInterceptor('imagen', {
@@ -76,10 +94,21 @@ export class ProductosController {
     },
     limits: { fileSize: 8 * 1024 * 1024 },
   }))
-  async subirImagen(@Param('id') id: string, @UploadedFile() file: Express.Multer.File, @Request() req: any) {
+  async subirImagen(@Param('id') id: string, @UploadedFile() file: Express.Multer.File, @Request() req: any, @Query('referenciaId') referenciaId?: string) {
     if (!file) throw new BadRequestException('No se recibió ninguna imagen');
     const baseUrl = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
     const imagen = `${baseUrl}/uploads/productos/${file.filename}`;
+    if (referenciaId !== undefined) {
+      try {
+        if (!this.referencias) throw new BadRequestException('Referencias no disponibles');
+        const bytes = await sharp(file.path, { limitInputPixels: 25000000 }).rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).toBuffer().catch(() => { throw new BadRequestException('La imagen no es válida o excede el tamaño permitido'); });
+        await fs.writeFile(file.path, bytes);
+        return await this.referencias.imagen(req.user.empresaId, Number(id), Number(referenciaId), imagen, req.user.id);
+      } catch (error) {
+        await fs.unlink(file.path).catch(() => undefined);
+        throw error;
+      }
+    }
     await this.productosService.actualizarImagen(+id, req.user.empresaId, imagen);
     return { imagen };
   }

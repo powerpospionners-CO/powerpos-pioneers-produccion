@@ -1,3 +1,4 @@
+import { ReferenciasService } from '../productos/referencias.service';
 import {validarComercial,productosComerciales,validarSitio} from './contenido-comercial';
 import { ahoraColombia, validarFunciones } from './tienda-extras.reglas';
 import { adicionalesDeProducto, validarEntrega, validarFuncionesExperiencia, validarLineas } from './tienda-opciones.reglas';
@@ -76,6 +77,7 @@ export class TiendaService {
     @Optional() private registros?: TiendaRegistros,
     @Optional() private extras?: TiendaExtrasService,
     @Optional() private experiencia?: TiendaExperienciaService,
+    @Optional() private referencias?: ReferenciasService,
   ) {}
 
   async configuracion(empresaId: number) {
@@ -321,12 +323,14 @@ export class TiendaService {
         unidadGranel: true,
         categoriaId: true,
         aceptaAdicionales: true,
+        codigosBarras: { where: { empresaId: e.id }, select: { id: true, sabor: true }, orderBy: { id: 'asc' } },
         categoria: { select: { nombre: true, categoriaPadre: { select: { nombre: true } } } },
         presentaciones: { where: { activo: true }, select: { id: true, nombre: true, precio: true }, orderBy: { orden: 'asc' } },
         adicionales: { select: { adicional: { select: { id: true, nombre: true, precio: true, activo: true, disponible: true, empaqueParaLlevar: true } } } },
       },
       orderBy: { nombre: 'asc' },
     });
+    const imagenesReferencias = this.referencias ? await this.referencias.imagenes(e.id, productos.flatMap(p => (p.codigosBarras || []).map(r => r.id))) : new Map<number, string | null>();
     const restaurante = e.tipoNegocio === 'RESTAURANTE';
     const globales = restaurante
       ? await this.prisma.adicional.findMany({ where: { empresaId: e.id, activo: true, disponible: true, empaqueParaLlevar: false }, include: { ingrediente: true } })
@@ -353,12 +357,13 @@ export class TiendaService {
       bold: { habilitado: await this.bold.disponible({ empresaId: e.id, sucursalId: config.sucursalId }) },
       avisos: config.avisosClientes && this.experiencia ? this.experiencia.canalesDisponibles() : { whatsapp: false, correo: false },
       resenas: resenas.filter((x) => productos.some((p) => p.id === x.productoId)),
-      productos: productos.map(({ adicionales, aceptaAdicionales, categoria, presentaciones, ...p }) => {
+      productos: productos.map(({ adicionales, aceptaAdicionales, categoria, presentaciones, codigosBarras, ...p }) => {
         const opciones = adicionalesDeProducto({ ...p, adicionales: adicionales || [], aceptaAdicionales, categoria }, globales, e.id, restaurante);
         // Solo se publican opciones existentes; un producto sin opciones conserva su forma anterior.
         return agregarOrigen({
           ...p,
           categoria: { nombre: categoria.nombre },
+          ...((codigosBarras || []).length ? { referencias: codigosBarras.map(r => ({ id: r.id, sabor: r.sabor, imagen: imagenesReferencias.get(r.id) || null })) } : {}),
           ...(presentaciones?.length ? { presentaciones: presentaciones.map((x) => ({ id: x.id, nombre: x.nombre, precio: Number(x.precio) })) } : {}),
           ...(opciones.length ? { adicionales: opciones } : {}),
         }, leerOrigenes(e.tiendaConfig));
@@ -441,6 +446,7 @@ export class TiendaService {
       include: {
         categoria: { select: { nombre: true, categoriaPadre: { select: { nombre: true } } } },
         presentaciones: { where: { activo: true } },
+        codigosBarras: { where: { empresaId: e.id }, select: { id: true, sabor: true } },
         adicionales: { include: { adicional: { include: { ingrediente: true } } } },
       },
     });
@@ -458,6 +464,9 @@ export class TiendaService {
       const presentacion = l.presentacionId ? p.presentaciones.find((x) => x.id === l.presentacionId) : null;
       if (l.presentacionId && !presentacion)
         throw new BadRequestException(`La presentación elegida de ${p.nombre} ya no está disponible. Actualice el catálogo.`);
+      const referencia = l.codigoVarianteId ? (p.codigosBarras || []).find(r => r.id === l.codigoVarianteId) : null;
+      if (l.codigoVarianteId && !referencia) throw new BadRequestException('La referencia elegida no pertenece al producto');
+      if ((p.codigosBarras || []).length && !referencia) throw new BadRequestException(`Selecciona una referencia de ${p.nombre}`);
       const permitidos = adicionalesDeProducto(p, globales, e.id, restaurante);
       const adicionales = l.adicionales.map((a) => {
         const ad = permitidos.find((x) => x.id === a.adicionalId);
@@ -471,10 +480,11 @@ export class TiendaService {
       const precioUnitario = Math.round((precio + adicionales.reduce((s, a) => s + a.precio * a.cantidad, 0)) * 100) / 100;
       return {
         productoId: p.id,
-        nombre: presentacion ? `${p.nombre} · ${presentacion.nombre}` : p.nombre,
+        nombre: referencia ? `${p.nombre} · ${referencia.sabor}` : presentacion ? `${p.nombre} · ${presentacion.nombre}` : p.nombre,
         cantidad: l.cantidad,
         precio,
         precioUnitario,
+        ...(referencia ? { codigoVarianteId: referencia.id, varianteSabor: referencia.sabor } : {}),
         ...(presentacion ? { presentacionId: presentacion.id } : {}),
         ...(adicionales.length ? { adicionales } : {}),
         ...(l.observacion ? { observacion: l.observacion } : {}),
@@ -652,7 +662,7 @@ export class TiendaService {
               activo: true,
               disponible: true,
             },
-            include: { presentaciones: { where: { activo: true } } },
+            include: { presentaciones: { where: { activo: true } }, codigosBarras: { where: { empresaId: user.empresaId }, select: { id: true, sabor: true } } },
           });
           // El precio base (producto o presentación) debe seguir igual; los adicionales los valida la venta.
           if (
@@ -661,6 +671,7 @@ export class TiendaService {
                 !prods.some(
                   (prod) =>
                     prod.id === i.productoId &&
+                    (!i.codigoVarianteId || prod.codigosBarras?.some(r => r.id === i.codigoVarianteId && r.sabor === i.varianteSabor)) &&
                     Number(i.presentacionId ? prod.presentaciones?.find((x) => x.id === i.presentacionId)?.precio : prod.precio) === i.precio,
                 ),
             )

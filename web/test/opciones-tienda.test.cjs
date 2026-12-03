@@ -16,3 +16,15 @@ test('las mismas opciones en otro orden son la misma línea; opciones distintas,
  assert.equal(a,b); assert.notEqual(a,claveLinea(10,{adicionales:[]}));
  assert.deepEqual(normalizarOpciones({adicionales:[{adicionalId:1,cantidad:0}],observacion:' x '}),{adicionales:[],observacion:'x'});
 });
+
+test('una referencia se selecciona dentro del producto y distingue sabores en el carrito',()=>{
+ const p={id:7,precio:'1000',referencias:[{id:11,sabor:'Mango'},{id:12,sabor:'Sandía'}]};
+ assert(tieneOpciones(p));
+ assert.equal(precioLinea(p,{adicionales:[]}),null);
+ assert.equal(precioLinea(p,{codigoVarianteId:99,adicionales:[]}),null);
+ assert.equal(precioLinea(p,{codigoVarianteId:11,adicionales:[]}),1000);
+ assert.equal(precioLinea(p,{codigoVarianteId:11,presentacionId:3,adicionales:[]}),null);
+ assert.equal(etiquetaOpciones(p,{codigoVarianteId:12,adicionales:[]}),'Sandía');
+ assert.notEqual(claveLinea(7,{codigoVarianteId:11,adicionales:[]}),claveLinea(7,{codigoVarianteId:12,adicionales:[]}));
+ assert.equal(precioLinea(producto,{codigoVarianteId:11,adicionales:[]}),null);
+});

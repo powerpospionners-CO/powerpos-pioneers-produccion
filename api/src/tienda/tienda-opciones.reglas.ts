@@ -33,6 +33,7 @@ export type LineaSolicitada = {
   productoId: number;
   cantidad: number;
   presentacionId: number | null;
+  codigoVarianteId?: number;
   adicionales: { adicionalId: number; cantidad: number }[];
   observacion: string;
 };
@@ -47,6 +48,7 @@ export function validarLineas(items: unknown): LineaSolicitada[] {
       fallo('Carrito inválido');
     const presentacionId = i.presentacionId == null ? null : Number(i.presentacionId);
     if (presentacionId !== null && (!Number.isSafeInteger(presentacionId) || presentacionId < 1)) fallo('Presentación inválida');
+    if (i.codigoVarianteId !== undefined && (!Number.isSafeInteger(i.codigoVarianteId) || i.codigoVarianteId < 1 || presentacionId !== null)) fallo('Referencia inválida');
     const adicionales = i.adicionales == null ? [] : i.adicionales;
     if (!Array.isArray(adicionales) || adicionales.length > 20) fallo('Adicionales inválidos');
     const vistos = new Set<number>();
@@ -59,12 +61,13 @@ export function validarLineas(items: unknown): LineaSolicitada[] {
       productoId: i.productoId,
       cantidad: i.cantidad,
       presentacionId,
+      ...(i.codigoVarianteId ? { codigoVarianteId: i.codigoVarianteId } : {}),
       adicionales: adicionales.map((a: any) => ({ adicionalId: a.adicionalId, cantidad: a.cantidad })),
       observacion: texto(i.observacion ?? '', 'Nota del producto', 140),
     };
   });
   // La misma combinación de producto y opciones va en una sola línea.
-  const claves = lineas.map((l) => JSON.stringify([l.productoId, l.presentacionId, [...l.adicionales].sort((a, b) => a.adicionalId - b.adicionalId), l.observacion]));
+  const claves = lineas.map((l) => JSON.stringify([l.productoId, l.presentacionId, l.codigoVarianteId || null, [...l.adicionales].sort((a, b) => a.adicionalId - b.adicionalId), l.observacion]));
   if (new Set(claves).size !== claves.length) fallo('Carrito inválido');
   return lineas;
 }

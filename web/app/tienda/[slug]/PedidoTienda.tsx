@@ -200,6 +200,7 @@ export function PedidoTienda({
       items: items.map((i) => ({
         productoId: i.id,
         cantidad: i.quantity,
+        ...(i.opciones?.codigoVarianteId ? { codigoVarianteId: i.opciones.codigoVarianteId } : {}),
         ...(i.opciones?.presentacionId ? { presentacionId: i.opciones.presentacionId } : {}),
         ...(i.opciones?.adicionales?.length ? { adicionales: i.opciones.adicionales } : {}),
         ...(i.opciones?.observacion ? { observacion: i.opciones.observacion } : {}),

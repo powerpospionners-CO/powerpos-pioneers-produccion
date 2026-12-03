@@ -1,3 +1,4 @@
+import { ReferenciasService } from './referencias.service';
 import { Module } from '@nestjs/common';
 import { ProductosService } from './productos.service';
 import { ProductosController } from './productos.controller';
@@ -7,7 +8,7 @@ import { OrigenesService } from './origenes.service';
 @Module({
   imports: [NotificacionesModule],
   controllers: [ProductosController],
-  providers: [ProductosService, OrigenesService],
-  exports: [ProductosService],
+  providers: [ProductosService, OrigenesService, ReferenciasService],
+  exports: [ProductosService, ReferenciasService],
 })
 export class ProductosModule {}
