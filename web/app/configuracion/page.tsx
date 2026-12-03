@@ -1,4 +1,6 @@
 'use client';
+
+import InventarioPendienteConfig from '@/components/InventarioPendienteConfig';
 import { useEffect, useState, useRef } from 'react';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/api';
@@ -463,6 +465,7 @@ export default function ConfiguracionPage() {
 
               {(usuario?.rol === 'ADMIN_EMPRESA' || usuario?.rol === 'GERENTE') && (empresa?.tipoNegocio || 'RESTAURANTE') === 'RESTAURANTE' && <PropinasConfig />}
               {(usuario?.rol === 'ADMIN_EMPRESA' || usuario?.rol === 'GERENTE') && <ArqueoCiegoConfig />}
+              {usuario?.rol === 'ADMIN_EMPRESA' && empresa?.tipoNegocio && empresa.tipoNegocio !== 'RESTAURANTE' && <InventarioPendienteConfig />}
 
               {usuario?.rol === 'ADMIN_EMPRESA' && (
                 <div className="bg-gray-900 border border-gray-800 rounded-xl p-6 mt-4">

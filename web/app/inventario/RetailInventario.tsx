@@ -321,6 +321,7 @@ export default function RetailInventario() {
                 <button type="button" onClick={() => setModalAjuste(null)} className="text-gray-500 hover:text-white"><X size={18} /></button>
               </div>
               <p className="mb-4 text-sm text-gray-400">{modalAjuste.nombre} · actualmente {modalAjuste.stockActual} unidades</p>
+              {modalAjuste.stockActual < 0 && <p role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">Hay {Math.abs(modalAjuste.stockActual)} unidades pendientes de ingreso. Selecciona Entrada para sumar la mercancía recibida y compensar las ventas. Un Ajuste reemplaza la cantidad final.</p>}
 
               <label className="mb-3 block text-sm text-gray-400">
                 Tipo de movimiento
