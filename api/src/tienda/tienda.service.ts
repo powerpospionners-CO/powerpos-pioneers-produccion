@@ -1,3 +1,4 @@
+import { validarCodigoReferido } from '../distribuidores/referidos';
 import { ExistenciasReferenciasService } from '../productos/existencias-referencias.service';
 import { ReferenciasService } from '../productos/referencias.service';
 import {validarComercial,productosComerciales,validarSitio} from './contenido-comercial';
@@ -464,7 +465,8 @@ export class TiendaService {
     const saldosReferencias = this.existenciasReferencias ? await this.existenciasReferencias.leer(e.id) : null;
     const unidadesReferencia = new Map<number, number>();
     const unidades = new Map<number, number>();
-    const items = lineas.map((l) => {
+    const referido = await validarCodigoReferido(this.prisma, e.id, body.codigoDistribuidor);
+    const items = lineas.map((l, indice) => {
       const p = productos.find((p) => p.id === l.productoId)!;
       const presentacion = l.presentacionId ? p.presentaciones.find((x) => x.id === l.presentacionId) : null;
       if (l.presentacionId && !presentacion)
@@ -491,6 +493,7 @@ export class TiendaService {
       const precioUnitario = Math.round((precio + adicionales.reduce((s, a) => s + a.precio * a.cantidad, 0)) * 100) / 100;
       return {
         productoId: p.id,
+        ...(indice === 0 && referido ? { referidoCodigo: referido.codigo, referidoId: referido.id } : {}),
         nombre: referencia ? `${p.nombre} · ${referencia.sabor}` : presentacion ? `${p.nombre} · ${presentacion.nombre}` : p.nombre,
         cantidad: l.cantidad,
         precio,
@@ -667,6 +670,8 @@ export class TiendaService {
             throw new ConflictException('El pedido ya fue revisado');
           const pago = p.metodoPago === 'TARJETA' ? await this.bold.verificarParaVenta(p, tx) : null;
           const items = p.items as any[];
+          const distribuidorReferido = items[0]?.referidoId ? await tx.distribuidor.findFirst({where:{id:items[0].referidoId,empresaId:user.empresaId,activo:true},select:{codigo:true}}) : null;
+          if(items[0]?.referidoId && !distribuidorReferido) throw new BadRequestException('El distribuidor referido ya no está activo. Revisa el pedido antes de aceptar.');
           const prods = await tx.producto.findMany({
             where: {
               empresaId: user.empresaId,
@@ -706,6 +711,7 @@ export class TiendaService {
           const venta = await this.pedidos.crearEnTransaccion(
             {
               items,
+              ...(items[0]?.referidoCodigo ? { codigoDistribuidor: distribuidorReferido?.codigo || items[0].referidoCodigo } : {}),
               metodoPago: pago?.metodo || p.metodoPago,
               sucursalId: p.sucursalId,
               // El canje usa el cliente vinculado; si no, el elegido por caja o el de la cuenta web.

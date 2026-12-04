@@ -1,4 +1,5 @@
 "use client";
+import CodigoDistribuidor from "../../../components/CodigoDistribuidor";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { BoldCheckout } from "./BoldCheckout";
 import {
@@ -52,6 +53,7 @@ export function PedidoTienda({
     ciudad: "",
     zona: "",
     observacion: "",
+    codigoDistribuidor: "",
     metodoPago: "EFECTIVO",
   });
   const [estado, setEstado] = useState<Estado | null>(null),
@@ -407,6 +409,7 @@ export function PedidoTienda({
     );
   return (
     <form onSubmit={enviar}>
+      <CodigoDistribuidor valor={form.codigoDistribuidor} onChange={codigoDistribuidor=>setForm({...form,codigoDistribuidor})} disabled={busy} />
       {anterior && (
         <p className="web-order-help">
           <a href={`?pedido=${encodeURIComponent(anterior)}`}>

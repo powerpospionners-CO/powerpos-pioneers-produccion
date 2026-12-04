@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/api';
+import CodigoDistribuidor from '@/components/CodigoDistribuidor';
 import { useBorradorVenta, useCampoBorrador } from '@/lib/useBorradorVenta';
 import { ShoppingCart, Plus, Minus, Trash2, User, X, Search, Keyboard, LayoutGrid, ChevronDown } from 'lucide-react';
 import AuthGuard from '@/components/AuthGuard';
@@ -68,10 +69,11 @@ interface ItemCarrito {
 
 function RestaurantePOS() {
   const { usuario } = useAuthStore();
-  const borrador = useBorradorVenta('restaurante', { carrito: [] as ItemCarrito[], borradorCantidad: {} as Record<number, string>, modalCobroAbierto: false, clienteSeleccionado: null as any, puntosCanjeados: 0, busquedaCliente: '', modalProducto: null as Producto | null, exclusionesTemp: [] as string[], adicionalesTemp: [] as AdicionalSeleccionado[], observacionTemp: '', cantidadTemp: 1, tipoConsumoTemp: null as 'AQUI' | 'PARA_LLEVAR' | null, intento: null as { firma: string; clave: string } | null, cobro: null as import('@/components/ModalCobro').BorradorCobro | null });
+  const borrador = useBorradorVenta('restaurante', { codigoDistribuidor: '', carrito: [] as ItemCarrito[], borradorCantidad: {} as Record<number, string>, modalCobroAbierto: false, clienteSeleccionado: null as any, puntosCanjeados: 0, busquedaCliente: '', modalProducto: null as Producto | null, exclusionesTemp: [] as string[], adicionalesTemp: [] as AdicionalSeleccionado[], observacionTemp: '', cantidadTemp: 1, tipoConsumoTemp: null as 'AQUI' | 'PARA_LLEVAR' | null, intento: null as { firma: string; clave: string } | null, cobro: null as import('@/components/ModalCobro').BorradorCobro | null });
   const [productos, setProductos] = useState<Producto[]>([]);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [categoriaActiva, setCategoriaActiva] = useState<number | null>(null);
+  const [codigoDistribuidor, setCodigoDistribuidor] = useCampoBorrador(borrador, 'codigoDistribuidor');
   const [carrito, setCarrito] = useCampoBorrador(borrador, 'carrito');
   // Mientras el cajero escribe la cantidad se guarda aquí el texto tal cual
   // (incluyendo vacío, mientras borra el número anterior) para que el campo
@@ -918,7 +920,8 @@ function RestaurantePOS() {
     try {
       const payload = {
         sucursalId: usuario?.sucursalId || 1,
-        metodoPago: pago.metodoPago,
+        codigoDistribuidor: codigoDistribuidor.trim() || undefined,
+      metodoPago: pago.metodoPago,
         pagos: pago.pagos,
         condicionPago: pago.condicionPago,
         vencimientoCredito: pago.vencimientoCredito,
@@ -940,6 +943,7 @@ function RestaurantePOS() {
       intentoVenta.current ??= { firma, clave: generarClaveVenta() };
       if (borrador.almacen.getSnapshot().error) throw new Error(borrador.almacen.getSnapshot().error);
       const { data } = await api.post('/pedidos', { ...payload, claveIdempotencia: intentoVenta.current.clave });
+      setCodigoDistribuidor('');
       borrador.almacen.reiniciar();
       setModalCobroAbierto(false);
       setPedidoExitoso(data.numero);
@@ -1303,6 +1307,7 @@ function RestaurantePOS() {
                 <span>Total</span>
                 <span className="text-orange-500">${total.toLocaleString()}</span>
               </div>
+              <CodigoDistribuidor valor={codigoDistribuidor} onChange={setCodigoDistribuidor} disabled={loading} />
               {esTrailer && <OpcionesImpresionTrailer comandas={imprimirComanda} recibo={imprimirReciboCliente} onComandas={setImprimirComanda} onRecibo={setImprimirReciboCliente} disabled={loading} />}
               <button
                 onClick={() => setModalCobroAbierto(true)}

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Barcode, Minus, Plus, Search, ShoppingBasket, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
+import CodigoDistribuidor from '@/components/CodigoDistribuidor';
 import { useBorradorVenta, useCampoBorrador } from '@/lib/useBorradorVenta';
 import AuthGuard from '@/components/AuthGuard';
 import Navbar from '@/components/Navbar';
@@ -50,9 +51,10 @@ type Caja = { id: number; usuarioId: number; usuario?: { nombre: string }; monto
 
 export default function RetailPOS() {
   const usuario = useAuthStore((state) => state.usuario);
-  const borrador = useBorradorVenta('retail', { carrito: [] as Linea[], busqueda: '', borradorCantidad: {} as Record<string, string>, modalCobroAbierto: false, clienteCreditoId: null as number | null, descuentoInput: '', intento: null as { firma: string; clave: string } | null, cobro: null as import('@/components/ModalCobro').BorradorCobro | null });
+  const borrador = useBorradorVenta('retail', { codigoDistribuidor: '', carrito: [] as Linea[], busqueda: '', borradorCantidad: {} as Record<string, string>, modalCobroAbierto: false, clienteCreditoId: null as number | null, descuentoInput: '', intento: null as { firma: string; clave: string } | null, cobro: null as import('@/components/ModalCobro').BorradorCobro | null });
   const [productos, setProductos] = useState<Producto[]>([]);
   const [busqueda, setBusqueda] = useCampoBorrador(borrador, 'busqueda');
+  const [codigoDistribuidor, setCodigoDistribuidor] = useCampoBorrador(borrador, 'codigoDistribuidor');
   const [carrito, setCarrito] = useCampoBorrador(borrador, 'carrito');
   const [ultimoAgregado, setUltimoAgregado] = useState<{ key: string } | null>(null);
   const listaCarritoRef = useRef<HTMLDivElement>(null);
@@ -371,6 +373,7 @@ export default function RetailPOS() {
     setProcesando(true); setError(''); setAviso('');
     const payload = {
       sucursalId: usuario?.sucursalId,
+      codigoDistribuidor: codigoDistribuidor.trim() || undefined,
       metodoPago: pago.metodoPago,
       pagos: pago.pagos,
       clienteId: clienteCreditoId,
@@ -395,6 +398,7 @@ export default function RetailPOS() {
       const tokenVenta = useAuthStore.getState().token;
       const sigueVigente = () => ultimaVentaEnviada.current === data.numero && useAuthStore.getState().token === tokenVenta;
       // Abrir antes de refrescar el catálogo y de esperar al recibo.
+      setCodigoDistribuidor('');
       if (pago.metodoPago === 'EFECTIVO' || pago.pagos.some((p) => p.metodoPago === 'EFECTIVO')) void api.post('/impresion/abrir-cajon').catch(() => undefined);
       setCarrito([]);
       setDescuentoInput('');
@@ -628,6 +632,7 @@ export default function RetailPOS() {
                 )}
               </div>
             <ClienteCredito id={clienteCreditoId} onChange={setClienteCreditoId} /><div className="flex items-center justify-between text-xl font-bold"><span>Total</span><span className="text-orange-500">{moneda(total)}</span></div>
+            <CodigoDistribuidor valor={codigoDistribuidor} onChange={setCodigoDistribuidor} disabled={procesando} />
             <button disabled={!carrito.length || !caja || cajaDeOtro || procesando} onClick={() => setModalCobroAbierto(true)} className="w-full rounded-xl bg-orange-500 py-3 font-bold text-white hover:bg-orange-600 disabled:opacity-50">Cobrar</button>
           </div>
         </aside>

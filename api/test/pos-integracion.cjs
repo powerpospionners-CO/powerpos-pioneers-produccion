@@ -453,6 +453,19 @@ const { activarDosPasos } = require('./dos-pasos-prueba.cjs');
     assert.equal(Number((await db.producto.findUnique({where:{id:ramenRef.id}})).stockActual),8);
     console.log('PASS referencias: reparto sin duplicar inventario, reserva concurrente única, bloqueo del sabor agotado, liberación y descuento de referencia y producto al aceptar');
 
+    const productoReferido=await db.producto.create({data:{empresaId:empresa.id,categoriaId:categoria.id,nombre:'Venta referida de prueba',precio:10000,costo:4000,controlaStock:true,stockActual:5}});
+    await db.empresa.update({where:{id:empresa.id},data:{distribuidoresHabilitado:true}});
+    const recomendador=await db.distribuidor.create({data:{empresaId:empresa.id,sucursalId:sede.id,nombre:'Recomendador ficticio',codigo:'REF-'+randomUUID().slice(0,8),porcentajeComision:10}});
+    const compraReferida={claveIdempotencia:randomUUID(),sucursalId:sede.id,metodoPago:'EFECTIVO',codigoDistribuidor:recomendador.codigo,descuento:1000,items:[{productoId:productoReferido.id,cantidad:1}]};
+    const ventaReferida=(await http.post('/pedidos').set('Authorization',token).send(compraReferida).expect(201)).body;
+    await http.post('/pedidos').set('Authorization',token).send(compraReferida).expect(201);
+    const comisionReferida=await db.pedidoDistribuidor.findUnique({where:{numero:`REF-${ventaReferida.id}`}});
+    assert.equal(Number(comisionReferida.total),9000);assert.equal(Number(comisionReferida.comisionMonto),900);assert.equal(comisionReferida.distribuidorId,recomendador.id);
+    assert.equal(Number((await db.producto.findUnique({where:{id:productoReferido.id}})).stockActual),4);
+    assert.equal(await db.pedidoDistribuidor.count({where:{numero:`REF-${ventaReferida.id}`}}),1);
+    await http.post(`/tiendas/${slugBold}/pedidos`).send({...solicitudRef,clave:randomUUID(),codigoDistribuidor:'CODIGO-INEXISTENTE',items:[{productoId:productoReferido.id,cantidad:1}],totalEsperado:12000}).expect(400);
+    console.log('PASS referido: comisión sobre valor después del descuento, venta e inventario únicos en reintento, código web inválido rechazado antes de cobrar');
+
     const canalA = app.get(EventosService), canalB = otra.get(EventosService), pedidos = [];
     subscriptions.push(canalB.escuchar(empresa.id, 'PRUEBA').subscribe(e => pedidos.push(e)));
     await canalA.publicar(empresa.id, 'PRUEBA', { pedidoId: cobrada.id }, 10000);
