@@ -1,4 +1,5 @@
-import { Workbook } from 'exceljs';
+import { Workbook, stream } from 'exceljs';
+import { PassThrough, Readable } from 'node:stream';
 import { excelReport } from './excel-report';
 import JSZip = require('jszip');
 
@@ -77,4 +78,24 @@ describe('Excel exports', () => {
     );
     expect(book.getWorksheet('Datos')!.getImages()).toHaveLength(0);
   });
+  it('conserva exportación e importación en streaming al parchear los compresores', async () => {
+    const output = new PassThrough();
+    const chunks: Buffer[] = [];
+    output.on('data', (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
+    const writer = new stream.xlsx.WorkbookWriter({ stream: output, useSharedStrings: false });
+    const sheet = writer.addWorksheet('Nómina');
+    sheet.addRow(['Empleado', 'Valor']).commit();
+    sheet.addRow(['Persona de prueba', 900000]).commit();
+    sheet.commit();
+    await writer.commit();
+    const reader = new stream.xlsx.WorkbookReader(Readable.from([Buffer.concat(chunks)]), {
+      sharedStrings: 'cache', worksheets: 'emit',
+    });
+    const rows: unknown[][] = [];
+    for await (const worksheet of reader) {
+      for await (const row of worksheet) rows.push((row.values as unknown[]).slice(1));
+    }
+    expect(rows).toEqual([['Empleado', 'Valor'], ['Persona de prueba', 900000]]);
+  });
+
 });
