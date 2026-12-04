@@ -1,3 +1,4 @@
+import { validarCodigoReferido, registrarVentaReferida } from '../distribuidores/referidos';
 import { ExistenciasReferenciasService } from '../productos/existencias-referencias.service';
 import { AjustesService } from '../ajustes/ajustes.service';
 import { normalizarPagos, normalizarAbonosIniciales, calcularCostoVenta } from './calculos-venta';
@@ -128,6 +129,9 @@ export class PedidosService {
         return existente.metodoPago === 'CREDITO' ? { ...existente, abonosCredito: existente.operacionesCaja.map(o=>({metodoPago:o.metodoPago,monto:Number(o.monto)})) } : existente;
       }
     }
+
+    if (contextoDistribuidor && datos.codigoDistribuidor) throw new BadRequestException('El pedido ya pertenece a un distribuidor');
+    const referido = await validarCodigoReferido(db, empresaId, datos.codigoDistribuidor);
 
     // El tope de la cantidad no puede ser el mismo para unidades que para
     // venta al granel: ahí "cantidad" son gramos/mililitros (ej. 2000 = 2kg),
@@ -500,6 +504,8 @@ export class PedidosService {
         cliente: { select: { nombre: true, telefono: true } },
       },
     });
+
+    await registrarVentaReferida(db, empresaId, usuarioId, pedido, referido);
 
     // Descontar inventario respetando exclusiones
     if (esRestaurante) await this.descontarInventario(itemsValidados, db);
