@@ -825,6 +825,28 @@ function Contenido() {
                           }
                         />
                       </div>
+                      <section className="space-y-4 rounded-xl border border-gray-700 p-5">
+                        <h2 className="text-xl font-semibold">Pagos históricos con dinero del dueño</h2>
+                        <p className="text-gray-400">Solo historial de pagos ya realizados con recursos personales. No descuenta caja, bancos ni saldos actuales; no genera gastos, cuentas por pagar ni aportes de capital en Finanzas. No constituye confirmación del empleado.</p>
+                        <Formulario title="Registrar pago anterior" submitLabel="Guardar en el historial" campos={[
+                          {name:"empleadoId",label:"Empleado",options:opciones},
+                          {name:"desde",label:"Inicio del periodo",type:"date"},
+                          {name:"hasta",label:"Fin del periodo",type:"date"},
+                          {name:"fechaPago",label:"Fecha real en que recibió el dinero",type:"date"},
+                          {name:"monto",label:"Valor realmente entregado (COP)",type:"number"},
+                          {name:"dueno",label:"Nombre del dueño que pagó"},
+                          {name:"medio",label:"Medio del pago realizado",options:[{value:"EFECTIVO",label:"Efectivo"},{value:"TRANSFERENCIA",label:"Transferencia"}]},
+                          {name:"soporteId",label:"Soporte del pago (opcional)",type:"file",optional:true},
+                          {name:"observacion",label:"Observaciones o detalle de descuentos realmente realizados",optional:true},
+                          {name:"confirmado",label:"Confirmo que este pago ya se realizó con dinero personal del dueño y debe quedar únicamente en el historial, sin afectar las finanzas actuales.",type:"checkbox"},
+                        ]} onSubmit={d=>guardar("/personal/pagos/historicos",d)} />
+                        {(data?.pagosHistoricos || []).map((r:Registro)=><article key={r.id} className="rounded-lg border border-gray-700 p-4">
+                          <strong>{r.datos.empleado}</strong><p>{r.datos.desde} al {r.datos.hasta} · {money(r.datos.montoCentavos)}</p>
+                          <p>Pagado el {r.datos.fechaPago} · {r.datos.medio} · Recursos de {r.datos.dueno}</p>
+                          <p className="text-sm text-gray-400">Histórico declarado · Sin movimiento financiero · Registrado el {String(r.datos.registradoEn || "").slice(0,10)}</p>
+                          {r.datos.observacion && <p>{r.datos.observacion}</p>}
+                        </article>)}
+                      </section>
                       <PrimaServicios empleados={empleados} periodos={periodos} onGuardar={(d, id) => guardar(id ? `/personal/primas/${id}` : "/personal/primas", d, !!id)} />
                       <div className="grid gap-6 lg:grid-cols-2">
                         <PagoNomina
