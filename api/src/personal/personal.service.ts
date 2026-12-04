@@ -78,6 +78,7 @@ export class PersonalService {
         ...e,
         cuentaRevision: revisionCuenta(e.datos.cuentaNomina),
       })),
+      pagosHistoricos: await this.store.listar(a, 'PAGO_HISTORICO'),
       periodos: await this.store.listar(a, 'PERIODO'),
       pagos: conEntrega(await this.store.listar(a, 'PAGO')),
       plantillas: await this.store.listar(a, 'PLANTILLA'),
@@ -417,6 +418,36 @@ export class PersonalService {
       return vinculado;
     });
   }
+  async pagoHistorico(a: ActorPersonal, d: any) {
+    await this.store.preparar();
+    if (d.confirmado !== true) throw new BadRequestException('Confirma que fue pagado con recursos personales del dueño y no debe afectar las finanzas actuales');
+    const empleadoId = texto(d.empleadoId, 'empleado', 36);
+    const desde = fecha(d.desde), hasta = fecha(d.hasta), fechaPago = fecha(d.fechaPago);
+    const montoCentavos = centavos(d.monto);
+    const dueno = texto(d.dueno, 'dueño que realizó el pago', 160);
+    const medio = texto(d.medio, 'medio de pago', 20);
+    if (desde > hasta || hasta > hoy() || fechaPago > hoy() || montoCentavos <= 0 || !['EFECTIVO','TRANSFERENCIA'].includes(medio)) throw new BadRequestException('Revisa el periodo, la fecha real, el importe y el medio de pago');
+    const soporteId = d.soporteId ? texto(d.soporteId, 'soporte', 36) : null;
+    if (soporteId) await this.store.obtener(a, soporteId, 'ARCHIVO');
+    const observacion = d.observacion ? texto(d.observacion, 'observaciones', 1000) : '';
+    // Una única carga por empleado y periodo evita repetir el mismo pago con otra clave.
+    const llave = hash(JSON.stringify([empleadoId, desde, hasta]));
+    const datos = { empleadoId, desde, hasta, fechaPago, montoCentavos, dueno, medio, soporteId, observacion, origen: 'RECURSOS_PERSONALES_DUENO', efectoFinanciero: 'SOLO_HISTORIAL', movimientoId: null };
+    return this.store.prisma.$transaction(async tx => {
+      await this.store.bloquear(a, empleadoId, tx);
+      const empleado = await this.store.obtener(a, empleadoId, 'EMPLEADO', tx);
+      const previos = await this.store.listar(a, 'PAGO_HISTORICO', empleadoId, tx);
+      const previo = previos.find(p => p.llave === llave || (p.datos.desde === desde && p.datos.hasta === hasta));
+      if (previo) {
+        if (Object.entries(datos).every(([k,v]) => previo.datos[k] === v)) return previo;
+        throw new ConflictException('Ya existe un pago histórico para este empleado y periodo. Revisa el historial antes de registrarlo de nuevo.');
+      }
+      const registro = await this.store.crear(a, 'PAGO_HISTORICO', {...datos, empleado: empleado.datos.nombre, registradoEn: new Date().toISOString(), registradoPor: a.id, confirmadoPorEmpleado: false}, {referenciaId:empleadoId,llave,estado:'HISTORICO_DECLARADO'}, tx);
+      await this.store.evento(a, registro.id, 'REGISTRAR_PAGO_HISTORICO', {efectoFinanciero:'NINGUNO',dueno}, tx);
+      return registro;
+    });
+  }
+
   async pago(a: ActorPersonal, d: any) {
     await this.store.preparar();
     const periodoId = texto(d.periodoId, 'periodo', 36),

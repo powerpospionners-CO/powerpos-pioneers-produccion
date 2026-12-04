@@ -228,6 +228,7 @@ export class PersonalController {
   ) {
     return this.service.pagoYEnviar(r.user, d);
   }
+  @Post('pagos/historicos') pagoHistorico(@Request() r: any, @Body() d: any) { return this.service.pagoHistorico(r.user, d); }
   @Post('pagos') pago(@Request() r: any, @Body() d: any) {
     return this.service.pago(r.user, d);
   }
