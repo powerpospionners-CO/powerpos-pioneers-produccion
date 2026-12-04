@@ -464,6 +464,11 @@ const { activarDosPasos } = require('./dos-pasos-prueba.cjs');
     assert.equal(Number((await db.producto.findUnique({where:{id:productoReferido.id}})).stockActual),4);
     assert.equal(await db.pedidoDistribuidor.count({where:{numero:`REF-${ventaReferida.id}`}}),1);
     await http.post(`/tiendas/${slugBold}/pedidos`).send({...solicitudRef,clave:randomUUID(),codigoDistribuidor:'CODIGO-INEXISTENTE',items:[{productoId:productoReferido.id,cantidad:1}],totalEsperado:12000}).expect(400);
+    const referidoWeb=(await http.post(`/tiendas/${slugBold}/pedidos`).send({...solicitudRef,clave:randomUUID(),codigoDistribuidor:recomendador.codigo,items:[{productoId:productoReferido.id,cantidad:1}],totalEsperado:12000}).expect(201)).body;
+    await db.distribuidor.update({where:{id:recomendador.id},data:{codigo:'NUEVO-'+randomUUID().slice(0,8)}});
+    const aceptadoReferido=(await http.patch(`/tienda-admin/pedidos/${referidoWeb.id}`).set('Authorization',token).send({accion:'ACEPTAR'}).expect(200)).body;
+    const comisionWeb=await db.pedidoDistribuidor.findUnique({where:{numero:`REF-${aceptadoReferido.pedidoId}`}});
+    assert.equal(comisionWeb.distribuidorId,recomendador.id);assert.equal(Number(comisionWeb.total),10000);assert.equal(Number(comisionWeb.comisionMonto),1000);
     console.log('PASS referido: comisión sobre valor después del descuento, venta e inventario únicos en reintento, código web inválido rechazado antes de cobrar');
 
     const canalA = app.get(EventosService), canalB = otra.get(EventosService), pedidos = [];
