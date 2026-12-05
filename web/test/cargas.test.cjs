@@ -119,7 +119,11 @@ test("el cliente real de API cierra el procesamiento al responder y al fallar, s
         }),
       },
     );
+    assert.equal(c.estadoCargas().guardados, 1, "Los cambios sin archivo también muestran el diálogo");
+    await new Promise((resolve) => setTimeout(resolve, 750));
     assert.equal(c.estadoCargas().activas, 0);
+    await api.post("/actividad/vista", {ruta:"/productos"}, {adapter:async config=>({config,status:200,headers:{},data:{},statusText:"OK"})});
+    assert.equal(c.estadoCargas().activas, 0, "La actividad automática no bloquea la pantalla");
   } finally {
     global.window = anterior;
     global.CustomEvent = anteriorEvento;

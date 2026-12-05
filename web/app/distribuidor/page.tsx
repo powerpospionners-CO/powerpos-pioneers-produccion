@@ -1,5 +1,8 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
+import { CabeceraSeccion, Indicador, SinDatos, EtiquetaEstado } from '@/components/ResumenVisual';
+import DialogoSistema from '@/components/DialogoSistema';
+import { estadoPedidoDistribuidor, resumenComisiones } from '@/lib/presentacionDistribuidor';
 import AuthGuard from '@/components/AuthGuard';
 import Navbar from '@/components/Navbar';
 import { useAuthStore } from '@/store/authStore';
@@ -9,12 +12,12 @@ import { useBorradorVenta, useCampoBorrador } from '@/lib/useBorradorVenta';
 import { generarClaveVenta } from '@/lib/colaOfflineVentas';
 import { moneda } from '@/lib/formato';
 import { buscarProductosDistribuidor, unidadVentaDistribuidor, tieneExistenciasDistribuidor } from '@/lib/catalogoDistribuidor';
-import { Ban, List, Minus, Pencil, Plus, Search, Trash2, Truck, X } from 'lucide-react';
+import { Ban, List, Minus, Pencil, Plus, Search, Trash2, Truck, Copy, Package, ShoppingBag, Wallet, LayoutDashboard } from 'lucide-react';
 
 type Presentacion = { id: number; nombre: string; precio: string; factorUnidades: number };
 type Producto = {
   id: number; nombre: string; precio: string; codigoBarras?: string | null;
-  disponible: boolean; ventaGranel?: boolean; unidadGranel?: string | null;
+  imagen?: string | null; disponible: boolean; ventaGranel?: boolean; unidadGranel?: string | null;
   stockActual: number;
   categoria: { nombre: string };
   presentaciones?: Presentacion[];
@@ -33,6 +36,12 @@ export default function DistribuidorPage() {
   const { aviso, confirmar } = useNotificar();
   const permitido = usuario?.rol === 'DISTRIBUIDOR';
 
+  const [vista, setVista] = useState('inicio');
+  const [filtroEstado, setFiltroEstado] = useState('todos');
+  const [filtroOrigen, setFiltroOrigen] = useState('todos');
+  const [filtroCategoria, setFiltroCategoria] = useState('');
+  const [cargando, setCargando] = useState(true);
+  const [errorPedidos, setErrorPedidos] = useState('');
   const [productos, setProductos] = useState<Producto[]>([]);
   const [clientes, setClientes] = useState<{ id: number; nombre: string; documento: string | null }[]>([]);
   const [errorClientes, setErrorClientes] = useState('');
@@ -81,11 +90,11 @@ export default function DistribuidorPage() {
   const cargarPedidos = async () => {
     try {
       const { data } = await api.get('/pedidos-distribuidor');
-      setPedidos(data);
-    } catch { /* silencioso */ }
+      setPedidos(data); setErrorPedidos('');
+    } catch { setErrorPedidos('No se pudieron actualizar tus pedidos. Reintenta para consultar sus estados actuales.'); } finally { setCargando(false); }
   };
 
-  const resultados = useMemo(() => buscarProductosDistribuidor(productos, busqueda), [productos, busqueda]);
+  const resultados = useMemo(() => buscarProductosDistribuidor(productos.filter(p=>!filtroCategoria||p.categoria?.nombre===filtroCategoria), busqueda), [productos, busqueda, filtroCategoria]);
   const unidadLinea = (linea: ItemCarrito) => unidadVentaDistribuidor(productos.find(p => p.id === linea.productoId), linea.presentacionId);
   const maximoLinea = (linea: ItemCarrito) => unidadLinea(linea) ? 999999 : 9999;
 
@@ -140,7 +149,7 @@ export default function DistribuidorPage() {
       setCantidadesEditadas({});
       setClienteReferencia('');
       aviso(datos.pedidoEdicionId ? 'Pedido actualizado. La cajera verá la corrección.' : 'Pedido enviado a la cajera. La mercancía queda pendiente de retiro.', 'exito');
-      await cargarPedidos();
+      await cargarPedidos(); setVista('pedidos');
     } catch (e: any) {
       if(e?.response?.status>=400 && e?.response?.status<500)borrador.almacen.set('solicitud',null);
       setError(e?.response?.data?.message || e.message || 'No se pudo confirmar el pedido. Reintenta la misma solicitud.');
@@ -188,6 +197,7 @@ export default function DistribuidorPage() {
       setClienteReferencia(data.clienteReferencia || '');
       setClienteId(data.clienteId || 0);
       setModalidad(data.modalidad || 'PAGO_ANTES');
+      setVista('nuevo');
       setEdicion({ id: data.id, numero: data.numero, revision: data.revision ?? 0, precios: Object.fromEntries(data.detalles.map(d => [`${d.productoId}:${d.presentacionId ?? 'base'}`, Number(d.precioUnitario)])), comisionPorcentaje: Number(data.comisionPorcentaje) });
       setCantidadesEditadas({}); setUltimoAgregado(null); setError(''); setBusqueda('');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -199,32 +209,41 @@ export default function DistribuidorPage() {
     return <AuthGuard><main className="min-h-screen bg-gray-950 text-white"><Navbar /><div className="p-8 text-center text-gray-400">No tienes acceso a esta sección.</div></main></AuthGuard>;
   }
 
-  const comisionPendiente = pedidos.filter((p) => p.comisionDisponible && !p.liquidacionId).reduce((acc, p) => acc + Number(p.comisionMonto), 0);
-  const comisionLiquidada = pedidos.filter((p) => p.liquidacionId).reduce((acc, p) => acc + Number(p.comisionMonto), 0);
-
+  const comisiones = resumenComisiones(pedidos);
+  const pedidosVisibles = pedidos.filter(p => (filtroEstado === 'todos' || (filtroEstado === 'pagados' ? p.comisionDisponible : filtroEstado === 'cancelados' ? p.estado === 'ANULADO' : p.estadoGestion === filtroEstado)) && (filtroOrigen === 'todos' || (filtroOrigen === 'referido' ? p.modalidad === 'REFERIDO' : p.modalidad !== 'REFERIDO')));
+  const productosVisibles = (busqueda.trim() ? resultados : productos.filter(p => p.disponible && tieneExistenciasDistribuidor(p))).filter(p => !filtroCategoria || p.categoria?.nombre === filtroCategoria).slice(0, 24);
+  const copiarCodigo = async () => {
+    try { await navigator.clipboard.writeText(usuario?.distribuidorCodigo || ''); aviso('Código copiado. Compártelo con tus clientes.', 'exito'); }
+    catch { aviso('No se pudo copiar. Puedes seleccionar el código y copiarlo manualmente.', 'error'); }
+  };
   return (
     <AuthGuard>
       <main className="min-h-screen bg-gray-950 text-white">
         <Navbar />
-        <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-7">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[.2em] text-orange-500">Portal de distribuidor</p>
-            <h1 className="mt-1 text-3xl font-bold">Hola, {usuario?.nombre}</h1>
-            <p className="mt-1 text-sm text-gray-400">Código {usuario?.distribuidorCodigo} · Comisión {usuario?.distribuidorComision}% sobre cada pedido</p>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="rounded-2xl border border-gray-800 bg-gray-900 p-5">
-              <p className="text-sm text-gray-400">Comisión de pedidos pagados pendiente de liquidar</p>
-              <p className="mt-1 text-2xl font-bold text-orange-500">{moneda(comisionPendiente)}</p>
+        <div className="mx-auto max-w-6xl space-y-6 p-4 pb-24 md:p-7">
+          <CabeceraSeccion etiqueta="Tu espacio comercial" titulo={`Hola, ${usuario?.nombre || 'distribuidor'}`} descripcion="Prepara pedidos, sigue tus ventas recomendadas y consulta tus comisiones." acciones={<div className="rounded-xl border border-gray-700 bg-gray-900 p-3"><small className="block text-gray-400">Tu código de recomendación</small><div className="flex items-center gap-4"><strong className="select-all text-lg tracking-wide">{usuario?.distribuidorCodigo || 'Sin código'}</strong><button type="button" className="pp-button" onClick={copiarCodigo} disabled={!usuario?.distribuidorCodigo}><Copy size={15} />Copiar</button></div></div>} />
+          <nav className="pp-tabs" aria-label="Secciones del distribuidor" role="tablist">
+            {([['inicio','Inicio',LayoutDashboard],['nuevo',edicion ? 'Editar pedido' : 'Nuevo pedido',ShoppingBag],['pedidos','Mis pedidos',Truck],['comisiones','Mis comisiones',Wallet]] as const).map(([id,label,Icon]) => <button key={id} type="button" role="tab" aria-selected={vista === id} aria-controls={'distribuidor-'+id} onClick={() => setVista(id)}><Icon size={17} />{label}{id === 'nuevo' && carrito.length > 0 && <span className="pp-badge">{carrito.length}</span>}</button>)}
+          </nav>
+          {errorPedidos && <div role="alert" className="powerpos-alerta rounded-xl border border-amber-600 p-4 text-sm text-amber-200">{errorPedidos}<button type="button" className="pp-button ml-3" onClick={() => void cargarPedidos()}>Reintentar</button></div>}
+          {cargando && <p role="status" className="text-sm text-gray-400">Cargando tus pedidos y comisiones…</p>}
+          {(vista === 'inicio' || vista === 'comisiones') && <section id={'distribuidor-'+vista} role="tabpanel" className="space-y-5">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Indicador titulo="Disponible para liquidar" valor={moneda(comisiones.disponible)} detalle="Pedidos pagados, sin liquidación" tono="naranja" />
+              <Indicador titulo="Comisión pendiente" valor={moneda(comisiones.pendiente)} detalle="Por confirmar en caja o recibir el pago" tono="azul" />
+              <Indicador titulo="Comisión liquidada" valor={moneda(comisiones.liquidada)} detalle="Registrada en liquidaciones" tono="verde" />
+              <Indicador titulo="Comisión en revisión" valor={moneda(comisiones.revision)} detalle="Requiere revisión; no está disponible" />
             </div>
             <div className="rounded-2xl border border-gray-800 bg-gray-900 p-5">
-              <p className="text-sm text-gray-400">Comisión ya liquidada</p>
-              <p className="mt-1 text-2xl font-bold text-green-400">{moneda(comisionLiquidada)}</p>
+              <h2 className="text-lg font-bold">{vista === 'inicio' ? 'Tu siguiente venta comienza aquí' : 'Así se calcula tu comisión'}</h2>
+              <p className="mt-2 max-w-3xl text-sm text-gray-400">Tu porcentaje actual es {usuario?.distribuidorComision || 0}%. Se aplica al valor final de los productos después del descuento, sin domicilio. Los créditos esperan al pago. Las ventas canceladas no generan comisión disponible.</p>
+              <p className="mt-2 text-xs text-gray-400">Los totales corresponden a los pedidos cargados en este portal. Cada venta conserva el porcentaje con el que fue registrada.</p>
+              {vista === 'inicio' && <div className="mt-5 flex flex-wrap gap-3"><button type="button" className="pp-button pp-button-primary" onClick={() => setVista('nuevo')}><Plus size={17} />Crear pedido</button><button type="button" className="pp-button" onClick={() => setVista('pedidos')}>Consultar pedidos</button></div>}
             </div>
-          </div>
+            {vista === 'comisiones' && <div className="space-y-3">{!pedidos.length && !cargando && <SinDatos titulo="Aún no tienes comisiones" descripcion="Tus pedidos y las compras realizadas con tu código aparecerán aquí cuando se registren." />}{pedidos.map(p => { const e = estadoPedidoDistribuidor(p); return <article className="pp-pedido-card" key={p.id}><div className="pp-pedido-meta"><div><strong>{p.numero}</strong><p className="text-xs text-gray-400">{p.clienteReferencia || 'Cliente referido'} · {p.modalidad === 'REFERIDO' ? 'Compra recomendada' : 'Pedido del distribuidor'}</p></div><EtiquetaEstado tono={e.tono}>{e.texto}</EtiquetaEstado></div><dl className="pp-pedido-details"><div><dt>Valor final de productos</dt><dd>{moneda(Number(p.total))}</dd></div><div><dt>Comisión · {Number(p.comisionPorcentaje)}%</dt><dd className="text-orange-400">{moneda(Number(p.comisionMonto))}</dd></div></dl><button type="button" className="pp-button" onClick={() => verDetalle(p)}>Ver cálculo y productos</button></article>; })}</div>}
+          </section>}
+          <section id="distribuidor-nuevo" role="tabpanel" hidden={vista !== 'nuevo'} className="rounded-2xl border border-gray-800 bg-gray-900 p-4 sm:p-6">
 
-          <section className="rounded-2xl border border-gray-800 bg-gray-900 p-5">
             <h2 className="mb-3 flex items-center gap-2 text-lg font-bold"><Truck size={18} className="text-orange-500" /> {edicion ? `Editar pedido ${edicion.numero}` : 'Registrar pedido'}</h2>
             {edicion && <div className="mb-3 rounded-lg border border-amber-500/30 p-3 text-sm text-amber-200">
               Puedes corregir productos, cantidades, cliente y modalidad antes del retiro. Los productos existentes conservan su precio; los nuevos usan el precio del catálogo.
@@ -243,31 +262,13 @@ export default function DistribuidorPage() {
                 placeholder="Busca un producto por nombre o código de barras"
                 className="w-full rounded-lg border border-gray-700 bg-gray-800 py-2.5 pl-9 pr-3 text-white"
               />
-              {resultados.length > 0 && (
-                <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-gray-700 bg-gray-800 shadow-xl">
-                  {resultados.map((p) => (
-                    <div key={p.id} className="border-b border-gray-700 p-2 last:border-0">
-                      {p.presentaciones && p.presentaciones.length > 0 ? (
-                        <>
-                          <button type="button" onClick={() => { agregar(p, null); setBusqueda(''); }} className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-gray-700">
-                            <span>{p.nombre}{p.ventaGranel ? ' · A granel' : ''}</span><span className="text-orange-400">{moneda(Number(p.precio))}{unidadVentaDistribuidor(p) ? `/${unidadVentaDistribuidor(p)}` : ''}</span>
-                          </button>
-                          {p.presentaciones.filter(pr => tieneExistenciasDistribuidor(p, pr.factorUnidades)).map((pr) => (
-                            <button key={pr.id} type="button" onClick={() => { agregar(p, pr); setBusqueda(''); }} className="flex w-full items-center justify-between rounded px-2 py-1.5 pl-5 text-left text-sm text-gray-300 hover:bg-gray-700">
-                              <span>— {pr.nombre}</span><span className="text-orange-400">{moneda(Number(pr.precio))}</span>
-                            </button>
-                          ))}
-                        </>
-                      ) : (
-                        <button type="button" onClick={() => { agregar(p, null); setBusqueda(''); }} className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-gray-700">
-                          <span>{p.nombre}{p.ventaGranel ? ' · A granel' : ''}</span><span className="text-orange-400">{moneda(Number(p.precio))}{unidadVentaDistribuidor(p) ? `/${unidadVentaDistribuidor(p)}` : ''}</span>
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
+            <label className="my-3 block text-sm text-gray-400">Categoría<select aria-label="Categoría de productos" className="ml-3 rounded-lg border border-gray-700 bg-gray-800 p-2" value={filtroCategoria} onChange={e => setFiltroCategoria(e.target.value)}><option value="">Todas</option>{[...new Set(productos.map(p => p.categoria?.nombre).filter(Boolean))].sort().map(c => <option key={c}>{c}</option>)}</select></label>
+            <div className="pp-product-grid">
+              {productosVisibles.map(p => <article className="pp-product-card" key={p.id}><div className="pp-product-photo">{p.imagen ? <img src={p.imagen} alt={p.nombre} loading="lazy" /> : <Package size={32} aria-label="Sin fotografía" />}</div><h3>{p.nombre}</h3><p>Existencias: {Number(p.stockActual).toLocaleString('es-CO')} {unidadVentaDistribuidor(p) || 'unidades'}</p><strong className="text-orange-400">{moneda(Number(p.precio))}{unidadVentaDistribuidor(p) ? '/'+unidadVentaDistribuidor(p) : ''}</strong><button type="button" className="pp-button" onClick={() => agregar(p,null)}><Plus size={15} />Agregar</button>{p.presentaciones?.filter(pr => tieneExistenciasDistribuidor(p,pr.factorUnidades)).map(pr => <button className="pp-button" type="button" key={pr.id} onClick={() => agregar(p,pr)}>{pr.nombre} · {moneda(Number(pr.precio))}</button>)}</article>)}
+            </div>
+            {!productosVisibles.length && <SinDatos titulo="No hay productos disponibles con estos filtros" descripcion="Prueba otra búsqueda o categoría. Solo se muestran productos con existencias." />}
+            <p className="mt-3 text-xs text-gray-400">Se muestran hasta 24 productos. Busca por nombre o código para encontrar los demás.</p>
 
             <div className="mt-4 space-y-2">
               {carrito.some(l => unidadLinea(l)) && <p className="text-sm text-orange-300">Para productos a granel, escribe el peso en gramos (1 kg = 1000 g) o el volumen en mililitros (1 l = 1000 ml). Las presentaciones empacadas se cuentan por unidad.</p>}
@@ -288,13 +289,13 @@ export default function DistribuidorPage() {
                     <button type="button" aria-label={`Aumentar cantidad de ${l.nombre}`} disabled={l.cantidad >= maximoLinea(l)} onClick={() => cambiarCantidad(l.key, l.cantidad + 1)} className="h-10 w-10 rounded-lg bg-gray-800 disabled:opacity-40"><Plus size={18} className="mx-auto" /></button>
                   </div>
                   <span className="w-24 shrink-0 text-right font-semibold text-white">{moneda(l.precio * l.cantidad)}</span>
-                  <button type="button" onClick={() => quitar(l.key)} className="text-gray-500 hover:text-red-400"><Trash2 size={16} /></button>
+                  <button type="button" aria-label={`Quitar ${l.nombre}`} onClick={() => quitar(l.key)} className="text-gray-500 hover:text-red-400"><Trash2 size={16} /></button>
                 </div>
               ))}
             </div>
 
             {carrito.length > 0 && (
-              <div className="mt-4 space-y-3 border-t border-gray-800 pt-4">
+              <div id="distribuidor-confirmar" className="mt-4 space-y-3 border-t border-gray-800 pt-4">
                 <label className="block text-sm text-gray-300">Modalidad de retiro<select aria-label="Modalidad de retiro" value={modalidad} onChange={e=>setModalidad(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-800 p-3"><option value="PAGO_ANTES">Pagar antes de retirar la mercancía</option><option value="COBRO_POSTERIOR">Retirar y entregar el dinero después</option></select></label><p className="text-xs text-gray-400">La cajera confirmará la salida de la mercancía. La disponibilidad se verifica al retirar. La comisión se liquida aparte cuando el pedido esté pagado.</p>
                 <label className="block text-sm text-gray-300">Cliente registrado
                   <select aria-label="Cliente registrado" value={clienteId || ''} onChange={e => {
@@ -322,48 +323,17 @@ export default function DistribuidorPage() {
             </fieldset>
           </section>
 
-          <section className="rounded-2xl border border-gray-800 bg-gray-900 p-5">
-            <h2 className="mb-3 text-lg font-bold">Mis pedidos</h2>
-            <div className="max-h-96 overflow-auto pr-2 [scrollbar-gutter:stable]">
-              <table className="w-full min-w-[680px] text-left text-sm">
-                <thead className="border-b border-gray-800 text-gray-400"><tr><th className="pb-2">Pedido</th><th className="pb-2">Fecha</th><th className="pb-2 text-right">Total</th><th className="pb-2 text-right">Comisión</th><th className="pb-2 text-center">Estado</th><th className="w-28 px-2 pb-2 text-center">Acciones</th></tr></thead>
-                <tbody>
-                  {pedidos.map((p) => (
-                    <tr key={p.id} className={`border-b border-gray-800 ${p.estado === 'ANULADO' ? 'opacity-40' : ''}`}>
-                      <td className="py-2">{p.numero}</td>
-                      <td className="py-2 text-gray-400">{new Date(p.creadoEn).toLocaleDateString('es-CO')}</td>
-                      <td className="py-2 text-right">{moneda(Number(p.total))}</td>
-                      <td className="py-2 text-right text-orange-400">{moneda(Number(p.comisionMonto))}</td>
-                      <td className="py-2 text-center text-xs">
-                        {p.estadoGestion?.replaceAll('_',' ') || p.estado}{p.saldoPendiente!=null && p.saldoPendiente > 0 && <p className="mt-1 text-amber-200">{p.responsableCredito==='CLIENTE'?'Saldo a cargo del cliente':'Por entregar a caja'}: {moneda(p.saldoPendiente)}</p>}
-                      </td>
-                      <td className="whitespace-nowrap px-2 py-2 text-center">
-                        <span className="inline-flex items-center justify-center gap-1">
-                          <button type="button" title="Ver productos" aria-label={`Ver productos del pedido ${p.numero}`} onClick={() => verDetalle(p)} className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-sky-500/20 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"><List size={14} /></button>
-                          {p.estadoGestion === 'PENDIENTE_RETIRO' && !p.liquidacionId && (
-                            <>
-                              <button type="button" title="Editar pedido" aria-label={`Editar pedido ${p.numero}`} disabled={enviando || !!borrador.datos.solicitud || anulandoId !== null} onClick={() => void editarPedido(p)} className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-amber-500/20 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 disabled:opacity-40"><Pencil size={14} /></button>
-                              <button type="button" title="Cancelar pedido" aria-label={`Cancelar pedido ${p.numero}`} disabled={enviando || !!borrador.datos.solicitud || anulandoId !== null} onClick={() => anular(p)} className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-red-500/20 bg-red-500/10 text-red-300 hover:bg-red-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 disabled:opacity-40"><Ban size={14} /></button>
-                            </>
-                          )}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {!pedidos.length && <p className="py-6 text-center text-gray-500">Aún no has registrado pedidos.</p>}
-            </div>
+          <section id="distribuidor-pedidos" role="tabpanel" hidden={vista !== 'pedidos'} className="space-y-4">
+            <div className="flex flex-wrap items-end gap-3"><h2 className="mr-auto text-xl font-bold">Mis pedidos</h2><label className="text-sm text-gray-400">Estado<select className="ml-2 rounded-lg border border-gray-700 bg-gray-900 p-2" value={filtroEstado} onChange={e => setFiltroEstado(e.target.value)}><option value="todos">Todos</option><option value="PENDIENTE_RETIRO">Pendientes de caja y retiro</option><option value="PENDIENTE_PAGO">Pendientes de pago</option><option value="pagados">Pagados</option><option value="EN_REVISION">En revisión</option><option value="cancelados">Cancelados</option></select></label><label className="text-sm text-gray-400">Origen<select className="ml-2 rounded-lg border border-gray-700 bg-gray-900 p-2" value={filtroOrigen} onChange={e => setFiltroOrigen(e.target.value)}><option value="todos">Todos</option><option value="pedido">Mis pedidos</option><option value="referido">Compras recomendadas</option></select></label></div>
+            <div className="grid gap-3 md:grid-cols-2">{pedidosVisibles.map(p => { const e = estadoPedidoDistribuidor(p); return <article key={p.id} className="pp-pedido-card"><div className="pp-pedido-meta"><strong>{p.numero}</strong><EtiquetaEstado tono={e.tono}>{e.texto}</EtiquetaEstado></div><p className="mt-2 text-sm">{p.clienteReferencia || 'Sin cliente indicado'}</p><p className="mt-1 text-xs text-gray-400">{new Date(p.creadoEn).toLocaleDateString('es-CO')} · {p.modalidad === 'REFERIDO' ? 'Compra recomendada' : 'Pedido propio'}</p><dl className="pp-pedido-details"><div><dt>Valor final</dt><dd>{moneda(Number(p.total))}</dd></div><div><dt>Comisión · {Number(p.comisionPorcentaje)}%</dt><dd className="text-orange-400">{moneda(Number(p.comisionMonto))}</dd></div></dl>{p.saldoPendiente != null && p.saldoPendiente > 0 && <p className="mb-3 text-sm text-amber-200">{p.responsableCredito === 'CLIENTE' ? 'Saldo del cliente' : 'Por entregar a caja'}: {moneda(p.saldoPendiente)}</p>}<div className="pp-actions"><button type="button" className="pp-button" onClick={() => verDetalle(p)}><List size={15} />Ver detalle</button>{p.estadoGestion === 'PENDIENTE_RETIRO' && !p.liquidacionId && <><button type="button" className="pp-button" disabled={enviando || !!borrador.datos.solicitud || anulandoId !== null} onClick={() => void editarPedido(p)}><Pencil size={15} />Editar</button><button type="button" className="pp-button text-red-300" disabled={enviando || !!borrador.datos.solicitud || anulandoId !== null} onClick={() => anular(p)}><Ban size={15} />Cancelar</button></>}</div></article>; })}</div>
+            {!pedidosVisibles.length && !cargando && <SinDatos titulo="No hay pedidos para mostrar" descripcion="Cambia los filtros o registra tu primer pedido." accion={<button type="button" className="pp-button pp-button-primary" onClick={() => setVista('nuevo')}>Crear pedido</button>} />}
           </section>
+          {vista === 'nuevo' && carrito.length > 0 && <div className="pp-summary-bar pp-summary-bar-mobile"><div><small>{carrito.length} líneas en tu pedido</small><strong>{moneda(total)}</strong></div><button type="button" className="pp-button pp-button-primary" onClick={() => document.getElementById('distribuidor-confirmar')?.scrollIntoView({behavior:'smooth',block:'center'})}>Revisar y continuar</button></div>}
+
         </div>
 
         {(detalle || cargandoDetalle) && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-            <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-gray-800 bg-gray-900 p-5">
-              <div className="mb-4 flex items-center justify-between">
-                <h3 className="text-lg font-bold text-white">Productos de {detalle?.numero || ''}</h3>
-                <button type="button" onClick={() => setDetalle(null)} className="text-gray-500 hover:text-white"><X size={20} /></button>
-              </div>
+          <DialogoSistema titulo={'Productos de ' + (detalle?.numero || 'pedido')} ancho="grande" onCancelar={() => setDetalle(null)} ocupado={cargandoDetalle}>
               {cargandoDetalle && <p className="py-10 text-center text-gray-500">Cargando…</p>}
               {detalle && !cargandoDetalle && (
                 <div className="space-y-2">
@@ -380,8 +350,7 @@ export default function DistribuidorPage() {
                   <p className="text-sm">Total final: {moneda(Number(detalle.total))} · Comisión ({Number(detalle.comisionPorcentaje)}%): {moneda(Number(detalle.comisionMonto))}</p>
                 </div>
               )}
-            </div>
-          </div>
+          </DialogoSistema>
         )}
       </main>
     </AuthGuard>

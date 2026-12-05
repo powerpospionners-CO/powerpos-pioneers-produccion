@@ -6,6 +6,8 @@ import { iniciarGuardado, terminarCarga } from "@/lib/cargas";
 import api from "@/lib/api";
 import AuthGuard from "@/components/AuthGuard";
 import Navbar from "@/components/Navbar";
+import FichaEmpleado from "@/components/FichaEmpleado";
+import { CabeceraSeccion, Indicador, SinDatos } from "@/components/ResumenVisual";
 import DocumentosEmpresa from "@/components/DocumentosEmpresa";
 import CatalogoConceptosNomina from "@/components/CatalogoConceptosNomina";
 import AportesNomina from "@/components/AportesNomina";
@@ -209,6 +211,8 @@ function Contenido() {
     [tab, setTab] = useState("empleados"),
     [avisoPlantilla, setAvisoPlantilla] = useState<Registro | null>(null),
     [editar, setEditar] = useState<Registro | null>(null),
+    [ficha, setFicha] = useState<Registro | null>(null),
+    [buscarEmpleado, setBuscarEmpleado] = useState(""),
     [accion, setAccion] = useState<Registro | null>(null),
     [historial, setHistorial] = useState<any>(null),
     [ocupado, setOcupado] = useState(false),
@@ -390,12 +394,7 @@ function Contenido() {
       <Navbar />
       <main className="min-h-screen bg-gray-950 p-4 text-gray-100 md:p-8">
         <div className="mx-auto max-w-6xl space-y-5">
-          <h1 className="text-3xl font-bold">Personal y pagos</h1>
-          <p className="text-gray-400">
-            Expedientes privados de esta sede. Registra los pagos reales,
-            entrega su soporte y permite que cada empleado confirme o presente
-            diferencias.
-          </p>
+          <CabeceraSeccion etiqueta="Equipo de trabajo" titulo="Personal y pagos" descripcion="Empleados, contratos y comprobantes reunidos en expedientes privados de esta sede." />
           {usuario?.rol !== "ADMIN_EMPRESA" ? (
             <p role="alert">
               Solo el administrador de la empresa puede acceder a estos
@@ -407,6 +406,7 @@ function Contenido() {
               {mensaje && <AlertaSistema tipo="exito">{mensaje}</AlertaSistema>}
               {data && (
                 <>
+                  <div className="grid gap-3 sm:grid-cols-3"><Indicador titulo="Empleados activos" valor={empleados.filter(e=>e.estado==='ACTIVO').length} detalle="Expedientes de esta sede" tono="azul"/><Indicador titulo="Contratos registrados" valor={contratos.length} detalle="Consulta su estado en cada expediente"/><Indicador titulo="Pagos registrados" valor={pagos.length} detalle="Los estados indican la recepción del empleado" tono="verde"/></div>
                   <div className="rounded-lg border border-amber-700 bg-amber-950/30 p-4 text-sm">
                     Nómina electrónica DIAN: <strong>sin conectar</strong>. Los
                     comprobantes internos no acreditan transmisión DIAN. Los
@@ -421,7 +421,8 @@ function Contenido() {
                   </div>
                   <nav
                     aria-label="Secciones de Personal"
-                    className="flex flex-wrap gap-2"
+                    className="pp-tabs"
+                    role="tablist"
                   >
                     {[
                       ["empleados", "Empleados"],
@@ -433,6 +434,8 @@ function Contenido() {
                     ].map(([v, l]) => (
                       <button
                         type="button"
+                        role="tab"
+                        aria-selected={tab===v}
                         key={v}
                         className={
                           tab === v
@@ -596,32 +599,9 @@ function Contenido() {
                         <h2 className="text-xl font-semibold">
                           Empleados de la sede
                         </h2>
-                        {!empleados.length && (
-                          <p>
-                            Aún no hay empleados. Configura primero Privacidad.
-                          </p>
-                        )}
-                        {empleados.map((e) => (
-                          <article
-                            className="rounded-xl border border-gray-800 p-4"
-                            key={e.id}
-                          >
-                            <strong>{e.datos.nombre}</strong>
-                            <p>
-                              {e.datos.cargo} · {estado(e.estado)}
-                            </p>
-                            <p className="text-sm text-gray-400">
-                              {e.datos.email} · {money(e.datos.salarioCentavos)}
-                            </p>
-                            <button
-                              type="button"
-                              className="mt-2 text-orange-400 underline"
-                              onClick={() => setEditar(e)}
-                            >
-                              Editar expediente
-                            </button>
-                          </article>
-                        ))}
+                        <label className="block text-sm text-gray-400">Buscar empleado<input value={buscarEmpleado} onChange={e=>setBuscarEmpleado(e.target.value)} className="mt-2 w-full rounded-lg border border-gray-700 bg-gray-900 p-3" placeholder="Nombre, identificación o cargo"/></label>
+                        {!empleados.length && <SinDatos titulo="Comienza con tu equipo" descripcion="Configura Privacidad y registra a tu primer empleado con el formulario de esta página."/>}
+                        {empleados.filter(e=>[e.datos.nombre,e.datos.identificacion,e.datos.cargo].join(' ').toLocaleLowerCase('es-CO').includes(buscarEmpleado.toLocaleLowerCase('es-CO'))).map(e=><article className="pp-pedido-card" key={e.id}><div className="pp-pedido-meta"><strong>{e.datos.nombre}</strong><span className="pp-badge">{estado(e.estado)}</span></div><p className="mt-2 text-sm">{e.datos.cargo}</p><p className="mt-1 break-words text-sm text-gray-400">{e.datos.email}</p><div className="pp-actions mt-4"><button type="button" className="pp-button pp-button-primary" onClick={()=>setFicha(e)}>Abrir expediente</button><button type="button" className="pp-button" onClick={()=>setEditar(e)}>Editar datos</button></div></article>)}
                         {editar && (
                           <button type="button" onClick={() => setEditar(null)}>
                             Cancelar edición
@@ -1290,6 +1270,7 @@ function Contenido() {
           )}
         </div>
       </main>
+      {ficha&&<FichaEmpleado empleado={ficha} pagos={pagos} contratos={contratos} historicos={data?.pagosHistoricos||[]} ocupado={ocupado} onCerrar={()=>setFicha(null)} onEditar={()=>{setEditar(ficha);setTab('empleados');setFicha(null);}} onLeer={id=>void ejecutar(()=>descargar(id,'documento'))}/>}
     </>
   );
 }

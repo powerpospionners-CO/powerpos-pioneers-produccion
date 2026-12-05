@@ -1,7 +1,8 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { promises as fs } from 'fs';
 import * as XLSX from 'xlsx';
-import PDFDocument = require('pdfkit');
+import { construirCatalogoPDF, type OpcionesCatalogo } from './catalogo.pdf';
+import { logoComprobante } from '../personal/logo-comprobante';
 const sharp: typeof import('sharp').default = require('sharp');
 import { PrismaService } from '../prisma/prisma.service';
 import { clasificarProducto } from './clasificacion';
@@ -553,7 +554,7 @@ export class CatalogoService {
   private async empresaPorSlug(slug: string) {
     const empresa = await this.prisma.empresa.findUnique({
       where: { tiendaSlug: slug },
-      select: { id: true, nombre: true, logo: true, telefono: true, activo: true, tiendaConfig: true, catalogoHabilitado: true, catalogoFotosPublicas: true },
+      select: { id: true, tiendaSlug: true, nombre: true, logo: true, telefono: true, direccion: true, activo: true, tiendaConfig: true, catalogoHabilitado: true, catalogoFotosPublicas: true },
     });
     if (!empresa || !empresa.activo || !empresa.catalogoHabilitado) throw new NotFoundException('Catálogo no disponible');
     return empresa;
@@ -613,26 +614,26 @@ export class CatalogoService {
     };
   }
 
-  async generarPDF(empresaId: number) {
+  async generarPDF(empresaId: number, opciones: OpcionesCatalogo = {}) {
     await this.verificarHabilitado(empresaId);
-    const empresa = await this.prisma.empresa.findUnique({ where: { id: empresaId }, select: { nombre: true, logo: true, telefono: true, tiendaConfig: true } });
+    const empresa = await this.prisma.empresa.findUnique({ where: { id: empresaId }, select: { nombre: true, logo: true, telefono: true, direccion: true, tiendaSlug: true, tiendaConfig: true } });
     if (!empresa) throw new NotFoundException('Empresa no encontrada');
     const items = await this.prisma.catalogoProducto.findMany({
       where: { empresaId, activo: true },
       orderBy: [{ orden: 'asc' }, { nombre: 'asc' }],
     });
     const color = (empresa.tiendaConfig as any)?.color || '#0f766e';
-    return this.construirPDF(empresa.nombre, color, items);
+    return this.construirPDF(empresaId, {...empresa, color}, items, opciones);
   }
 
-  async generarPDFPublico(slug: string) {
+  async generarPDFPublico(slug: string, opciones: OpcionesCatalogo = {}) {
     const empresa = await this.empresaPorSlug(slug);
     const items = await this.prisma.catalogoProducto.findMany({
       where: { empresaId: empresa.id, activo: true, ocultoWeb: false },
       orderBy: [{ orden: 'asc' }, { nombre: 'asc' }],
     });
     const color = (empresa.tiendaConfig as any)?.color || '#0f766e';
-    return this.construirPDF(empresa.nombre, color, this.ocultarFotosSiAplica(empresa.catalogoFotosPublicas, items));
+    return this.construirPDF(empresa.id, {...empresa, color}, this.ocultarFotosSiAplica(empresa.catalogoFotosPublicas, items), opciones);
   }
 
   private async descargarImagen(url: string): Promise<Buffer | null> {
@@ -648,120 +649,27 @@ export class CatalogoService {
     }
   }
 
-  private async construirPDF(nombreEmpresa: string, color: string, items: any[]): Promise<Buffer> {
-    const imagenesPorItem = new Map<number, Buffer | null>();
-    const urlVistas = new Map<string, Buffer | null>();
+  private async construirPDF(empresaId: number, empresa: import('./catalogo.pdf').EmpresaCatalogo, items: any[], opciones: OpcionesCatalogo): Promise<Buffer> {
     const urls = [...new Set(items.map(item => item.imagen).filter(Boolean))] as string[];
+    const imagenes = new Map<string, Buffer | null>();
+    if(empresa.logo) imagenes.set(empresa.logo,await logoComprobante(empresa.logo));
     let siguiente = 0;
-    // Un catálogo puede tener cientos de presentaciones. Descargar cada foto
-    // una sola vez y con concurrencia limitada evita esperar una por una.
-    await Promise.all(Array.from({ length: Math.min(6, urls.length) }, async () => {
-      while (siguiente < urls.length) {
-        const url = urls[siguiente++];
-        urlVistas.set(url, await this.descargarImagen(url));
-      }
+    await Promise.all(Array.from({length:Math.min(6,urls.length)},async()=>{
+      while(siguiente<urls.length) { const url=urls[siguiente++]; imagenes.set(url,await this.descargarImagen(url)); }
     }));
-    for (const item of items) {
-      if (!item.imagen) continue;
-      imagenesPorItem.set(item.id, urlVistas.get(item.imagen) ?? null);
+    let filas = items;
+    if(opciones.existencias) {
+      const productos = await this.prisma.producto.findMany({where:{empresaId,activo:true},select:{nombre:true,stockActual:true,controlaStock:true,ventaGranel:true,unidadGranel:true}});
+      // Solo coincidencias exactas y únicas. El folleto no tiene una relación de inventario;
+      // nunca se atribuye una cantidad mediante similitud de nombres o entre empresas.
+      const indice = new Map<string, typeof productos>();
+      for(const producto of productos) { const llave=normalizarTexto(producto.nombre); indice.set(llave,[...(indice.get(llave)||[]),producto]); }
+      filas=items.map(item=>{
+        const candidatos=indice.get(normalizarTexto(`${item.nombre} ${item.presentacion||''}`))||[];
+        const producto=candidatos.length===1?candidatos[0]:null;
+        return {...item,existencia:producto?.controlaStock?Number(producto.stockActual):null,unidadExistencia:producto?.ventaGranel?(['ml','l'].includes(producto.unidadGranel||'')?'ml':'g'):'unidades'};
+      });
     }
-
-    return new Promise((resolve, reject) => {
-      const doc = new PDFDocument({ size: 'A4', margin: 40, bufferPages: true });
-      const trozos: Buffer[] = [];
-      doc.on('data', (c) => trozos.push(c));
-      doc.on('end', () => resolve(Buffer.concat(trozos)));
-      doc.on('error', reject);
-
-      const anchoPagina = doc.page.width;
-      const altoPagina = doc.page.height;
-
-      const encabezado = () => {
-        doc.rect(0, 0, anchoPagina, 96).fill(color);
-        doc.fillColor('white').font('Helvetica-Bold').fontSize(22).text(nombreEmpresa, 40, 30, { width: anchoPagina - 80 });
-        doc.font('Helvetica').fontSize(12).text('Catálogo de productos', 40, 60);
-        doc.fillColor('#111');
-      };
-      encabezado();
-
-      const margenX = 40;
-      const gap = 14;
-      const columnas = 3;
-      const anchoTarjeta = (anchoPagina - margenX * 2 - gap * (columnas - 1)) / columnas;
-      const altoTarjeta = 220;
-      const altoImagen = 95;
-      let x = margenX;
-      let y = 118;
-      let col = 0;
-
-      if (items.length === 0) {
-        doc.font('Helvetica').fontSize(13).fillColor('#666').text('Este catálogo aún no tiene productos.', margenX, y);
-      }
-
-      for (const item of items) {
-        if (y + altoTarjeta > altoPagina - 50) {
-          doc.addPage();
-          encabezado();
-          y = 118;
-          x = margenX;
-          col = 0;
-        }
-
-        doc.roundedRect(x, y, anchoTarjeta, altoTarjeta, 6).lineWidth(0.7).stroke('#dddddd');
-
-        const imagenBuffer = imagenesPorItem.get(item.id);
-        if (imagenBuffer) {
-          try {
-            doc.image(imagenBuffer, x + 8, y + 8, { fit: [anchoTarjeta - 16, altoImagen], align: 'center', valign: 'center' });
-          } catch {
-            doc.rect(x + 8, y + 8, anchoTarjeta - 16, altoImagen).fill('#f2f2f2');
-          }
-        } else {
-          doc.rect(x + 8, y + 8, anchoTarjeta - 16, altoImagen).fill('#f2f2f2');
-        }
-
-        let cursorY = y + altoImagen + 16;
-        const tituloCompleto = item.presentacion ? `${item.nombre} — ${item.presentacion}` : item.nombre;
-        doc.fillColor('#101f26').font('Helvetica-Bold').fontSize(10).text(tituloCompleto, x + 8, cursorY, { width: anchoTarjeta - 16, height: 28 });
-        cursorY += 26;
-        if (item.categoria) {
-          doc.fillColor('#8a8a8a').font('Helvetica').fontSize(7.5).text(String(item.categoria).toUpperCase(), x + 8, cursorY, { width: anchoTarjeta - 16 });
-          cursorY += 11;
-        }
-        if (item.precio !== null && item.precio !== undefined) {
-          doc.fillColor(color).font('Helvetica-Bold').fontSize(11).text(
-            `$${Number(item.precio).toLocaleString('es-CO')}`,
-            x + 8,
-            cursorY,
-          );
-          cursorY += 15;
-        }
-        if (item.descripcion) {
-          doc.fillColor('#666').font('Helvetica').fontSize(7.5).text(item.descripcion, x + 8, cursorY, { width: anchoTarjeta - 16, height: 28 });
-        }
-
-        col++;
-        if (col >= columnas) {
-          col = 0;
-          x = margenX;
-          y += altoTarjeta + gap;
-        } else {
-          x += anchoTarjeta + gap;
-        }
-      }
-
-      const rango = doc.bufferedPageRange();
-      for (let i = 0; i < rango.count; i++) {
-        doc.switchToPage(i);
-        doc.fillColor('#999').font('Helvetica').fontSize(8).text(
-          `Página ${i + 1} de ${rango.count} · Catálogo generado con PowerPOS`,
-          margenX,
-          altoPagina - 50,
-          { width: anchoPagina - margenX * 2, align: 'center', lineBreak: false },
-        );
-      }
-
-      doc.end();
-    });
+    return construirCatalogoPDF(empresa,filas,imagenes,opciones);
   }
 }

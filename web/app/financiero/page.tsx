@@ -5,6 +5,9 @@ import api from '@/lib/api';
 import { Plus, TrendingUp, TrendingDown, DollarSign, ShoppingCart, Printer, Wallet, CreditCard, Smartphone, Edit, Trash2, Boxes } from 'lucide-react';
 import AuthGuard from '@/components/AuthGuard';
 import Navbar from '@/components/Navbar';
+import DialogoSistema from '@/components/DialogoSistema';
+import AlertaSistema from '@/components/AlertaSistema';
+import { CabeceraSeccion } from '@/components/ResumenVisual';
 import ExcelDownload from '@/components/ExcelDownload';
 import EstadosFinancieros from '@/components/EstadosFinancieros';
 import CuentaPucSelector from '@/components/CuentaPucSelector';
@@ -48,6 +51,8 @@ function calcularRango(periodo: Periodo, desdePersonalizado: string, hastaPerson
 export default function FinancieroPage() {
   const { aviso, confirmar } = useNotificar();
   const usuario = useAuthStore(s => s.usuario);
+  const [errorResumen,setErrorResumen] = useState('');
+  const [errorMovimientos,setErrorMovimientos] = useState('');
   const [resumen, setResumen] = useState<any>(null);
   const [movimientos, setMovimientos] = useState<any[]>([]);
   const [modal, setModal] = useState(false);
@@ -107,16 +112,16 @@ export default function FinancieroPage() {
     const params: any = {};
     if (rango.desde) params.fechaDesde = rango.desde;
     if (rango.hasta) params.fechaHasta = rango.hasta;
-    const { data } = await api.get('/financiero/resumen', { params });
-    setResumen(data);
+    try { const { data } = await api.get('/financiero/resumen', { params }); setResumen(data); setErrorResumen(''); }
+    catch { setErrorResumen('No se pudo actualizar el resumen. Los valores anteriores pueden estar desactualizados.'); }
   };
 
   const cargarMovimientos = async () => {
     const params: any = {};
     if (rangoMovs.desde) params.fechaDesde = rangoMovs.desde;
     if (rangoMovs.hasta) params.fechaHasta = rangoMovs.hasta;
-    const { data } = await api.get('/financiero/movimientos', { params });
-    setMovimientos(data);
+    try { const { data } = await api.get('/financiero/movimientos', { params }); setMovimientos(data); setErrorMovimientos(''); }
+    catch { setErrorMovimientos('No se pudieron actualizar los movimientos. Reintenta antes de consultar los totales.'); }
   };
 
   const cargarDatos = () => {
@@ -202,7 +207,9 @@ export default function FinancieroPage() {
           <Navbar />
         </div>
 
-        <div className="flex-1 p-6 space-y-6">
+        <div className="mx-auto w-full max-w-[1500px] flex-1 p-4 md:p-7 space-y-6">
+          <CabeceraSeccion etiqueta="Control del negocio" titulo="Finanzas" descripcion="Consulta el periodo, revisa tus saldos y accede al detalle de cada movimiento." acciones={<button type="button" className="pp-button pp-button-primary" onClick={abrirModalNuevo}><Plus size={17}/>Registrar movimiento</button>}/>
+          {(errorResumen||errorMovimientos)&&<AlertaSistema tipo="advertencia">{errorResumen} {errorMovimientos}<button type="button" className="pp-button ml-3" onClick={cargarDatos}>Actualizar datos</button></AlertaSistema>}
           {/* Filtro de periodo + descargar/imprimir */}
           <div className="no-imprimir flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -311,8 +318,8 @@ export default function FinancieroPage() {
             </div>
           </div>
 
-          <PanelContable registrar={abrirModalNuevo} puedeNomina={usuario?.rol === "ADMIN_EMPRESA"} />
           <EstadosFinancieros desde={rango.desde} hasta={rango.hasta} />
+          <PanelContable registrar={abrirModalNuevo} puedeNomina={usuario?.rol === "ADMIN_EMPRESA"} />
 
           {/* Ventas por forma de pago */}
           <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
@@ -467,9 +474,7 @@ export default function FinancieroPage() {
 
         {/* Modal */}
         {modal && (
-          <div className="no-imprimir fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
-            <div className="bg-gray-900 rounded-2xl p-6 w-full max-w-md border border-gray-800">
-              <h3 className="text-white font-bold text-lg mb-4">{editando ? 'Editar movimiento' : 'Registrar movimiento'}</h3>
+          <DialogoSistema titulo={editando ? 'Editar movimiento' : 'Registrar movimiento'} ancho="grande" ocupado={loading} onCancelar={()=>{setModal(false);setEditando(null);}}>
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm text-gray-400 mb-1">Tipo</label>
@@ -535,7 +540,7 @@ export default function FinancieroPage() {
                 </div>
               )}
 
-              <div className="flex gap-3 mt-6">
+              <div className="pp-dialog-actions">
                 <button
                   onClick={() => { setModal(false); setEditando(null); }}
                   className="flex-1 bg-gray-800 hover:bg-gray-700 text-white rounded-lg py-3 transition-colors"
@@ -550,8 +555,7 @@ export default function FinancieroPage() {
                   {loading ? 'Guardando...' : 'Guardar'}
                 </button>
               </div>
-            </div>
-          </div>
+          </DialogoSistema>
         )}
       </div>
     </AuthGuard>

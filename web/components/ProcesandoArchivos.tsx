@@ -21,7 +21,7 @@ export default function ProcesandoArchivos() {
     if (!estado.activas && estado.fallos > vistos.current) {
       vistos.current = estado.fallos;
       aviso(
-        "No se pudo completar la carga de uno o más archivos. Revisa el mensaje de la pantalla antes de reintentar.",
+        "No se pudo completar una operación. Revisa el mensaje de la pantalla antes de reintentar.",
         "error",
       );
     }
@@ -54,11 +54,11 @@ export default function ProcesandoArchivos() {
           className="h-9 w-9 animate-spin text-orange-400 motion-reduce:animate-none"
         />
         <p className="font-semibold">
-          {guardando
+          {estado.mensaje || (guardando
             ? "Estamos guardando la información…"
             : estado.activas === 1
               ? "Subiendo y procesando tu archivo…"
-              : `Procesando ${estado.activas} archivos…`}
+              : `Procesando ${estado.activas} archivos…`)}
         </p>
         <p className="text-sm text-gray-300">
           Espera a que termine la operación. No cierres esta ventana.
