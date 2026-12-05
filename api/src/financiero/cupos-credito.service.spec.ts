@@ -9,11 +9,12 @@ describe('Cupo de crédito por cliente', () => {
     expect(() => validarCupo({ ...c, bloqueado: true }, 0, 1, 1)).toThrow('suspendidas');
   });
   it('bloquea el cliente y usa lectura bloqueante de su cartera actual en la transacción', async () => {
-    const db = { $queryRaw: jest.fn().mockResolvedValueOnce([{ id: 4 }]).mockResolvedValueOnce([{ id: 9, saldo: '5000' }]), ajusteRegistro: { findUnique: jest.fn().mockResolvedValue({ datos: { ...CUPO_LIBRE, cupo: 15000 } }) } };
+    const db = { $queryRaw: jest.fn().mockResolvedValueOnce([{ id: 4 }]).mockResolvedValueOnce([{ id: 8 }]).mockResolvedValueOnce([{ id: 9, saldo: '5000' }]), ajusteRegistro: { findUnique: jest.fn().mockResolvedValue({ datos: { ...CUPO_LIBRE, cupo: 15000 } }) } };
     await expect(validarCupoEnTransaccion(db, 2, 3, 4, 10001, 0)).rejects.toThrow('cupo');
     expect(db.$queryRaw.mock.calls[0].slice(1)).toEqual([4, 2]);
     expect(db.$queryRaw.mock.calls[1][0].join('')).toContain('FOR UPDATE');
     expect(db.$queryRaw.mock.calls[1].slice(1)).toEqual([2, 4]);
+    expect((db.$queryRaw.mock.calls[2][0] as any).values).toEqual([2, 8]);
     expect(db.ajusteRegistro.findUnique).toHaveBeenCalledWith({ where: { empresaId_sucursalId_clave: { empresaId: 2, sucursalId: 3, clave: 'CREDITO_CLIENTE:4' } } });
   });
   it('rechaza configurar un cliente ajeno antes de escribir ajustes', async () => {

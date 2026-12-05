@@ -5,6 +5,7 @@ import { Roles } from '../auth/roles.decorator';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AjustesService } from '../ajustes/ajustes.service';
+import { Prisma } from '@prisma/client';
 export type Cupo = { configurado: boolean; cupo: number | null; plazoDias: number | null; bloqueado: boolean; version: number };
 export const CUPO_LIBRE: Cupo = { configurado: false, cupo: null, plazoDias: null, bloqueado: false, version: 0 };
 export const claveCupo = (id: number) => `CREDITO_CLIENTE:${id}`;
@@ -19,7 +20,10 @@ export async function validarCupoEnTransaccion(db: any, empresaId: number, sucur
   await db.$queryRaw`SELECT id FROM clientes WHERE id = ${clienteId} AND "empresaId" = ${empresaId} FOR UPDATE`;
   const r = await db.ajusteRegistro.findUnique({ where: { empresaId_sucursalId_clave: { empresaId, sucursalId, clave: claveCupo(clienteId) } } });
   const c: Cupo = r?.datos || CUPO_LIBRE;
-  const filas: any[] = await db.$queryRaw`SELECT ca.id, ca.saldo FROM cuentas_administrativas ca INNER JOIN pedidos p ON ca."pedidoId" = p.id WHERE ca."empresaId" = ${empresaId} AND p."clienteId" = ${clienteId} AND ca.tipo = 'COBRAR' AND ca.categoria = 'VENTA' AND ca.anulada = false AND ca.saldo > 0 AND p."metodoPago" = 'CREDITO' AND p.estado <> 'ANULADO' AND p."devueltoTotal" = false FOR UPDATE`;
+  // Dos lecturas bloqueantes independientes evitan que MariaDB combine una
+  // versión anterior de pedidos con saldos actuales al resolver un JOIN.
+  const pedidos: { id: number }[] = await db.$queryRaw`SELECT id FROM pedidos WHERE "empresaId" = ${empresaId} AND "clienteId" = ${clienteId} AND "metodoPago" = 'CREDITO' AND estado <> 'ANULADO' AND "devueltoTotal" = false ORDER BY id FOR UPDATE`;
+  const filas: { saldo: unknown }[] = pedidos.length ? await db.$queryRaw(Prisma.sql`SELECT id, saldo FROM cuentas_administrativas WHERE "empresaId" = ${empresaId} AND "pedidoId" IN (${Prisma.join(pedidos.map(p => p.id))}) AND tipo = 'COBRAR' AND categoria = 'VENTA' AND anulada = false AND saldo > 0 ORDER BY id FOR UPDATE`) : [];
   validarCupo(c, filas.reduce((s, f) => s + Number(f.saldo), 0), nuevo, dias);
 }
 @Injectable()
