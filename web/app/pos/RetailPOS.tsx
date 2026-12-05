@@ -495,11 +495,11 @@ export default function RetailPOS() {
   };
 
   const titulo = usuario?.tipoNegocio === 'SUPERMERCADO' ? 'Caja de supermercado' : usuario?.tipoNegocio === 'TIENDA' ? 'Caja de tienda' : 'Punto de venta comercial';
-  return <AuthGuard><main className="min-h-screen bg-gray-950 text-white"><Navbar />
-    <CajaControl caja={caja} cajaBloqueadaPorUsuario={cajaDeOtro} onCambio={cargar} />
+  return <AuthGuard><main className="pp-retail min-h-screen bg-gray-950 text-white"><Navbar />
+    <div className="pp-retail-caja"><CajaControl caja={caja} cajaBloqueadaPorUsuario={cajaDeOtro} onCambio={cargar} /></div>
     {cajaDeOtro && <div className="border-b border-red-500/30 bg-red-500/10 px-4 py-3 text-center text-sm font-medium text-red-200">Caja asignada a {caja?.usuario?.nombre || 'otro cajero'}. Solo esa persona o un administrador puede vender.</div>}
-    <div className="mx-auto max-w-[1600px] px-4 py-6">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+    <div className="pp-retail-content mx-auto max-w-[1600px] px-4 py-6">
+      <div className="pp-retail-heading mb-5 flex flex-wrap items-end justify-between gap-4">
         <div><p className="text-xs font-bold uppercase tracking-[.2em] text-orange-500">Venta rápida</p><h1 className="mt-1 text-3xl font-bold">{titulo}</h1><p className="mt-1 text-sm text-gray-400">Escanea el código de barras para agregar de una, o escribe el nombre y selecciona el producto.</p></div>
       </div>
       {borrador.error && <div role="alert" className="mb-4 rounded-xl bg-red-950 p-3 text-red-200">{borrador.error}</div>}
@@ -533,15 +533,15 @@ export default function RetailPOS() {
           </ul>
         </div>
       )}
-      <PedidosDistribuidorCaja onCambio={()=>{void cargar();}} />
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_390px]">
-        <div className="lg:col-span-2"><VentasPendientes
+      <div className="pp-retail-grid grid gap-5 lg:grid-cols-[minmax(0,1fr)_390px]">
+        <div className="pp-retail-orders"><PedidosDistribuidorCaja onCambio={()=>{void cargar();}} /></div>
+        <div className="pp-retail-pending"><VentasPendientes
           clave={usuario ? `pos-pendientes:comercio:${usuario.empresaId}:${usuario.sucursalId}:${usuario.id}` : null}
           datos={{ carrito, clienteCreditoId, descuentoInput }} total={total} vacia={!carrito.length} bloqueado={procesando || !!borrador.datos.intento || !caja || cajaDeOtro}
           onGuardar={() => { borrador.almacen.reiniciar(); setAviso('Venta guardada. Ya puedes atender a otro cliente.'); buscarRef.current?.focus(); }}
           onRestaurar={(venta) => { borrador.almacen.reiniciar(); setCarrito(venta.carrito); setClienteCreditoId(venta.clienteCreditoId ?? null); setDescuentoInput(venta.descuentoInput ?? ''); setError(''); setAviso('Venta recuperada. Revisa los productos y pulsa Cobrar.'); }}
         /></div>
-        <section className="min-w-0 rounded-2xl border border-gray-800 bg-gray-900 p-4">
+        <section className="pp-retail-products min-w-0 rounded-2xl border border-gray-800 bg-gray-900 p-4">
           <form onSubmit={escanear} className="mb-4 flex items-center gap-3 rounded-xl border border-gray-700 bg-gray-800 px-4 py-3"><Barcode className="text-orange-500" size={23} /><input ref={buscarRef} value={busqueda} onChange={(e) => { setBusqueda(e.target.value); setError(''); }} placeholder="Código de barras o nombre del producto" aria-label="Código de barras o nombre del producto" className="min-w-0 flex-1 bg-transparent text-white outline-none" /><button type="submit" aria-label="Buscar código" className="text-gray-400 hover:text-orange-500"><Search size={20} /></button></form>
           {ultimaLinea && <div role="status" aria-live="polite" aria-atomic="true" className="mb-3 rounded-lg border border-orange-500/40 bg-orange-500/10 px-3 py-2 text-sm text-orange-200">
             Último agregado: <strong>{ultimaLinea.item.nombre}</strong> · Cantidad en la venta: <strong>{ultimaLinea.cantidad}{ultimaLinea.item.porGramo ? ` ${ultimaLinea.item.unidadGranel}` : ''}</strong> · {moneda(ultimaLinea.item.precio * ultimaLinea.cantidad)}
@@ -604,10 +604,10 @@ export default function RetailPOS() {
             </div>
           )}
         </section>
-        <aside className="flex h-fit flex-col rounded-2xl border border-gray-800 bg-gray-900 p-4 lg:sticky lg:top-4">
+        <aside className="pp-retail-checkout flex h-fit flex-col rounded-2xl border border-gray-800 bg-gray-900 p-4 lg:sticky lg:top-4">
           <div className="flex items-center justify-between border-b border-gray-800 pb-4"><div className="flex items-center gap-2"><ShoppingBasket className="text-orange-500" size={21} /><h2 className="text-lg font-bold">Venta actual</h2></div><span className="text-sm text-gray-400">{carrito.reduce((s,l) => s+l.cantidad, 0)} artículos</span></div>
           <div className="mt-4 space-y-4">
-              <div className="space-y-2 rounded-xl border border-gray-800 p-3">
+              <details className="pp-retail-option"><summary>Descuento {descuento > 0 ? `· −${moneda(descuento)}` : 'opcional'}</summary><div className="space-y-2 rounded-xl border border-gray-800 p-3">
                 <label className="flex items-center justify-between gap-3 text-sm text-gray-300">
                   Descuento manual {esEnchilaMarket ? '($)' : '(%)'}
                   <input
@@ -630,10 +630,12 @@ export default function RetailPOS() {
                     <span>Descuento</span><span>-{moneda(descuento)}</span>
                   </div>
                 )}
-              </div>
-            <ClienteCredito id={clienteCreditoId} onChange={setClienteCreditoId} /><div className="flex items-center justify-between text-xl font-bold"><span>Total</span><span className="text-orange-500">{moneda(total)}</span></div>
-            <CodigoDistribuidor valor={codigoDistribuidor} onChange={setCodigoDistribuidor} disabled={procesando} />
+              </div></details>
+            <details className="pp-retail-option" open={clienteCreditoId ? true : undefined}><summary>{clienteCreditoId ? 'Cliente seleccionado · revisar datos' : 'Cliente · venta de contado'}</summary><ClienteCredito id={clienteCreditoId} onChange={setClienteCreditoId} /></details>
+            <details className="pp-retail-option"><summary>Referido de distribuidor {codigoDistribuidor ? `· ${codigoDistribuidor}` : '(opcional)'}</summary><CodigoDistribuidor valor={codigoDistribuidor} onChange={setCodigoDistribuidor} disabled={procesando} /></details>
+            <div className="pp-retail-payment"><div className="flex items-center justify-between text-xl font-bold"><span>Total</span><span className="text-orange-500">{moneda(total)}</span></div>
             <button disabled={!carrito.length || !caja || cajaDeOtro || procesando} onClick={() => setModalCobroAbierto(true)} className="w-full rounded-xl bg-orange-500 py-3 font-bold text-white hover:bg-orange-600 disabled:opacity-50">Cobrar</button>
+            </div>
           </div>
         </aside>
       </div>

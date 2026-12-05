@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { LucideIcon } from 'lucide-react';
-import { Menu, X, ChevronDown, ChevronRight, ShoppingBag, Boxes, Users, Store, Wallet, ContactRound, Settings2, HelpCircle, ShieldCheck, Sun, Moon, LogOut, ArrowUpRight } from 'lucide-react';
+import { Menu, X, ChevronDown, ChevronRight, ShoppingBag, Boxes, Users, Store, Wallet, ContactRound, Settings2, HelpCircle, ShieldCheck, Sun, Moon, LogOut, ArrowUpRight, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
 type Item = { href: string; label: string; icon: LucideIcon };
 const GRUPOS = [
@@ -22,6 +22,8 @@ export default function NavegacionPanel({ items, pathname, empresa, logo, nombre
   cambiarTema: () => void; salir: () => void; pendientes: number; reservas: number;
 }) {
   const movil = useRef<HTMLDialogElement>(null);
+  const [compacto, setCompacto] = useState(false);
+  useEffect(() => { document.documentElement.dataset.powerposMenu = compacto ? 'compacto' : 'amplio'; return () => { delete document.documentElement.dataset.powerposMenu; }; }, [compacto]);
   const disparador = useRef<HTMLButtonElement>(null);
   const cerrar = () => movil.current?.close();
   const mostrarActual = () => document.querySelectorAll<HTMLElement>('.pp-shell-nav').forEach(nav => {
@@ -56,18 +58,18 @@ export default function NavegacionPanel({ items, pathname, empresa, logo, nombre
         const visibles = items.filter(i => g.rutas.includes(i.href));
         if (!visibles.length) return null;
         const Icono = g.icon;
-        return <details key={`${pathname}:${g.nombre}`} open={g === grupoActual || undefined} className="pp-shell-group"><summary><Icono size={19} aria-hidden="true" /><span>{g.nombre}</span><ChevronDown size={15} className="pp-shell-chevron" aria-hidden="true" /></summary><div className="pp-shell-children">{visibles.map(enlace)}</div></details>;
+        return <details key={`${pathname}:${g.nombre}`} open={g === grupoActual || undefined} className="pp-shell-group"><summary aria-label={g.nombre} title={g.nombre}><Icono size={19} aria-hidden="true" /><span>{g.nombre}</span><ChevronDown size={15} className="pp-shell-chevron" aria-hidden="true" /></summary><div className="pp-shell-children">{visibles.map(enlace)}</div></details>;
       })}
     </nav>
     <div className="pp-shell-bottom"><Link href="/ayuda" prefetch={false} onClick={cerrar} className="pp-shell-help"><HelpCircle size={19} /><span>¿Necesitas ayuda?<small>Encuentra respuestas aquí</small></span><ArrowUpRight size={15} /></Link><div className="pp-shell-profile"><span className="pp-shell-avatar">{iniciales || 'P'}</span><span><strong title={nombre}>{nombre}</strong><small>{ROLES[rol] || rol}</small></span><button type="button" className="pp-shell-icon" onClick={salir} aria-label="Cerrar sesión" title="Cerrar sesión"><LogOut size={18} /></button></div></div>
   </>;
   return <>
-    <aside className="pp-shell-sidebar">{contenido(false)}</aside>
+    <aside className="pp-shell-sidebar" onClickCapture={() => { if (compacto) setCompacto(false); }}>{contenido(false)}</aside>
     <dialog ref={movil} className="pp-shell-drawer" aria-label="Navegación de PowerPOS" onClose={() => disparador.current?.focus()} onClick={e => { if (e.target === e.currentTarget) { const r = e.currentTarget.getBoundingClientRect(); if (e.clientX > r.right || e.clientX < r.left) cerrar(); } }}>
       {contenido(true)}
     </dialog>
     <header className="pp-shell-topbar">
-      <div className="pp-shell-topline"><button ref={disparador} type="button" className="pp-shell-icon pp-shell-menu-button" aria-label="Abrir menú principal" aria-haspopup="dialog" onClick={() => { movil.current?.showModal(); mostrarActual(); }}><Menu size={22} /></button>
+      <div className="pp-shell-topline"><button type="button" className="pp-shell-icon pp-shell-collapse" aria-label={compacto ? 'Expandir menú lateral' : 'Contraer menú lateral'} title={compacto ? 'Expandir menú lateral' : 'Contraer menú lateral'} onClick={() => setCompacto(v => !v)}>{compacto ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}</button><button ref={disparador} type="button" className="pp-shell-icon pp-shell-menu-button" aria-label="Abrir menú principal" aria-haspopup="dialog" onClick={() => { movil.current?.showModal(); mostrarActual(); }}><Menu size={22} /></button>
         <div className="pp-shell-company">{logo ? <img src={logo} alt="" /> : <span className="pp-shell-company-placeholder"><Store size={21} /></span>}<div><small>{rol === 'SUPERADMIN' ? 'ADMINISTRACIÓN DE LA PLATAFORMA' : 'TU EMPRESA'}</small><strong title={empresa}>{empresa}</strong></div></div>
         <div className="pp-shell-tools"><Link href="/seguridad" prefetch={false} className="pp-shell-icon" aria-label="Seguridad de mi cuenta" title="Seguridad de mi cuenta"><ShieldCheck size={19} /></Link><button type="button" className="pp-shell-icon" onClick={cambiarTema} aria-label={`Cambiar a tema ${claro ? 'oscuro' : 'claro'}`} title={`Cambiar a tema ${claro ? 'oscuro' : 'claro'}`}>{claro ? <Moon size={19} /> : <Sun size={19} />}</button><span className="pp-shell-avatar pp-shell-top-avatar" title={nombre}>{iniciales || 'P'}</span></div>
       </div>
