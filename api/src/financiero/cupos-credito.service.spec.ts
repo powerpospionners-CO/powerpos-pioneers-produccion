@@ -1,5 +1,13 @@
 import { CUPO_LIBRE, validarCupo, validarCupoEnTransaccion, CuposCreditoService } from './cupos-credito.service';
 describe('Cupo de crédito por cliente', () => {
+  it('convierte el conflicto de lectura de MariaDB en un rechazo recuperable y no oculta otros errores', async () => {
+    const db = { $queryRaw: jest.fn().mockRejectedValue({ code: 'P2010', meta: { code: '1020' } }) };
+    await expect(validarCupoEnTransaccion(db,2,3,4,1,0)).rejects.toMatchObject({status:409});
+    expect(db.$queryRaw).toHaveBeenCalledTimes(1);
+    const error = { code: 'P2010', meta: { code: '42703' } };
+    db.$queryRaw.mockRejectedValue(error);
+    await expect(validarCupoEnTransaccion(db,2,3,4,1,0)).rejects.toBe(error);
+  });
   it('valida saldo final con abono y plazo, sin bloquear límites no configurados', () => {
     expect(() => validarCupo(CUPO_LIBRE, 900000, 1, 400)).not.toThrow();
     const c = { ...CUPO_LIBRE, configurado: true, cupo: 15000, plazoDias: 8 };

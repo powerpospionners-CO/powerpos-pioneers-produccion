@@ -15,6 +15,15 @@ export function validarCupo(c: Cupo, saldo: number, nuevo: number, dias: number)
   if (c.cupo !== null && Math.round(saldo * 100) + Math.round(nuevo * 100) > Math.round(c.cupo * 100)) throw new BadRequestException('El saldo del cliente más esta venta supera su cupo de crédito. Revisa los abonos o el cupo autorizado.');
 }
 export async function validarCupoEnTransaccion(db: any, empresaId: number, sucursalId: number, clienteId: number, nuevo: number, dias: number) {
+  try { return await validarCupoBloqueado(db, empresaId, sucursalId, clienteId, nuevo, dias); }
+  catch (error: any) {
+    // MariaDB puede abortar una lectura bloqueante si la transacción inició
+    // antes del crédito concurrente. Nunca continuar con un saldo antiguo.
+    if (error?.code === 'P2010' && String(error?.meta?.code) === '1020') throw new ConflictException('Otro proceso actualizó la cartera de este cliente. Actualiza y vuelve a confirmar la venta. Esta solicitud no se registró.');
+    throw error;
+  }
+}
+async function validarCupoBloqueado(db: any, empresaId: number, sucursalId: number, clienteId: number, nuevo: number, dias: number) {
   // La configuración y las ventas comparten el bloqueo del cliente. La lectura bloqueante
   // de cartera usa el saldo actual aun bajo RepeatableRead y evita exceder el cupo en paralelo.
   const cliente = await db.$queryRaw`SELECT id FROM clientes WHERE id = ${clienteId} AND "empresaId" = ${empresaId} FOR UPDATE`;
