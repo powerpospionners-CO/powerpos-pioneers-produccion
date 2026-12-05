@@ -22,6 +22,13 @@ export class ImpresionEventosService {
   private readonly trabajos = new Subject<{ empresaId: number; sucursalId?: number; trabajo: TrabajoImpresion }>();
   private readonly confirmaciones = new Subject<Confirmacion>();
   private readonly pendientes = new Map<string,{empresaId:number;sucursalId?:number}>();
+  private readonly historial: { empresaId: number; sucursalId?: number; id: string; fecha: Date; estado: string; motivo?: string }[] = [];
+  async estado(empresaId: number) {
+    if (this.compartidos?.activo) return { alcance: 'Últimos 200 trabajos del agente de esta sede en 24 horas. No incluye impresión directa de escritorio ni navegador.', registros: await this.compartidos.estadoImpresion(empresaId) };
+    const scope = contextoSede.getStore();
+    const sucursalId = scope && scope !== 'CONTROL' ? scope.sucursalId : undefined;
+    return { alcance: 'Historial temporal de este proceso del servidor. Se reinicia al desplegar y no incluye impresión directa de escritorio ni navegador.', registros: this.historial.filter(h => h.empresaId === empresaId && h.sucursalId === sucursalId).slice(-200).reverse().map(({ empresaId: _e, sucursalId: _s, ...r }) => r) };
+  }
 
   paraEmpresa(empresaId: number) {
     if (this.compartidos?.activo) return this.compartidos.escuchar<TrabajoImpresion>(empresaId, 'IMPRESION', true);
@@ -50,6 +57,9 @@ export class ImpresionEventosService {
     const scope = contextoSede.getStore();
     const sucursalId = scope && scope!=='CONTROL' ? scope.sucursalId : undefined;
     this.pendientes.set(id,{empresaId,sucursalId});
+    const registro = { empresaId, sucursalId, id, fecha: new Date(), estado: 'PENDIENTE', motivo: undefined as string | undefined };
+    this.historial.push(registro);
+    if (this.historial.length > 500) this.historial.splice(0, this.historial.length - 500);
 
     const esperaConfirmacion = firstValueFrom(
       this.confirmaciones.asObservable().pipe(
@@ -72,6 +82,8 @@ export class ImpresionEventosService {
     });
 
     const resultado = await esperaConfirmacion;
+    registro.estado = resultado.ok ? 'CONFIRMADO' : 'SIN_CONFIRMAR';
+    registro.motivo = resultado.motivo;
     this.pendientes.delete(id);
     return { ok: resultado.ok, motivo: resultado.motivo };
   }

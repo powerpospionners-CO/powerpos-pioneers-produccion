@@ -19,6 +19,9 @@ export class FinancieroController {
   @Get('creditos')
   @Header('Cache-Control', 'no-store, private')
   creditos(@Request() req: any, @Query('pagina') pagina?: string) { return this.financieroService.creditos(req.user.empresaId, pagina === undefined ? 0 : Number(pagina)); }
+  @Get('creditos/resumen')
+  @Header('Cache-Control', 'no-store, private')
+  resumenCreditos(@Request() req: any) { return this.financieroService.resumenCreditos(req.user.empresaId); }
 
   @Get('estados')
   estadosFinancieros(@Request() req: any, @Query('fechaDesde') desde?: string, @Query('fechaHasta') hasta?: string) {

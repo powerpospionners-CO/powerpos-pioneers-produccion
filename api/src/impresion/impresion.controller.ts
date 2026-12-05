@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Request, Sse, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Request, Sse, UseGuards, Header } from '@nestjs/common';
 import { Observable, interval, map, merge } from 'rxjs';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ImpresionService } from './impresion.service';
@@ -19,6 +19,10 @@ export class ImpresionController {
 
   @Get('capacidades')
   capacidades() { return { escritorio: true, protocolo: 1, transporte: 'ESC_POS_LOCAL' }; }
+
+  @Get('estado')
+  @Header('Cache-Control', 'no-store, private')
+  estado(@Request() req: any) { return this.eventos.estado(req.user.empresaId); }
 
   @Post('comanda')
   imprimirComanda(@Body() pedido: any, @Request() req: any) {

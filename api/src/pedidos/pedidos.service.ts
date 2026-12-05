@@ -1,6 +1,7 @@
 import { validarCodigoReferido, registrarVentaReferida } from '../distribuidores/referidos';
 import { ExistenciasReferenciasService } from '../productos/existencias-referencias.service';
 import { AjustesService } from '../ajustes/ajustes.service';
+import { claveCupo, CUPO_LIBRE, validarCupoEnTransaccion } from '../financiero/cupos-credito.service';
 import { normalizarPagos, normalizarAbonosIniciales, calcularCostoVenta } from './calculos-venta';
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
@@ -362,6 +363,10 @@ export class PedidosService {
     if (puntosCalculados > 2147483647) throw new BadRequestException('Revise la regla de acumulación: genera demasiados puntos');
     const cambio = monto(datos.cambio ?? 0, 'Cambio', 0, 99999999.99);
     const abonosIniciales = credito ? normalizarAbonosIniciales(datos, total) : [];
+    if (credito && clienteId && this.ajustes) {
+      const politica = await this.ajustes.leer(empresaId, sucursalId, claveCupo(clienteId), CUPO_LIBRE);
+      if (politica.configurado) await validarCupoEnTransaccion(db, empresaId, sucursalId, clienteId, Math.round((total - abonosIniciales.reduce((s,p) => s + p.monto, 0)) * 100) / 100, Math.round((vencimientoCredito!.getTime() - fechaDia(hoyCredito).getTime()) / 86400000));
+    }
     if (credito && (total <= 0 || (cambio > 0 && !abonosIniciales.some(p=>p.metodoPago==='EFECTIVO')))) throw new BadRequestException('El crédito requiere un saldo pendiente; el cambio solo aplica a un abono en efectivo');
     const { metodoPago, pagos } = credito ? { metodoPago: 'CREDITO', pagos: [] } : normalizarPagos(datos, Math.round(total * 100) / 100);
 

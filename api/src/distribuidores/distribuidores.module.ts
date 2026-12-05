@@ -1,5 +1,6 @@
 import { CreditoCorreoService } from './credito-correo.service';
 import { Module } from '@nestjs/common';
+import { MetasController, MetasService } from './metas.service';
 import { DistribuidoresService } from './distribuidores.service';
 import { DistribuidoresController } from './distribuidores.controller';
 import { PedidosDistribuidorService } from './pedidos-distribuidor.service';
@@ -8,7 +9,7 @@ import { PedidosModule } from '../pedidos/pedidos.module';
 
 @Module({
   imports: [PedidosModule],
-  controllers: [DistribuidoresController, PedidosDistribuidorController],
-  providers: [CreditoCorreoService, DistribuidoresService, PedidosDistribuidorService],
+  controllers: [DistribuidoresController, PedidosDistribuidorController, MetasController],
+  providers: [CreditoCorreoService, DistribuidoresService, PedidosDistribuidorService, MetasService],
 })
 export class DistribuidoresModule {}

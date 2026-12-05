@@ -12,6 +12,7 @@ import NavegacionPanel from '@/components/NavegacionPanel';
 import { salirDeSoporte } from '@/lib/soporte';
 
 const ITEMS = [
+  { href: '/inicio', label: 'Inicio', icon: LayoutDashboard },
   { href: '/pos', label: 'POS', icon: ShoppingCart },
   { href: '/mesas', label: 'Mesas', icon: UtensilsCrossed },
   { href: '/domicilios', label: 'Domicilios', icon: ShoppingCart },
@@ -125,6 +126,7 @@ export default function Navbar() {
     ? [{ href: '/superadmin', label: 'Panel superadmin', icon: LayoutDashboard }]
     : ITEMS.filter((item) => {
     if (esMesero) return item.href === '/mesas';
+    if (item.href === '/inicio') return esAdminOGerente;
     if (item.href === '/mesas') return esRestaurante && ['ADMIN_EMPRESA','GERENTE','CAJERO'].includes(usuario?.rol || '');
     if (item.href === '/auditoria') return usuario?.rol === 'ADMIN_EMPRESA';
     if (item.href === '/costos' && !esAdminOGerente) return false;

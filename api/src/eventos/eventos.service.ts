@@ -38,6 +38,17 @@ export class EventosService {
       },
     });
   }
+  async estadoImpresion(empresaId: number) {
+    const filas = await this.prisma.eventoSistema.findMany({
+      where: { ...this.alcance(empresaId), canal: 'IMPRESION', creadoEn: { gte: new Date(Date.now() - 86400000) } },
+      select: { id: true, creadoEn: true, venceEn: true, reclamadoEn: true, confirmacion: true },
+      orderBy: [{ creadoEn: 'desc' }, { id: 'desc' }], take: 200,
+    });
+    return filas.map(f => {
+      const c = f.confirmacion as { ok?: boolean; motivo?: string } | null;
+      return { id: f.id, fecha: f.creadoEn, estado: c?.ok === true ? 'CONFIRMADO' : c?.ok === false ? 'FALLO' : f.venceEn.getTime() <= Date.now() ? 'SIN_CONFIRMAR' : 'PENDIENTE', motivo: typeof c?.motivo === 'string' ? c.motivo.slice(0, 500) : null };
+    });
+  }
   escuchar<T>(
     empresaId: number,
     canal: string,

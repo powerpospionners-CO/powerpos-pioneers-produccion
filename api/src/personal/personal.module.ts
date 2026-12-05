@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { NovedadesController, NovedadesService } from './novedades.service';
 import { FinancieroModule } from '../financiero/financiero.module';
 import {
   PoliticaPublicaController,
@@ -15,11 +16,13 @@ import { ContratoEditorService } from './contrato-editor.service';
 @Module({
   imports: [FinancieroModule],
   controllers: [
+    NovedadesController,
     PersonalController,
     PersonalFirmaController,
     PoliticaPublicaController,
   ],
   providers: [
+    NovedadesService,
     PersonalService,
     DocumentosEmpresaService,
     PoliticaPublicaGuard,

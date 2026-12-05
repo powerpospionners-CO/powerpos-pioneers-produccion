@@ -7,6 +7,7 @@ import { Menu, X, ChevronDown, ChevronRight, ShoppingBag, Boxes, Users, Store, W
 
 type Item = { href: string; label: string; icon: LucideIcon };
 const GRUPOS = [
+  { nombre: 'Inicio', icon: ShoppingBag, rutas: ['/inicio'] },
   { nombre: 'Ventas', icon: ShoppingBag, rutas: ['/pos', '/mesas', '/domicilios', '/reservas', '/caja', '/caja/recaudo', '/consumo-empleados', '/distribuidor'] },
   { nombre: 'Inventario', icon: Boxes, rutas: ['/productos', '/codigos-barras', '/inventario', '/costos', '/compras'] },
   { nombre: 'Clientes', icon: Users, rutas: ['/clientes', '/fidelizacion', '/distribuidores'] },
@@ -23,7 +24,10 @@ export default function NavegacionPanel({ items, pathname, empresa, logo, nombre
 }) {
   const movil = useRef<HTMLDialogElement>(null);
   const [compacto, setCompacto] = useState(false);
+  const [preferenciaLista, setPreferenciaLista] = useState(false);
+  useEffect(() => { try { setCompacto(localStorage.getItem('powerpos:menu-compacto') === 'si'); } catch { /* Preferencia opcional; no afecta operaciones. */ } setPreferenciaLista(true); }, []);
   useEffect(() => { document.documentElement.dataset.powerposMenu = compacto ? 'compacto' : 'amplio'; return () => { delete document.documentElement.dataset.powerposMenu; }; }, [compacto]);
+  useEffect(() => { if (preferenciaLista) { try { localStorage.setItem('powerpos:menu-compacto', compacto ? 'si' : 'no'); } catch { /* Preferencia no esencial. */ } } }, [compacto, preferenciaLista]);
   const disparador = useRef<HTMLButtonElement>(null);
   const cerrar = () => movil.current?.close();
   const mostrarActual = () => document.querySelectorAll<HTMLElement>('.pp-shell-nav').forEach(nav => {
@@ -57,6 +61,7 @@ export default function NavegacionPanel({ items, pathname, empresa, logo, nombre
       {items.length <= 4 ? items.map(enlace) : GRUPOS.map(g => {
         const visibles = items.filter(i => g.rutas.includes(i.href));
         if (!visibles.length) return null;
+        if (visibles.length === 1) return enlace(visibles[0]);
         const Icono = g.icon;
         return <details key={`${pathname}:${g.nombre}`} open={g === grupoActual || undefined} className="pp-shell-group"><summary aria-label={g.nombre} title={g.nombre}><Icono size={19} aria-hidden="true" /><span>{g.nombre}</span><ChevronDown size={15} className="pp-shell-chevron" aria-hidden="true" /></summary><div className="pp-shell-children">{visibles.map(enlace)}</div></details>;
       })}

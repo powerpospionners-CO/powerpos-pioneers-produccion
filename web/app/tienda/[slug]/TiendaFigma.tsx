@@ -19,6 +19,7 @@ import ReservaTienda from "../../../components/tienda/ReservaTienda";
 import CuentaTienda from "../../../components/tienda/CuentaTienda";
 import BoletinTienda from "../../../components/tienda/BoletinTienda";
 import OpcionesProducto from "../../../components/tienda/OpcionesProducto";
+import ExperienciaVisual from "../../../components/tienda/ExperienciaVisual";
 import {
   claveLinea,
   etiquetaOpciones,
@@ -46,6 +47,7 @@ import {
 import type { TiendaPublica } from "../../../lib/tiendaPublica";
 import { PedidoTienda } from "./PedidoTienda";
 import "./tienda.css";
+import "./experiencia.css";
 const Marca = createContext({ nombre: "", logo: "", inicio: "/" });
 
 type Product = {
@@ -669,6 +671,7 @@ function App({
       }}
     >
       <div ref={panelRef} className="figma-store app-shell" style={style}>
+        <ExperienciaVisual />
         <div className="announcement">
           {tienda.nombre} <span />{" "}
           <HorarioTienda

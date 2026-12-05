@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CabeceraSeccion, Indicador, SinDatos, EtiquetaEstado } from '@/components/ResumenVisual';
 import DialogoSistema from '@/components/DialogoSistema';
+import MetaDistribuidor from '@/components/MetaDistribuidor';
 import { estadoPedidoDistribuidor, resumenComisiones } from '@/lib/presentacionDistribuidor';
 import AuthGuard from '@/components/AuthGuard';
 import Navbar from '@/components/Navbar';
@@ -235,6 +236,7 @@ export default function DistribuidorPage() {
           {errorPedidos && <div role="alert" className="powerpos-alerta rounded-xl border border-amber-600 p-4 text-sm text-amber-200">{errorPedidos}<button type="button" className="pp-button ml-3" onClick={() => void cargarPedidos()}>Reintentar</button></div>}
           {cargando && <p role="status" className="text-sm text-gray-400">Cargando tus pedidos y comisiones…</p>}
           {(vista === 'inicio' || vista === 'comisiones') && <section id={'distribuidor-'+vista} role="tabpanel" className="space-y-5">
+            <MetaDistribuidor pedidos={pedidos} />
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Indicador titulo="Disponible para liquidar" valor={moneda(comisiones.disponible)} detalle="Pedidos pagados, sin liquidación" tono="naranja" />
               <Indicador titulo="Comisión pendiente" valor={moneda(comisiones.pendiente)} detalle="Por confirmar en caja o recibir el pago" tono="azul" />
