@@ -3,11 +3,12 @@ import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
-import { ShoppingCart, LayoutDashboard, Package, Boxes, Users, DollarSign, BarChart3, Settings, LogOut, UtensilsCrossed, Moon, Sun, BookOpen, Wallet, Truck, CalendarDays, ShieldCheck, HelpCircle } from 'lucide-react';
+import { ShoppingCart, LayoutDashboard, Package, Boxes, Users, DollarSign, BarChart3, Settings, UtensilsCrossed, BookOpen, Wallet, Truck, CalendarDays } from 'lucide-react';
 import { useTema } from '@/components/ThemeProvider';
 import { irALoginGenerico } from '@/lib/navegacion';
 import { esPerfilMesero } from '@/lib/mesero';
 import BannerSoporte from '@/components/soporte/BannerSoporte';
+import NavegacionPanel from '@/components/NavegacionPanel';
 import { salirDeSoporte } from '@/lib/soporte';
 
 const ITEMS = [
@@ -164,73 +165,5 @@ export default function Navbar() {
 
   const handleLogout = async () => { if ((usuario as any)?.soporte) { salirDeSoporte(); return; } try { await api.post('/actividad/salir', {}, { timeout: 1500 }); } catch {} finally { logout(); irALoginGenerico(router); } };
 
-  const grupos = [
-    ['Ventas', ['/pos','/mesas','/domicilios','/reservas','/caja','/caja/recaudo','/consumo-empleados']],
-    ['Inventario', ['/productos','/codigos-barras','/inventario','/costos','/compras']],
-    ['Clientes y tienda', ['/clientes','/fidelizacion','/mi-tienda','/catalogo','/distribuidores','/distribuidor']],
-    ['Finanzas', ['/financiero','/creditos','/contabilidad','/gastos','/administracion']],
-    ['Personal', ['/personal']],
-    ['Gestión', ['/dueno','/dashboard','/reportes','/estadisticas','/auditoria','/configuracion','/suscripcion','/superadmin']],
-  ] as const;
-  const enlace = (item: typeof itemsVisibles[number]) => {
-    const activo = pathname === item.href || pathname.startsWith(item.href + '/');
-    const Icon = item.icon;
-    return <button type="button" key={item.href} aria-current={activo ? 'page' : undefined} onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); router.replace(item.href); }} className={activo ? 'pp-nav-link pp-nav-link-active' : 'pp-nav-link'}><Icon size={17} aria-hidden="true" /><span>{item.label}</span>{item.href === '/domicilios' && pendientesWeb > 0 && <span className="pp-nav-count">{pendientesWeb}</span>}</button>;
-  };
-  return (
-    <>
-    <BannerSoporte />
-    <header className="powerpos-header bg-gray-900 border-b border-gray-800">
-      <div className="flex items-center justify-between gap-3 min-w-0 px-3 md:px-6 py-3">
-        <div className="flex items-center gap-2 md:gap-3 min-w-0 flex-shrink">
-          <img src="/marca/logo-powerpos.png" alt="PowerPOS" className="w-7 h-7 md:w-8 md:h-8 object-contain flex-shrink-0" />
-          <h1 className="text-lg md:text-xl font-bold text-white whitespace-nowrap hidden sm:block">Power<span className="text-orange-500">POS</span></h1>
-          <span className="text-gray-600 hidden sm:inline">|</span>
-          {logoEmpresa && (
-            <img src={logoEmpresa} alt={usuario?.empresa || 'Empresa'} className="w-7 h-7 md:w-8 md:h-8 rounded-lg object-cover flex-shrink-0 bg-white/5 border border-gray-800" />
-          )}
-          <span className="text-gray-400 text-xs md:text-sm max-w-[160px] md:max-w-[240px] truncate block min-w-0">
-            {usuario?.empresa || 'Empresa'}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2 md:gap-3 flex-shrink-0">
-          <button type="button" onClick={() => router.push('/ayuda')} title="Centro de ayuda" aria-label="Centro de ayuda" className={`rounded-lg border border-gray-700 p-2 hover:text-orange-500 ${pathname === '/ayuda' ? 'text-orange-500' : 'text-gray-300'}`}><HelpCircle size={17} /></button>
-          <button type="button" onClick={() => router.push('/seguridad')} title="Seguridad de mi cuenta" aria-label="Seguridad de mi cuenta" className={`rounded-lg border border-gray-700 p-2 hover:text-orange-500 ${pathname === '/seguridad' ? 'text-orange-500' : 'text-gray-300'}`}><ShieldCheck size={17} /></button>
-          <button type="button" onClick={cambiarTema} title={`Cambiar a tema ${tema === 'oscuro' ? 'claro' : 'oscuro'}`} aria-label={`Cambiar a tema ${tema === 'oscuro' ? 'claro' : 'oscuro'}`} className="rounded-lg border border-gray-700 p-2 text-gray-300 hover:text-orange-500">{tema === 'oscuro' ? <Sun size={17} /> : <Moon size={17} />}</button>
-          <span className="text-gray-400 text-xs md:text-sm max-w-[120px] md:max-w-[180px] truncate hidden sm:block">
-            {usuario?.nombre || 'Administrador'}
-          </span>
-          <button onClick={handleLogout} title="Cerrar sesión" className="text-gray-500 hover:text-white transition-colors flex-shrink-0">
-            <LogOut size={18} />
-          </button>
-        </div>
-      </div>
-
-      <nav className="pp-navigation" aria-label="Navegación principal">
-        {itemsVisibles.length <= 4 ? itemsVisibles.map(enlace) : grupos.map(([nombre, rutas]) => {
-          const items = itemsVisibles.filter(i => (rutas as readonly string[]).includes(i.href));
-          if (!items.length) return null;
-          const actual = items.some(i => pathname === i.href || pathname.startsWith(i.href + '/'));
-          return <details name="powerpos-navegacion" key={nombre} className="pp-nav-group"><summary className={actual ? 'pp-nav-summary pp-nav-link-active' : 'pp-nav-summary'}>{nombre}<span aria-hidden="true">⌄</span></summary><div className="pp-nav-menu">{items.map(enlace)}</div></details>;
-        })}
-      </nav>
-
-      {pendientesWeb > 0 && (
-        <div role="status" className="px-3 md:px-6 pb-3">
-          <button onClick={() => router.replace('/domicilios')} className="block w-full text-left rounded-lg bg-teal-900 px-4 py-2 text-sm text-white hover:bg-teal-800 transition-colors">
-            {pendientesWeb} pedido(s) web por revisar · Abrir Domicilios →
-          </button>
-        </div>
-      )}
-      {reservasWeb.pendientes > 0 && (
-        <div role="status" className="px-3 md:px-6 pb-3">
-          <button onClick={() => router.replace('/reservas')} className="block w-full text-left rounded-lg bg-indigo-900 px-4 py-2 text-sm text-white hover:bg-indigo-800 transition-colors">
-            {reservasWeb.pendientes} reserva(s) por confirmar · Abrir Reservas →
-          </button>
-        </div>
-      )}
-    </header>
-    </>
-  );
+  return <><BannerSoporte /><NavegacionPanel items={itemsVisibles} pathname={pathname} empresa={usuario?.empresa || 'PowerPOS'} logo={logoEmpresa} nombre={usuario?.nombre || 'Mi cuenta'} rol={usuario?.rol || ''} claro={tema === 'claro'} cambiarTema={cambiarTema} salir={handleLogout} pendientes={pendientesWeb} reservas={reservasWeb.pendientes} /></>;
 }
