@@ -34,10 +34,13 @@ export class NovedadesService {
   }
   async guardar(a: ActorPersonal, d: any) {
     const datos = validarNovedad(d);
+    if (typeof d.empleadoId !== 'string' || d.empleadoId.length > 36 || !d.empleadoId.length) throw new BadRequestException('Selecciona un empleado');
     await this.store.preparar();
     return this.store.prisma.$transaction(async tx => {
+      // Bloquear antes de la primera lectura consistente también protege el
+      // reintento concurrente bajo RepeatableRead de MySQL.
+      await this.store.bloquear(a, d.empleadoId, tx);
       const empleado = await this.store.obtener(a, d.empleadoId, 'EMPLEADO', tx);
-      await this.store.bloquear(a, empleado.id, tx);
       const anterior = await tx.personalRegistro.findFirst({ where: { ...this.store.scope(a), tipo: 'NOVEDAD', llave: d.clave } });
       if (anterior) {
         const abierto = this.store.abrir(anterior);

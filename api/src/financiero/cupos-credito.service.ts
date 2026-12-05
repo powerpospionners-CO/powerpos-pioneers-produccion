@@ -17,12 +17,15 @@ export function validarCupo(c: Cupo, saldo: number, nuevo: number, dias: number)
 export async function validarCupoEnTransaccion(db: any, empresaId: number, sucursalId: number, clienteId: number, nuevo: number, dias: number) {
   // La configuración y las ventas comparten el bloqueo del cliente. La lectura bloqueante
   // de cartera usa el saldo actual aun bajo RepeatableRead y evita exceder el cupo en paralelo.
-  await db.$queryRaw`SELECT id FROM clientes WHERE id = ${clienteId} AND "empresaId" = ${empresaId} FOR UPDATE`;
-  const r = await db.ajusteRegistro.findUnique({ where: { empresaId_sucursalId_clave: { empresaId, sucursalId, clave: claveCupo(clienteId) } } });
-  const c: Cupo = r?.datos || CUPO_LIBRE;
+  const cliente = await db.$queryRaw`SELECT id FROM clientes WHERE id = ${clienteId} AND "empresaId" = ${empresaId} FOR UPDATE`;
+  if (!cliente.length) throw new NotFoundException('Cliente no encontrado');
+  const ajustes: { datos: unknown }[] = await db.$queryRaw`SELECT datos FROM ajustes_registros WHERE "empresaId" = ${empresaId} AND "sucursalId" = ${sucursalId} AND clave = ${claveCupo(clienteId)} FOR UPDATE`;
+  const datos = typeof ajustes[0]?.datos === 'string' ? JSON.parse(ajustes[0].datos) : ajustes[0]?.datos;
+  const c: Cupo = { ...CUPO_LIBRE, ...(datos as Partial<Cupo> || {}) };
   // Dos lecturas bloqueantes independientes evitan que MariaDB combine una
   // versión anterior de pedidos con saldos actuales al resolver un JOIN.
-  const pedidos: { id: number }[] = await db.$queryRaw`SELECT id FROM pedidos WHERE "empresaId" = ${empresaId} AND "clienteId" = ${clienteId} AND "metodoPago" = 'CREDITO' AND estado <> 'ANULADO' AND "devueltoTotal" = false ORDER BY id FOR UPDATE`;
+  // clienteId es globalmente único y su pertenencia ya se verificó al bloquearlo.
+  const pedidos: { id: number }[] = await db.$queryRaw`SELECT id FROM pedidos WHERE "clienteId" = ${clienteId} AND "metodoPago" = 'CREDITO' AND estado <> 'ANULADO' AND "devueltoTotal" = false ORDER BY id FOR UPDATE`;
   const filas: { saldo: unknown }[] = pedidos.length ? await db.$queryRaw(Prisma.sql`SELECT id, saldo FROM cuentas_administrativas WHERE "empresaId" = ${empresaId} AND "pedidoId" IN (${Prisma.join(pedidos.map(p => p.id))}) AND tipo = 'COBRAR' AND categoria = 'VENTA' AND anulada = false AND saldo > 0 ORDER BY id FOR UPDATE`) : [];
   validarCupo(c, filas.reduce((s, f) => s + Number(f.saldo), 0), nuevo, dias);
 }

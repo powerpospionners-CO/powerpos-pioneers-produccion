@@ -7,10 +7,11 @@ describe('Novedades laborales', () => {
   });
   it('no guarda una novedad si el empleado no pertenece al expediente autenticado', async () => {
     const tx = {};
-    const store = { preparar: jest.fn(), prisma: { $transaction: jest.fn(fn => fn(tx)) }, obtener: jest.fn().mockRejectedValue(Error('Registro no encontrado')), crear: jest.fn() };
+    const store = { preparar: jest.fn(), bloquear: jest.fn(), prisma: { $transaction: jest.fn(fn => fn(tx)) }, obtener: jest.fn().mockRejectedValue(Error('Registro no encontrado')), crear: jest.fn() };
     const a = { empresaId: 2, sucursalId: 3, id: 4 };
     await expect(new NovedadesService(store as any).guardar(a, { ...dato, empleadoId: 'ajeno' })).rejects.toThrow('Registro no encontrado');
     expect(store.obtener).toHaveBeenCalledWith(a, 'ajeno', 'EMPLEADO', tx);
+    expect(store.bloquear.mock.invocationCallOrder[0]).toBeLessThan(store.obtener.mock.invocationCallOrder[0]);
     expect(store.crear).not.toHaveBeenCalled();
   });
 });
