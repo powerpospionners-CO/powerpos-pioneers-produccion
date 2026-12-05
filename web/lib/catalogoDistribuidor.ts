@@ -7,6 +7,25 @@ type ProductoCatalogo = {
   unidadGranel?: string | null;
 };
 
+type LineaExistencias = { key: string; productoId: number; presentacionId: number | null; cantidad: number };
+type ProductoExistencias = { id: number; disponible: boolean; stockActual: number; presentaciones?: { id: number; factorUnidades: number }[] };
+
+// Todas las presentaciones comparten las existencias en unidades base del producto.
+export function maximoCantidadDistribuidor(producto: ProductoExistencias | undefined, linea: LineaExistencias, carrito: LineaExistencias[]): number {
+  if (!producto?.disponible || !Number.isFinite(Number(producto.stockActual))) return 0;
+  const factor = (l: LineaExistencias) => l.presentacionId == null ? 1 : Number(producto.presentaciones?.find(p => p.id === l.presentacionId)?.factorUnidades);
+  const propio = factor(linea);
+  if (!Number.isFinite(propio) || propio <= 0) return 0;
+  let ocupado = 0;
+  for (const otra of carrito) {
+    if (otra.productoId !== linea.productoId || otra.key === linea.key) continue;
+    const f = factor(otra);
+    if (!Number.isFinite(f) || f <= 0) return 0;
+    ocupado += otra.cantidad * f;
+  }
+  return Math.max(0, Math.floor((Number(producto.stockActual) - ocupado + 1e-9) / propio));
+}
+
 export function buscarProductosDistribuidor<T extends ProductoCatalogo>(productos: T[], busqueda: string): T[] {
   const q = busqueda.trim().toLocaleLowerCase('es-CO');
   if (!q) return [];
