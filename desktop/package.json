@@ -13,7 +13,7 @@
     "verificar:paquete": "node scripts/verificar-paquete.cjs"
   },
   "devDependencies": {
-    "electron": "45.0.0",
+    "electron": "45.5.0",
     "electron-builder": "26.15.3",
     "glob": "file:compat/glob"
   },
