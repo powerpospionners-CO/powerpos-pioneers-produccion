@@ -12,6 +12,7 @@ import ExcelDownload from '@/components/ExcelDownload';
 import EstadosFinancieros from '@/components/EstadosFinancieros';
 import CuentaPucSelector from '@/components/CuentaPucSelector';
 import PanelContable from '@/components/PanelContable';
+import RevisionFinanciera from '@/components/RevisionFinanciera';
 import { useAuthStore } from '@/store/authStore';
 
 type Periodo = 'hoy' | 'semana' | 'mes' | 'anio' | 'personalizado';
@@ -320,6 +321,7 @@ export default function FinancieroPage() {
 
           <EstadosFinancieros desde={rango.desde} hasta={rango.hasta} />
           <PanelContable registrar={abrirModalNuevo} puedeNomina={usuario?.rol === "ADMIN_EMPRESA"} />
+          <RevisionFinanciera desde={rango.desde} hasta={rango.hasta} />
 
           {/* Ventas por forma de pago */}
           <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">

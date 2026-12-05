@@ -238,6 +238,19 @@ const { AppModule } = require('../dist/src/app.module'),
     ).body;
     assert.equal(empleado.datos.eps, 'EPS individual de prueba');
     assert.equal(empleado.datos.fondoPensiones, 'Fondo individual de prueba');
+    const novedadPrueba = { empleadoId: empleado.id, tipo: 'VACACIONES', desde: '2026-12-10', hasta: '2026-12-12', observacion: 'Soporte ficticio confidencial', revisado: true, clave: randomUUID() };
+    const nuevas = await Promise.all([1,2].map(() => auth(http.post('/personal/novedades')).send(novedadPrueba).expect(201)));
+    assert.equal(nuevas[0].body.id,nuevas[1].body.id);
+    assert.equal(await db.personalRegistro.count({where:{empresaId:a.e.id,sucursalId:a.s.id,tipo:'NOVEDAD',llave:novedadPrueba.clave}}),1);
+    const novedadCifrada = await db.personalRegistro.findUnique({where:{id:nuevas[0].body.id}});
+    assert(!JSON.stringify(novedadCifrada).includes(novedadPrueba.observacion));
+    assert.equal((await auth(http.get('/personal/novedades'),b.token).expect(200)).body.length,0);
+    await auth(http.post(`/personal/novedades/${nuevas[0].body.id}/anular`),b.token).send({motivo:'Prueba aislada ajena'}).expect(404);
+    await auth(http.get('/personal/novedades'),'Bearer '+ct).expect(403);
+    await auth(http.post(`/personal/novedades/${nuevas[0].body.id}/anular`)).send({motivo:'Corrección ficticia de prueba'}).expect(201);
+    const anuladas = (await auth(http.get('/personal/novedades')).expect(200)).body;
+    assert.equal(anuladas[0].estado,'ANULADA');
+    console.log('PASS novedades: solicitud concurrente única, expediente cifrado, aislamiento y anulación con historial');
     await auth(
       http.post(`/personal/documentos-empresa/${politicaEmpresa.id}/entregas`),
     )

@@ -7,6 +7,7 @@ import api from "@/lib/api";
 import AuthGuard from "@/components/AuthGuard";
 import Navbar from "@/components/Navbar";
 import FichaEmpleado from "@/components/FichaEmpleado";
+import CalendarioPersonal from "@/components/CalendarioPersonal";
 import { CabeceraSeccion, Indicador, SinDatos } from "@/components/ResumenVisual";
 import DocumentosEmpresa from "@/components/DocumentosEmpresa";
 import CatalogoConceptosNomina from "@/components/CatalogoConceptosNomina";
@@ -426,6 +427,7 @@ function Contenido() {
                   >
                     {[
                       ["empleados", "Empleados"],
+                      ["agenda", "Calendario y novedades"],
                       ["pagos", "Periodos y pagos"],
                       ["contratos", "Contratos"],
                       ["config", "Privacidad"],
@@ -452,6 +454,7 @@ function Contenido() {
                       </button>
                     ))}
                   </nav>
+                  {tab === "agenda" && <CalendarioPersonal empleados={empleados} periodos={data.periodos || []} contratos={contratos} />}
                   {tab === "plantillas" && (
                     <DocumentosEmpresa
                       empleados={empleados}

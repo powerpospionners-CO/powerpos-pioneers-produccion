@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/api';
 import CodigoDistribuidor from '@/components/CodigoDistribuidor';
+import AccesosRapidosPOS from '@/components/AccesosRapidosPOS';
 import { useBorradorVenta, useCampoBorrador } from '@/lib/useBorradorVenta';
 import { ShoppingCart, Plus, Minus, Trash2, User, X, Search, Keyboard, LayoutGrid, ChevronDown } from 'lucide-react';
 import AuthGuard from '@/components/AuthGuard';
@@ -71,6 +72,8 @@ function RestaurantePOS() {
   const { usuario } = useAuthStore();
   const borrador = useBorradorVenta('restaurante', { codigoDistribuidor: '', carrito: [] as ItemCarrito[], borradorCantidad: {} as Record<number, string>, modalCobroAbierto: false, clienteSeleccionado: null as any, puntosCanjeados: 0, busquedaCliente: '', modalProducto: null as Producto | null, exclusionesTemp: [] as string[], adicionalesTemp: [] as AdicionalSeleccionado[], observacionTemp: '', cantidadTemp: 1, tipoConsumoTemp: null as 'AQUI' | 'PARA_LLEVAR' | null, intento: null as { firma: string; clave: string } | null, cobro: null as import('@/components/ModalCobro').BorradorCobro | null });
   const [productos, setProductos] = useState<Producto[]>([]);
+  const [buscarProducto, setBuscarProducto] = useState('');
+  const buscarProductoRef = useRef<HTMLInputElement>(null);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [categoriaActiva, setCategoriaActiva] = useState<number | null>(null);
   const [codigoDistribuidor, setCodigoDistribuidor] = useCampoBorrador(borrador, 'codigoDistribuidor');
@@ -773,7 +776,7 @@ function RestaurantePOS() {
     : null;
   const subcategoriasActivas = categoriaTopActiva?.subcategorias || [];
 
-  const productosFiltrados = (() => {
+  const productosPorCategoria = (() => {
     if (!categoriaActiva || !categoriaSeleccionada) return productos;
     if (categoriaSeleccionada.parentId) {
       return productos.filter((p) => p.categoria?.id === categoriaActiva);
@@ -782,6 +785,16 @@ function RestaurantePOS() {
       (p) => p.categoria?.id === categoriaActiva || p.categoria?.parentId === categoriaActiva,
     );
   })();
+  const productosFiltrados = productosPorCategoria.filter(p => p.nombre.toLocaleLowerCase('es-CO').includes(buscarProducto.trim().toLocaleLowerCase('es-CO')));
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || modalProducto || modalCobroAbierto || alertDialog.open || cambioAMostrar !== null || document.querySelector('dialog[open], [role="dialog"]')) return;
+      if (e.key === 'F2') { e.preventDefault(); buscarProductoRef.current?.focus(); buscarProductoRef.current?.select(); }
+      if (e.key === 'F4' && carrito.length && cajaAbierta && !cajaBloqueadaPorUsuario && !loading) { e.preventDefault(); setModalCobroAbierto(true); }
+    };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [modalProducto, modalCobroAbierto, alertDialog.open, cambioAMostrar, carrito.length, cajaAbierta, cajaBloqueadaPorUsuario, loading, setModalCobroAbierto]);
 
   const abrirModal = (producto: Producto) => {
     setModalProducto(producto);
@@ -1097,6 +1110,10 @@ function RestaurantePOS() {
 
         <div className="flex flex-1 overflow-hidden">
           <div className={`flex-1 flex flex-col overflow-hidden ${(!cajaAbierta || cajaBloqueadaPorUsuario) ? 'pointer-events-none opacity-50' : ''}`}>
+            <div className="p-3">
+              <AccesosRapidosPOS items={productos.map(p => ({ key: `restaurante:${p.id}`, nombre: p.nombre, precio: Number(p.precio), producto: p }))} agregar={i => abrirModal(i.producto)} buscar={nombre => { setCategoriaActiva(null); setBuscarProducto(nombre); buscarProductoRef.current?.focus(); }} bloqueado={loading || !cajaAbierta || cajaBloqueadaPorUsuario}/>
+              <label className="flex items-center gap-2 rounded-xl border border-gray-700 bg-gray-900 p-3 text-gray-300"><Search size={18}/><input ref={buscarProductoRef} aria-label="Buscar producto del restaurante" placeholder="Buscar producto" className="w-full bg-transparent outline-none" value={buscarProducto} onChange={e => setBuscarProducto(e.target.value)}/></label>
+            </div>
             <div className="border-b border-gray-800 bg-gray-950">
               <div className="flex flex-wrap gap-2 p-3">
                 <button

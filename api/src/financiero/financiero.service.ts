@@ -1,4 +1,4 @@
-import { listarCreditos } from '../pedidos/cartera-creditos';
+import { listarCreditos, resumenCreditos } from '../pedidos/cartera-creditos';
 import { rangoFinanciero } from './periodo-financiero';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { excelReport } from '../common/excel-report';
@@ -17,6 +17,7 @@ export class FinancieroService {
     return { pendiente: true };
   }
   creditos(empresaId: number, pagina: number) { return listarCreditos(this.prisma, { empresaId, rol: 'ADMIN_EMPRESA' }, pagina); }
+  resumenCreditos(empresaId: number) { return resumenCreditos(this.prisma, empresaId); }
   constructor(private prisma: PrismaService, private readonly plan?: PlanCuentasService) {}
 
   async registrarMovimiento(datos: any, usuarioId: number, empresaId: number, sucursalId: number, transaccion?: Prisma.TransactionClient) {

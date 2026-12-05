@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Barcode, Minus, Plus, Search, ShoppingBasket, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
 import CodigoDistribuidor from '@/components/CodigoDistribuidor';
+import AccesosRapidosPOS from '@/components/AccesosRapidosPOS';
 import { useBorradorVenta, useCampoBorrador } from '@/lib/useBorradorVenta';
 import AuthGuard from '@/components/AuthGuard';
 import Navbar from '@/components/Navbar';
@@ -495,6 +496,15 @@ export default function RetailPOS() {
   };
 
   const titulo = usuario?.tipoNegocio === 'SUPERMERCADO' ? 'Caja de supermercado' : usuario?.tipoNegocio === 'TIENDA' ? 'Caja de tienda' : 'Punto de venta comercial';
+  useEffect(() => {
+    const atajo = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || modalCobroAbierto || cambioAMostrar !== null || document.querySelector('dialog[open], [role="dialog"]')) return;
+      if (e.key === 'F2') { e.preventDefault(); buscarRef.current?.focus(); buscarRef.current?.select(); }
+      if (e.key === 'F4' && carrito.length && caja && !cajaDeOtro && !procesando) { e.preventDefault(); setModalCobroAbierto(true); }
+    };
+    window.addEventListener('keydown', atajo);
+    return () => window.removeEventListener('keydown', atajo);
+  }, [modalCobroAbierto, cambioAMostrar, carrito.length, caja, cajaDeOtro, procesando, setModalCobroAbierto]);
   return <AuthGuard><main className="pp-retail min-h-screen bg-gray-950 text-white"><Navbar />
     <div className="pp-retail-caja"><CajaControl caja={caja} cajaBloqueadaPorUsuario={cajaDeOtro} onCambio={cargar} /></div>
     {cajaDeOtro && <div className="border-b border-red-500/30 bg-red-500/10 px-4 py-3 text-center text-sm font-medium text-red-200">Caja asignada a {caja?.usuario?.nombre || 'otro cajero'}. Solo esa persona o un administrador puede vender.</div>}
@@ -542,6 +552,7 @@ export default function RetailPOS() {
           onRestaurar={(venta) => { borrador.almacen.reiniciar(); setCarrito(venta.carrito); setClienteCreditoId(venta.clienteCreditoId ?? null); setDescuentoInput(venta.descuentoInput ?? ''); setError(''); setAviso('Venta recuperada. Revisa los productos y pulsa Cobrar.'); }}
         /></div>
         <section className="pp-retail-products min-w-0 rounded-2xl border border-gray-800 bg-gray-900 p-4">
+          <AccesosRapidosPOS items={conStock} agregar={agregar} buscar={setBusqueda} bloqueado={!caja || cajaDeOtro || procesando} />
           <form onSubmit={escanear} className="mb-4 flex items-center gap-3 rounded-xl border border-gray-700 bg-gray-800 px-4 py-3"><Barcode className="text-orange-500" size={23} /><input ref={buscarRef} value={busqueda} onChange={(e) => { setBusqueda(e.target.value); setError(''); }} placeholder="Código de barras o nombre del producto" aria-label="Código de barras o nombre del producto" className="min-w-0 flex-1 bg-transparent text-white outline-none" /><button type="submit" aria-label="Buscar código" className="text-gray-400 hover:text-orange-500"><Search size={20} /></button></form>
           {ultimaLinea && <div role="status" aria-live="polite" aria-atomic="true" className="mb-3 rounded-lg border border-orange-500/40 bg-orange-500/10 px-3 py-2 text-sm text-orange-200">
             Último agregado: <strong>{ultimaLinea.item.nombre}</strong> · Cantidad en la venta: <strong>{ultimaLinea.cantidad}{ultimaLinea.item.porGramo ? ` ${ultimaLinea.item.unidadGranel}` : ''}</strong> · {moneda(ultimaLinea.item.precio * ultimaLinea.cantidad)}
