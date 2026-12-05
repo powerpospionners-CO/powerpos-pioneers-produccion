@@ -21,7 +21,7 @@ export default function VistaPdf({ url }: { url: string }) {
         const motor = await import("pdfjs-dist/legacy/build/pdf.mjs");
         const base = "/vendor/pdfjs/" + motor.version + "/";
         motor.GlobalWorkerOptions.workerSrc =
-          base + "pdf.worker.legacy.min.mjs";
+          base + "pdf.worker.legacy.min.js";
         if (!activo) return;
         const carga = motor.getDocument({
           url,
@@ -101,7 +101,7 @@ export default function VistaPdf({ url }: { url: string }) {
           <ChevronLeft size={17} />
         </button>
         <p className="text-sm" role="status">
-          {pdf ? `Página ${pagina} de ${pdf.numPages}` : "Abriendo PDF…"}
+          {error ? "Vista previa no disponible" : pdf ? `Página ${pagina} de ${pdf.numPages}` : "Abriendo PDF…"}
         </p>
         <button
           type="button"
