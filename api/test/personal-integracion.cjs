@@ -90,6 +90,20 @@ const { AppModule } = require('../dist/src/app.module'),
     const a = await empresa('Personal pruebas ' + suffix),
       b = await empresa('Otra empresa ' + suffix);
     const auth = (r, t = a.token) => r.set('Authorization', t);
+    const fotoPerfil = await require('sharp')({create:{width:320,height:240,channels:3,background:'#ff6600'}}).png().toBuffer();
+    await http.get('/auth/foto-perfil').expect(401);
+    const subidaFoto = await auth(http.post('/auth/foto-perfil')).attach('foto',fotoPerfil,'foto.png').expect(201);
+    assert.match(subidaFoto.body.foto,/^data:image\/webp;base64,/);
+    const propiaFoto = await auth(http.get('/auth/foto-perfil')).expect(200);
+    assert.match(propiaFoto.headers['cache-control'],/no-store/);
+    assert.equal(propiaFoto.body.foto,subidaFoto.body.foto);
+    await auth(http.post(`/auth/foto-perfil/usuarios/${b.u.id}`)).attach('foto',fotoPerfil,'foto.png').expect(404);
+    await auth(http.get(`/auth/foto-perfil/usuarios/${a.u.id}`),b.token).expect(404);
+    await auth(http.post('/auth/foto-perfil')).attach('foto',Buffer.from('<svg/>'),'foto.png').expect(400);
+    assert.equal((await auth(http.get('/auth/foto-perfil')).expect(200)).body.foto,subidaFoto.body.foto);
+    await auth(http.delete('/auth/foto-perfil')).expect(200);
+    assert.equal((await auth(http.get('/auth/foto-perfil')).expect(200)).body.foto,null);
+    console.log('PASS foto privada: imagen normalizada, sesión obligatoria, aislamiento, archivo falso rechazado y retirada');
     const cajero = await db.usuario.create({
       data: {
         empresaId: a.e.id,

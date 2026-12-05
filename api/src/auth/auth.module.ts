@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { FotoPerfilController, FotoPerfilService } from './foto-perfil';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { AuthService } from './auth.service';
@@ -20,8 +21,8 @@ import { BloqueoCuentaService } from './bloqueo-cuenta.service';
       }),
     }),
   ],
-  providers: [AuthService, JwtStrategy, AuthRateGuard, SeguridadCuentaService, SoporteService, BloqueoCuentaService],
-  controllers: [AuthController, SeguridadCuentaController, SoporteController],
+  providers: [AuthService, JwtStrategy, AuthRateGuard, SeguridadCuentaService, SoporteService, BloqueoCuentaService, FotoPerfilService],
+  controllers: [AuthController, SeguridadCuentaController, SoporteController, FotoPerfilController],
   exports: [AuthService, SeguridadCuentaService, SoporteService],
 })
 export class AuthModule {}
