@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
+import FotoPerfil from "@/components/FotoPerfil";
 import api from "@/lib/api";
 import AuthGuard from "@/components/AuthGuard";
 import Navbar from "@/components/Navbar";
@@ -69,6 +70,7 @@ export default function Seguridad() {
               Protege el acceso con un segundo paso y revisa dónde está abierta tu sesión.
             </p>
           </div>
+          <div className={card}><FotoPerfil nombre={usuario?.nombre || "Mi cuenta"}/></div>
           {resumen?.dosPasosObligatorio && !resumen.dosPasos && (
             <p role="alert" className="rounded-xl border border-amber-600 bg-amber-950/50 p-4">
               Tu cuenta requiere la verificación en dos pasos. Actívala aquí para seguir usando el panel.

@@ -2,6 +2,8 @@
 
 import InventarioPendienteConfig from '@/components/InventarioPendienteConfig';
 import { useEffect, useState, useRef } from 'react';
+import FotoPerfil from '@/components/FotoPerfil';
+import DialogoFoto from '@/components/DialogoSistema';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/api';
 import { Upload, Settings, User, Users, Plus, X, Shield, MapPin, Image as ImageIcon, Trash2 } from 'lucide-react';
@@ -34,6 +36,7 @@ function permisosVacios(todoTrue = false) {
 
 export default function ConfiguracionPage() {
   const { usuario } = useAuthStore();
+  const [fotoUsuario, setFotoUsuario] = useState<{ id: number; nombre: string } | null>(null);
   const [tab, setTab] = useState<'empresa' | 'perfil' | 'usuarios' | 'sucursales'>('empresa');
 
   // ---- Empresa ----
@@ -702,6 +705,7 @@ export default function ConfiguracionPage() {
                       {usuario?.rol === 'ADMIN_EMPRESA' && u.rol === 'CAJERO' && u.activo && <><AccesoBarrasUsuario id={u.id} /><AccesoBarrasUsuario id={u.id} tipo="gastos" /></>}
                     </div>
                     <div className="flex items-center gap-2">
+                      {usuario?.rol === 'ADMIN_EMPRESA' && <button type="button" className="pp-button text-xs" onClick={() => setFotoUsuario(u)}>Foto</button>}
                       {usuario?.rol === 'ADMIN_EMPRESA' && <button type="button" onClick={() => editarUsuario(u)} className="bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs px-3 py-1.5 rounded-lg">Editar</button>}
                       <button
                         onClick={() => abrirPermisos(u)}
@@ -725,6 +729,7 @@ export default function ConfiguracionPage() {
           )}
         </div>
 
+        {fotoUsuario && <DialogoFoto titulo="Foto del usuario" onCancelar={() => setFotoUsuario(null)}><FotoPerfil usuarioId={fotoUsuario.id} nombre={fotoUsuario.nombre}/></DialogoFoto>}
         {/* Modal nueva sucursal */}
         {modalNuevaSucursal && (
           <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
