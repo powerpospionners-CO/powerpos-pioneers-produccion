@@ -74,6 +74,7 @@ const MODULO_POR_RUTA: Record<string, string> = {
 
 export default function Navbar() {
   const router = useRouter();
+  useEffect(() => { document.documentElement.dataset.powerposPanel = 'true'; return () => { delete document.documentElement.dataset.powerposPanel; }; }, []);
   const pathname = usePathname();
   const { usuario, logout, setTipoNegocio } = useAuthStore();
   const { tema, cambiarTema } = useTema();
@@ -163,10 +164,23 @@ export default function Navbar() {
 
   const handleLogout = async () => { if ((usuario as any)?.soporte) { salirDeSoporte(); return; } try { await api.post('/actividad/salir', {}, { timeout: 1500 }); } catch {} finally { logout(); irALoginGenerico(router); } };
 
+  const grupos = [
+    ['Ventas', ['/pos','/mesas','/domicilios','/reservas','/caja','/caja/recaudo','/consumo-empleados']],
+    ['Inventario', ['/productos','/codigos-barras','/inventario','/costos','/compras']],
+    ['Clientes y tienda', ['/clientes','/fidelizacion','/mi-tienda','/catalogo','/distribuidores','/distribuidor']],
+    ['Finanzas', ['/financiero','/creditos','/contabilidad','/gastos','/administracion']],
+    ['Personal', ['/personal']],
+    ['Gestión', ['/dueno','/dashboard','/reportes','/estadisticas','/auditoria','/configuracion','/suscripcion','/superadmin']],
+  ] as const;
+  const enlace = (item: typeof itemsVisibles[number]) => {
+    const activo = pathname === item.href || pathname.startsWith(item.href + '/');
+    const Icon = item.icon;
+    return <button type="button" key={item.href} aria-current={activo ? 'page' : undefined} onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); router.replace(item.href); }} className={activo ? 'pp-nav-link pp-nav-link-active' : 'pp-nav-link'}><Icon size={17} aria-hidden="true" /><span>{item.label}</span>{item.href === '/domicilios' && pendientesWeb > 0 && <span className="pp-nav-count">{pendientesWeb}</span>}</button>;
+  };
   return (
     <>
     <BannerSoporte />
-    <header className="bg-gray-900 border-b border-gray-800">
+    <header className="powerpos-header bg-gray-900 border-b border-gray-800">
       <div className="flex items-center justify-between gap-3 min-w-0 px-3 md:px-6 py-3">
         <div className="flex items-center gap-2 md:gap-3 min-w-0 flex-shrink">
           <img src="/marca/logo-powerpos.png" alt="PowerPOS" className="w-7 h-7 md:w-8 md:h-8 object-contain flex-shrink-0" />
@@ -193,24 +207,12 @@ export default function Navbar() {
         </div>
       </div>
 
-      <nav className="flex flex-wrap items-center gap-1.5 px-3 md:px-6 pb-3">
-        {itemsVisibles.map((item) => {
-          const activo = pathname === item.href;
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.href}
-              onClick={() => router.replace(item.href)}
-              className={`flex items-center gap-1.5 px-2.5 md:px-3 py-1.5 rounded-lg text-xs md:text-sm font-medium whitespace-nowrap transition-colors ${
-                activo
-                  ? 'bg-orange-500/15 text-orange-400 border border-orange-500/30'
-                  : 'text-gray-400 border border-transparent hover:bg-gray-800 hover:text-white'
-              }`}
-            >
-              <Icon size={14} className="md:w-[15px] md:h-[15px] shrink-0" />
-              <span>{item.label}</span>
-            </button>
-          );
+      <nav className="pp-navigation" aria-label="Navegación principal">
+        {itemsVisibles.length <= 4 ? itemsVisibles.map(enlace) : grupos.map(([nombre, rutas]) => {
+          const items = itemsVisibles.filter(i => (rutas as readonly string[]).includes(i.href));
+          if (!items.length) return null;
+          const actual = items.some(i => pathname === i.href || pathname.startsWith(i.href + '/'));
+          return <details name="powerpos-navegacion" key={nombre} className="pp-nav-group"><summary className={actual ? 'pp-nav-summary pp-nav-link-active' : 'pp-nav-summary'}>{nombre}<span aria-hidden="true">⌄</span></summary><div className="pp-nav-menu">{items.map(enlace)}</div></details>;
         })}
       </nav>
 

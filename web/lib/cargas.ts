@@ -1,4 +1,4 @@
-type EstadoCarga = { activas: number; fallos: number; guardados: number };
+type EstadoCarga = { activas: number; fallos: number; guardados: number; mensaje?: string };
 const inicial: EstadoCarga = { activas: 0, fallos: 0, guardados: 0 };
 let estado = inicial;
 let siguiente = 0;
@@ -9,6 +9,7 @@ const pendientes = new Map<
     minimo: number;
     terminando: boolean;
     tipo: "archivo" | "guardado";
+    mensaje?: string;
   }
 >();
 const oyentes = new Set<() => void>();
@@ -21,7 +22,9 @@ export function observarCargas(fn: () => void) {
   };
 }
 function publicar(fallo = false) {
+  const mensaje = [...pendientes.values()].find(c=>c.mensaje)?.mensaje;
   estado = {
+    ...(mensaje ? {mensaje} : {}),
     activas: pendientes.size,
     fallos: estado.fallos + Number(fallo),
     guardados: [...pendientes.values()].filter((c) => c.tipo === "guardado")
@@ -32,9 +35,10 @@ function publicar(fallo = false) {
 export function iniciarCarga(
   minimo = 700,
   tipo: "archivo" | "guardado" = "archivo",
+  mensaje?: string,
 ) {
   const id = ++siguiente;
-  pendientes.set(id, { inicio: Date.now(), minimo, terminando: false, tipo });
+  pendientes.set(id, { inicio: Date.now(), minimo, terminando: false, tipo, mensaje });
   publicar();
   return id;
 }

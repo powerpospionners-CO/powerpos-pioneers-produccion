@@ -2,8 +2,9 @@
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import Link from 'next/link';
+import { Indicador } from './ResumenVisual';
 
-const cop = (n: number | null) => n === null ? 'Sin saldo inicial' : new Intl.NumberFormat('es-CO', { style:'currency', currency:'COP' }).format(n);
+const cop = (n: number | null) => n === null ? 'Sin saldo inicial' : n === undefined || !Number.isFinite(Number(n)) ? '—' : new Intl.NumberFormat('es-CO', { style:'currency', currency:'COP' }).format(n);
 function Filas({ filas, ventasNetas }: { filas: [string, number | null][]; ventasNetas?: number }) {
   if (ventasNetas !== undefined) {
     const porcentaje = new Intl.NumberFormat('es-CO', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -46,6 +47,7 @@ export default function EstadosFinancieros({ desde, hasta }: { desde?: string; h
   },[desdeConsulta,hastaConsulta,reintento]);
   const r=datos?.resultado,b=datos?.balance,f=datos?.flujo;
   return <section aria-label="Estados financieros" aria-busy={actualizando} className="rounded-xl border border-gray-800 bg-gray-900 p-5">
+    {b&&<div className="mb-6 grid gap-3 sm:grid-cols-3"><Indicador titulo="Efectivo y cuenta registrados" valor={cop(b.efectivo)} detalle="Saldo registrado al corte del balance" tono="azul"/><Indicador titulo="Cuentas por cobrar" valor={cop(b.cuentasPorCobrar)} detalle="Saldos a favor del negocio" tono="naranja"/><Indicador titulo="Cuentas por pagar" valor={cop(b.cuentasPorPagar)} detalle="Obligaciones registradas pendientes"/></div>}
     <div className="mb-3 flex min-h-8 items-center justify-between gap-3">
       <h2 className="text-lg font-semibold">Estados financieros</h2>
       <span role="status" className="text-right text-xs text-gray-400">{error&&datos?<button title={error} className="text-amber-300 underline" onClick={()=>setReintento(v=>v+1)}>Datos anteriores · reintentar</button>:actualizando?'Actualizando…':''}</span>

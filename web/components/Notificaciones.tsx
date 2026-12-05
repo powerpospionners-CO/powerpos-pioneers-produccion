@@ -186,7 +186,7 @@ export function NotificacionesProvider({ children }: { children: ReactNode }) {
                 />
               </label>
             )}
-            <div className="flex gap-3">
+            <div className="pp-dialog-actions">
               <button
                 type="button"
                 onClick={() => responder(false)}

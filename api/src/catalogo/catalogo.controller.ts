@@ -1,11 +1,12 @@
 import {
   Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, UseInterceptors,
-  UploadedFile, UploadedFiles, Request, Res, BadRequestException,
+  UploadedFile, UploadedFiles, Request, Res, Query, BadRequestException,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { diskStorage, memoryStorage } from 'multer';
 import { CatalogoService } from './catalogo.service';
+import { opcionesCatalogo } from './opciones-pdf';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
@@ -112,10 +113,10 @@ export class CatalogoController {
   }
 
   @Get('pdf')
-  async pdf(@Request() req: any, @Res() res: Response) {
-    const buffer = await this.catalogoService.generarPDF(req.user.empresaId);
+  async pdf(@Request() req: any, @Res() res: Response, @Query() query: Record<string,string>) {
+    const buffer = await this.catalogoService.generarPDF(req.user.empresaId, opcionesCatalogo(query));
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', 'attachment; filename="catalogo.pdf"');
+    res.setHeader('Content-Disposition', query.vista === '1' ? 'inline; filename="catalogo.pdf"' : 'attachment; filename="catalogo.pdf"');
     res.send(buffer);
   }
 

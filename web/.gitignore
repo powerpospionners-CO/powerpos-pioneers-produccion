@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Recursos del visor, copiados de la dependencia al compilar
+/public/vendor/pdfjs/

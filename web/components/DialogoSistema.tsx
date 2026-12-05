@@ -5,11 +5,13 @@ export default function DialogoSistema({
   children,
   onCancelar,
   ocupado = false,
+  ancho = "normal",
 }: {
   titulo: string;
   children: ReactNode;
   onCancelar?: () => void;
   ocupado?: boolean;
+  ancho?: "normal" | "grande" | "amplio";
 }) {
   const tituloId = useId();
   const dialogo = useRef<HTMLDialogElement>(null);
@@ -32,12 +34,10 @@ export default function DialogoSistema({
         e.preventDefault();
         if (!ocupado) onCancelar?.();
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-gray-700 bg-gray-900 p-6 text-white shadow-2xl backdrop:bg-black/75 backdrop:backdrop-blur-sm"
+      className={`pp-dialog m-auto w-[calc(100%-2rem)] ${ancho === "amplio" ? "max-w-6xl" : ancho === "grande" ? "max-w-3xl" : "max-w-md"} rounded-2xl border border-gray-700 bg-gray-900 p-6 text-white shadow-2xl backdrop:bg-black/75 backdrop:backdrop-blur-sm`}
     >
-      <h2 id={tituloId} className="mb-3 text-xl font-bold">
-        {titulo}
-      </h2>
-      {children}
+      <div className="pp-dialog-heading"><h2 id={tituloId} className="text-xl font-bold">{titulo}</h2>{onCancelar && <button type="button" disabled={ocupado} aria-label="Cerrar ventana" onClick={onCancelar} className="pp-dialog-close">×</button>}</div>
+      <div className="pp-dialog-content">{children}</div>
     </dialog>
   );
 }

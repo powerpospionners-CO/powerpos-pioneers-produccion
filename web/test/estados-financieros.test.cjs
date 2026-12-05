@@ -15,7 +15,10 @@ function pantalla() {
   };
   const modulo = { exports:{} };
   const codigo = ts.transpileModule(fs.readFileSync(path.join(__dirname,'../components/EstadosFinancieros.tsx'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
-  vm.runInNewContext(codigo,{module:modulo,exports:modulo.exports,AbortController,Intl,Date,URLSearchParams,require:nombre=>nombre==='react'?hooks:nombre==='@/lib/api'?{default:{get:()=>new Promise((resolve,reject)=>peticiones.push({resolve,reject}))}}:require(nombre)});
+  const visual={exports:{}};
+  const visualCodigo=ts.transpileModule(fs.readFileSync(path.join(__dirname,'../components/ResumenVisual.tsx'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+  vm.runInNewContext(visualCodigo,{module:visual,exports:visual.exports,require});
+  vm.runInNewContext(codigo,{module:modulo,exports:modulo.exports,AbortController,Intl,Date,URLSearchParams,require:nombre=>nombre==='./ResumenVisual'?visual.exports:nombre==='react'?hooks:nombre==='@/lib/api'?{default:{get:()=>new Promise((resolve,reject)=>peticiones.push({resolve,reject}))}}:require(nombre)});
   return {
     peticiones,
     render(hasta='2026-10-26T12:00:00Z') {

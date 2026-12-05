@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import AuthGuard from '@/components/AuthGuard';
 import Navbar from '@/components/Navbar';
+import CatalogoPdf from '@/components/CatalogoPdf';
 import { useAuthStore } from '@/store/authStore';
 
 const ORIGENES = [['MEXICANO', 'Mexicano'], ['PERUANO', 'Peruano'], ['COLOMBIANO', 'Colombiano'], ['ASIATICO', 'Asiático']];
@@ -52,7 +53,6 @@ export default function CatalogoPage() {
   const [importando, setImportando] = useState(false);
   const [resultadoImportar, setResultadoImportar] = useState<{ creados: number; actualizados: number; totalFilas: number; errores: { fila: number; motivo: string }[] } | null>(null);
   const [errorImportar, setErrorImportar] = useState('');
-  const [descargandoPdf, setDescargandoPdf] = useState(false);
   const [slugTienda, setSlugTienda] = useState('');
   const [fotosPublicas, setFotosPublicas] = useState(true);
   const [cambiandoFotosPublicas, setCambiandoFotosPublicas] = useState(false);
@@ -231,25 +231,6 @@ export default function CatalogoPage() {
     }
   };
 
-  const descargarPdf = async () => {
-    setDescargandoPdf(true);
-    try {
-      const respuesta = await api.get('/catalogo/pdf', { responseType: 'blob' });
-      const url = window.URL.createObjectURL(new Blob([respuesta.data]));
-      const enlace = document.createElement('a');
-      enlace.href = url;
-      enlace.download = 'catalogo.pdf';
-      document.body.appendChild(enlace);
-      enlace.click();
-      enlace.remove();
-      window.URL.revokeObjectURL(url);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setDescargandoPdf(false);
-    }
-  };
-
   const abrirModalImagenes = () => {
     setArchivosImagenes([]);
     setResultadoImagenes(null);
@@ -349,14 +330,7 @@ export default function CatalogoPage() {
                   Ver catálogo web
                 </a>
               )}
-              <button
-                onClick={descargarPdf}
-                disabled={descargandoPdf}
-                className="flex items-center gap-2 bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-white font-medium rounded-lg px-4 py-2 transition-colors"
-              >
-                <FileText size={16} />
-                {descargandoPdf ? 'Generando...' : 'Descargar PDF'}
-              </button>
+              <CatalogoPdf />
               <button
                 onClick={abrirModalImportar}
                 className="flex items-center gap-2 bg-gray-800 hover:bg-gray-700 text-white font-medium rounded-lg px-4 py-2 transition-colors"
