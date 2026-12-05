@@ -11,7 +11,7 @@ import api from '@/lib/api';
 import { useBorradorVenta, useCampoBorrador } from '@/lib/useBorradorVenta';
 import { generarClaveVenta } from '@/lib/colaOfflineVentas';
 import { moneda } from '@/lib/formato';
-import { buscarProductosDistribuidor, unidadVentaDistribuidor, tieneExistenciasDistribuidor } from '@/lib/catalogoDistribuidor';
+import { buscarProductosDistribuidor, unidadVentaDistribuidor, tieneExistenciasDistribuidor, maximoCantidadDistribuidor } from '@/lib/catalogoDistribuidor';
 import { Ban, List, Minus, Pencil, Plus, Search, Trash2, Truck, Copy, Package, ShoppingBag, Wallet, LayoutDashboard } from 'lucide-react';
 
 type Presentacion = { id: number; nombre: string; precio: string; factorUnidades: number };
@@ -96,7 +96,7 @@ export default function DistribuidorPage() {
 
   const resultados = useMemo(() => buscarProductosDistribuidor(productos.filter(p=>!filtroCategoria||p.categoria?.nombre===filtroCategoria), busqueda), [productos, busqueda, filtroCategoria]);
   const unidadLinea = (linea: ItemCarrito) => unidadVentaDistribuidor(productos.find(p => p.id === linea.productoId), linea.presentacionId);
-  const maximoLinea = (linea: ItemCarrito) => unidadLinea(linea) ? 999999 : 9999;
+  const maximoLinea = (linea: ItemCarrito, actual = carrito) => maximoCantidadDistribuidor(productos.find(p => p.id === linea.productoId), linea, actual);
 
   const agregar = (producto: Producto, presentacion: Presentacion | null) => {
     const unidadesEnCarrito = carrito.filter(l => l.productoId === producto.id).reduce((s, l) => s + l.cantidad * (producto.presentaciones?.find(p => p.id === l.presentacionId)?.factorUnidades ?? 1), 0);
@@ -107,7 +107,7 @@ export default function DistribuidorPage() {
     setUltimoAgregado({ key });
     setCarrito((actual) => {
       const existe = actual.find((l) => l.key === key);
-      if (existe) return actual.map((l) => (l.key === key ? { ...l, cantidad: Math.min(maximoLinea(l), l.cantidad + 1) } : l));
+      if (existe) return actual.map((l) => (l.key === key ? { ...l, cantidad: Math.min(maximoLinea(l, actual), l.cantidad + 1) } : l));
       return [...actual, {
         key, productoId: producto.id, presentacionId: presentacion?.id ?? null,
         nombre: presentacion ? `${producto.nombre} — ${presentacion.nombre}` : producto.nombre,
@@ -119,7 +119,7 @@ export default function DistribuidorPage() {
 
   const cambiarCantidad = (key: string, cantidad: number) => {
     setCantidadesEditadas(actual => { const nuevo = { ...actual }; delete nuevo[key]; return nuevo; });
-    setCarrito((actual) => actual.map((l) => (l.key === key ? { ...l, cantidad: Math.max(1, Math.min(maximoLinea(l), Math.floor(cantidad) || 1)) } : l)));
+    setCarrito((actual) => actual.map((l) => (l.key === key ? { ...l, cantidad: Math.max(0, Math.min(maximoLinea(l, actual), Math.floor(cantidad) || 1)) } : l)));
   };
 
   const quitar = (key: string) => setCarrito((actual) => actual.filter((l) => l.key !== key));
@@ -132,6 +132,13 @@ export default function DistribuidorPage() {
     setEnviando(true);
     setError('');
     try {
+      // Un reintento conserva su clave; solo los pedidos nuevos se validan antes de enviarse.
+      if (!borrador.almacen.getSnapshot().datos.solicitud) {
+        const { data: vigentes } = await api.get<Producto[]>('/productos');
+        setProductos(vigentes);
+        const excedida = carrito.find(l => l.cantidad < 1 || l.cantidad > maximoCantidadDistribuidor(vigentes.find(p => p.id === l.productoId), l, carrito));
+        if (excedida) throw new Error('Revisa la cantidad de ' + excedida.nombre + ': las existencias disponibles cambiaron. Ajusta la cantidad o retira el producto.');
+      }
       const datos = borrador.almacen.getSnapshot().datos.solicitud ?? {
         items: carrito.map((l) => ({ productoId: l.productoId, presentacionId: l.presentacionId, cantidad: l.cantidad })),
         clienteReferencia: clienteReferencia || undefined,
@@ -277,6 +284,7 @@ export default function DistribuidorPage() {
                 <div key={l.key} className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-800 p-3 ${l.key === ultimoAgregado?.key ? 'ring-2 ring-orange-500' : ''}`}>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-white">{l.nombre}</p>
+                    <p className="text-xs text-gray-400">Disponible para esta selección: {maximoLinea(l).toLocaleString('es-CO')} {unidadLinea(l) || 'unidades'}</p>
                     <p className="text-xs text-gray-500">{moneda(l.precio)}{unidadLinea(l) ? ` por ${unidadLinea(l) === 'g' ? 'gramo' : 'mililitro'}` : ' c/u'}</p>
                   </div>
                   <div className="flex items-center gap-1">
