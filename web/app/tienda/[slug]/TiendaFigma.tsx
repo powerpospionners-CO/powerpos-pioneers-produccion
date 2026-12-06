@@ -1,4 +1,5 @@
 "use client";
+import { foto, foto as fotoAncho } from "../../../lib/fotos";
 import { bloquesLegales } from "../../../lib/legalPowerpos";
 import {
   FormEvent,
@@ -183,7 +184,7 @@ function Logo({ light = false }: { light?: boolean }) {
       aria-label={`${marca.nombre}, inicio`}
     >
       {marca.logo ? (
-        <img className="company-logo" src={marca.logo} alt={marca.nombre} />
+        <img className="company-logo" src={foto(marca.logo, 400)} alt={marca.nombre} />
       ) : (
         <span className="logo-mark">{marca.nombre.slice(0, 1)}</span>
       )}
@@ -244,7 +245,7 @@ function ProductImage({
       className={`product-photo ${className}`}
       style={{
         backgroundImage: product.image
-          ? `url(${JSON.stringify(product.image)})`
+          ? `url(${JSON.stringify(foto(product.image, className.includes("detail-photo") ? 800 : 400))})`
           : "none",
         backgroundPosition: "center",
         backgroundSize: "contain",
@@ -358,7 +359,7 @@ function App({
     "--paper": "color-mix(in srgb, var(--orange) 2%, white)",
     "--green": tema["--store-secondary"],
     "--brand-on": tema["--store-on-brand"],
-    "--hero-image": `url(${JSON.stringify(portada)})`,
+    "--hero-image": `url(${JSON.stringify(foto(portada, 800))})`,
   } as CSSProperties;
   const [mobileMenu, setMobileMenu] = useState(false);
   const [search, setSearch] = useState("");
@@ -964,7 +965,7 @@ function App({
                         style={{
                           backgroundPosition: item.pos,
                           backgroundImage: item.image
-                            ? `url(${JSON.stringify(item.image)})`
+                            ? `url(${JSON.stringify(foto(item.image, 160))})`
                             : "none",
                         }}
                       />
@@ -1249,7 +1250,7 @@ function App({
                     {t.galeria.map((foto, i) => (
                       <figure key={foto.imagen + i}>
                         <img
-                          src={foto.imagen}
+                          src={fotoAncho(foto.imagen, 800)}
                           alt={
                             foto.descripcion ||
                             `${tienda.nombre}: foto ${i + 1}`

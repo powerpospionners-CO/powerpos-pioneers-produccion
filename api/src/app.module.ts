@@ -31,6 +31,7 @@ import { SuscripcionesModule } from './suscripciones/suscripciones.module';
 import { ComprasModule } from './compras/compras.module';
 import { PlanAccessInterceptor } from './suscripciones/plan-access.interceptor';
 import { APP_INTERCEPTOR } from '@nestjs/core';
+import { MiniaturasController } from './storage/miniaturas';
 import { CatalogoCambiosInterceptor } from './tienda/catalogo-cambios.interceptor';
 import { SedeInterceptor } from './prisma/sede.interceptor';
 import { EventosModule } from './eventos/eventos.module';
@@ -92,7 +93,7 @@ import { ContactoSoporteModule } from './ayuda/contacto-soporte';
     SuscripcionesModule,
     ComprasModule,
   ],
-  controllers: [AppController, HealthController],
+  controllers: [AppController, HealthController, MiniaturasController],
   providers: [AppService, { provide: APP_INTERCEPTOR, useClass: SedeInterceptor }, { provide: APP_INTERCEPTOR, useClass: ActividadInterceptor }, { provide: APP_INTERCEPTOR, useClass: PlanAccessInterceptor }, { provide: APP_INTERCEPTOR, useClass: CatalogoCambiosInterceptor }],
 })
 export class AppModule {}

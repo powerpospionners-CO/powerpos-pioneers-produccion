@@ -10,7 +10,7 @@ import { opcionesCatalogo } from './opciones-pdf';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
-import { directorioUploads, extensionImagen } from '../storage/uploads';
+import { directorioUploads, extensionImagen, verificarImagenSubida } from '../storage/uploads';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('catalogo')
@@ -77,9 +77,13 @@ export class CatalogoController {
     },
     limits: { fileSize: 8 * 1024 * 1024 },
   }))
-  importarImagenes(@UploadedFiles() files: Express.Multer.File[], @Request() req: any) {
+  async importarImagenes(@UploadedFiles() files: Express.Multer.File[], @Request() req: any) {
     if (!files?.length) throw new BadRequestException('No se recibió ninguna imagen');
-    return this.catalogoService.importarImagenes(files, req.user.empresaId);
+    // Un archivo que no es imagen se descarta sin frenar el resto del lote.
+    const validos: Express.Multer.File[] = [];
+    for (const f of files) if (await verificarImagenSubida(f.path).then(() => true, () => false)) validos.push(f);
+    if (!validos.length) throw new BadRequestException('Ninguno de los archivos es una imagen válida');
+    return this.catalogoService.importarImagenes(validos, req.user.empresaId);
   }
 
   @Post('sincronizar-imagenes-productos')
@@ -141,6 +145,7 @@ export class CatalogoController {
   }))
   async subirImagen(@Param('id') id: string, @UploadedFile() file: Express.Multer.File, @Request() req: any) {
     if (!file) throw new BadRequestException('No se recibió ninguna imagen');
+    await verificarImagenSubida(file.path);
     const baseUrl = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
     const imagen = `${baseUrl}/uploads/catalogo/${file.filename}`;
     await this.catalogoService.actualizarImagen(+id, req.user.empresaId, imagen);

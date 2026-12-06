@@ -47,7 +47,8 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
             "/catalogo/",
             "/suscripcion",
             "/codigos-barras",
-            "/tienda/",
+            // Sin "/tienda/": en el subdominio las secciones y productos viven ahí (/tienda/productos/38)
+            // y bloquearlo dejaba a Google solo con la página de inicio.
             "/api/",
           ],
         },

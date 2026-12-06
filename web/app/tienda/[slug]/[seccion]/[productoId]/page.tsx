@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { foto } from "../../../../../lib/fotos";
 import {generateMetadata as metadataInicio} from "../../page";
 import { jsonSeguro } from "../../../../../lib/seoTienda";
 import { notFound } from "next/navigation";
@@ -63,7 +64,7 @@ export async function generateMetadata(p: Props): Promise<Metadata> {
       ...meta.openGraph,
       title: producto!.nombre,
       url,
-      images: producto!.imagen ? [producto!.imagen] : [],
+      images: producto!.imagen ? [foto(producto!.imagen, 800)] : [],
     },
   };
 }
@@ -92,7 +93,7 @@ export default async function ProductoPage(p: Props) {
         "@type": "Product",
         name: producto!.nombre,
         description: producto!.descripcion,
-        image: producto!.imagen || undefined,
+        image: producto!.imagen ? foto(producto!.imagen, 800) : undefined,
         url,
         offers: {
           "@type": "Offer",

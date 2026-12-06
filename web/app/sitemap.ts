@@ -7,7 +7,6 @@ import {
   urlCategoriaTienda,
   urlSeccionTienda,
 } from "../lib/seccionesTienda";
-import { urlPublicaTienda } from "../lib/urlPublicaTienda";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const slug = slugDelHost((await headers()).get("host") || "");
   const base =
@@ -55,7 +54,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     tiendas
       .filter((t) => slugPublico(t.slug))
       .map(async (t) => {
-        const url = await urlPublicaTienda(t.slug);
+        // Sin consultar cada subdominio desde el servidor: esa ida y vuelta colgaba el mapa (error 500).
+        const url = urlTienda(t.slug);
         return seccionesTienda.filter((s) => seccionIndexable(s)).map((seccion) => ({
           url: urlSeccionTienda(url, seccion),
           changeFrequency: "daily" as const,
