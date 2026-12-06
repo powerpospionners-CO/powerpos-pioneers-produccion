@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useParams, usePathname, useRouter } from "next/navigation";
 import {
   etiquetasSeccion,
   seccionesTienda,
@@ -23,12 +23,45 @@ export default function TiendaCliente({
   rutas: Record<SeccionTienda, string>;
   children?: ReactNode;
 }) {
-  const params = useParams<{
+  const reales = useParams<{
     slug: string;
     seccion?: string;
     productoId?: string;
   }>();
   const router = useRouter();
+  const pathname = usePathname();
+  // Vista optimista: la tienda ya tiene todos sus datos en el navegador, así que al tocar un
+  // enlace interno la vista cambia al instante y el servidor (metadatos, URL) llega después.
+  const [optimista, setOptimista] = useState<{ ruta: string; seccion?: string; productoId?: string } | null>(null);
+  useEffect(() => setOptimista(null), [pathname]);
+  const marcar = useCallback((href: string) => {
+    const url = new URL(href, window.location.href);
+    if (url.origin !== window.location.origin) return;
+    const limpia = (r: string) => r.replace(/\/+$/, "") || "/";
+    const ruta = limpia(url.pathname);
+    if (ruta === limpia(window.location.pathname)) return;
+    const base = rutas.productos.replace(/\/productos$/, "");
+    const resto = ruta === limpia(rutas.inicio) ? [] : ruta.startsWith(base + "/") ? ruta.slice(base.length + 1).split("/") : null;
+    if (!resto || resto.length > 2) return;
+    const [seccion, id] = resto;
+    if (seccion && seccion !== "categorias" && !seccionesTienda.includes(seccion as SeccionTienda)) return;
+    if (id !== undefined && !/^\d+$/.test(id)) return;
+    setOptimista({ ruta, seccion, productoId: id });
+  }, [rutas]);
+  useEffect(() => {
+    // Fase de captura: Link ya habrá cancelado el clic nativo cuando el evento llegue al documento.
+    const alClic = (e: MouseEvent) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      marcar(a.href);
+    };
+    document.addEventListener("click", alClic, true);
+    return () => document.removeEventListener("click", alClic, true);
+  }, [marcar]);
+  const params = optimista
+    ? { slug: reales.slug, seccion: optimista.seccion, productoId: optimista.productoId }
+    : reales;
   const enCategoria = params.seccion === "categorias";
   const seccion: SeccionTienda = enCategoria
     ? "productos"
@@ -129,7 +162,10 @@ export default function TiendaCliente({
         categoriaId={categoriaId}
         noEncontrada={noEncontrada}
         rutas={rutas}
-        navegar={(href) => router.push(href)}
+        navegar={(href) => {
+          marcar(href);
+          router.push(href);
+        }}
       />
     </>
   );

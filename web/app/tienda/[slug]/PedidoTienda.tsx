@@ -469,6 +469,8 @@ export function PedidoTienda({
                   direccion: "street-address",
                 }[k]
               }
+              autoCapitalize={k === "nombre" ? "words" : undefined}
+              enterKeyHint="next"
               maxLength={k === "direccion" ? 300 : 100}
               value={form[k]}
               onChange={(e) => setForm({ ...form, [k]: e.target.value })}
@@ -531,6 +533,9 @@ export function PedidoTienda({
             ¿Tienes un cupón?
             <input
               maxLength={24}
+              autoCapitalize="characters"
+              autoComplete="off"
+              spellCheck={false}
               value={cuponTexto}
               onChange={(e) => {
                 setCuponTexto(e.target.value.toUpperCase());
@@ -559,6 +564,7 @@ export function PedidoTienda({
             Usar puntos (tienes {cuentaPuntos.saldo}; cada punto vale {dinero(cuentaPuntos.valorPunto)})
             <input
               type="number"
+              inputMode="numeric"
               min={0}
               max={maxPuntos}
               value={puntos}

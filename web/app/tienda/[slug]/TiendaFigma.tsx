@@ -676,7 +676,7 @@ function App({
         inicio: rutas.inicio,
       }}
     >
-      <div ref={panelRef} className="figma-store app-shell" style={style}>
+      <div ref={panelRef} className={`figma-store app-shell${t.modoOscuro ? " oscuro-auto" : ""}`} style={style}>
         <ExperienciaVisual />
         {t.pantallaCarga && <PantallaCarga clave={slug} logo={tienda.logo} nombre={tienda.nombre} />}
         <PulidoTienda />

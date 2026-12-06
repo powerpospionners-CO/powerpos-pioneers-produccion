@@ -121,6 +121,7 @@ export default function ExperienciaTienda({
         <h2 className="text-xl font-semibold text-white">Presentación de la web</h2>
         <p className="text-sm text-gray-400">Tus productos destacados (en Contenido comercial) se muestran en el inicio a pantalla completa, uno por uno y numerados, con su foto grande y su precio. Usa fotos propias del producto, idealmente con fondo limpio.</p>
         {casilla("catalogoCarta", "Carta interactiva", "El catálogo abre como una carta: nombre, descripción y precio en lista; al pasar el mouse o tocar un producto aparece su foto. El cliente puede cambiar a tarjetas cuando quiera.")}
+        {casilla("modoOscuro", "Modo oscuro automático", "Si el teléfono o computador de tu cliente está en modo oscuro, tu tienda también se ve oscura. Revisa que tu logo y tu portada se vean bien sobre fondo oscuro antes de activarlo.")}
         {casilla("pantallaCarga", "Pantalla de carga con tu logo", "En la primera visita aparece tu logo con un contador de 0 a 100 durante un segundo. Tu página carga por detrás, así que no la hace más lenta.")}
       </section>
 

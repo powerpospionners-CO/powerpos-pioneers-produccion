@@ -1,6 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import "./pulido-tienda.css";
+import "./modo-oscuro.css";
 
 // Comportamientos táctiles de la tienda que viven fuera del estado de React:
 // encabezado que se compacta al bajar, carrito y ficha que se cierran deslizando hacia abajo
@@ -188,9 +189,96 @@ function useVueloAlCarrito() {
   }, []);
 }
 
+
+// La foto de la tarjeta crece hasta su lugar en la ficha (modal o página del producto):
+// el ojo sigue el mismo objeto y entiende de dónde vino lo que se abrió.
+function useFotoQueCrece() {
+  useEffect(() => {
+    let origen: null | { rect: DOMRect; fondo: string; t: number } = null;
+    const alPresionar = (e: MouseEvent) => {
+      const zona = (e.target as Element | null)?.closest?.(".product-card .image-button, .product-card .add-button, .product-card .product-name");
+      if (!zona) return;
+      const foto = zona.closest(".product-card")?.querySelector<HTMLElement>(".product-photo");
+      if (!foto) return;
+      const fondo = getComputedStyle(foto).backgroundImage;
+      origen = fondo && fondo !== "none" ? { rect: foto.getBoundingClientRect(), fondo, t: performance.now() } : null;
+    };
+    const crecer = (destino: HTMLElement) => {
+      const o = origen;
+      origen = null;
+      if (!o || performance.now() - o.t > 2500) return;
+      requestAnimationFrame(() => {
+        const r = destino.getBoundingClientRect();
+        if (!r.width || r.bottom < 0 || r.top > innerHeight) return;
+        const clon = document.createElement("div");
+        clon.className = "foto-que-crece";
+        Object.assign(clon.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, backgroundImage: o.fondo });
+        document.body.appendChild(clon);
+        destino.style.visibility = "hidden";
+        // FLIP: empieza encima de la tarjeta y se expande a su lugar final.
+        const sx = o.rect.width / r.width, sy = o.rect.height / r.height;
+        const dx = o.rect.left - r.left, dy = o.rect.top - r.top;
+        clon.animate(
+          [
+            { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, borderRadius: "14px" },
+            { transform: "none", borderRadius: "0px" },
+          ],
+          { duration: 480, easing: CURVA },
+        ).finished.finally(() => {
+          destino.style.visibility = "";
+          clon.remove();
+        });
+      });
+    };
+    const observador = new MutationObserver((cambios) => {
+      if (!origen) return;
+      for (const c of cambios)
+        for (const n of c.addedNodes) {
+          if (!(n instanceof HTMLElement)) continue;
+          const destino = n.matches(".product-modal, .product-page, .modal-backdrop, section")
+            ? n.querySelector<HTMLElement>(".detail-photo, .product-page-photo img")
+            : n.querySelector?.<HTMLElement>(".detail-photo, .product-page-photo img");
+          if (destino) return crecer(destino);
+        }
+    });
+    observador.observe(document.body, { childList: true, subtree: true });
+    document.addEventListener("click", alPresionar, true);
+    return () => { observador.disconnect(); document.removeEventListener("click", alPresionar, true); };
+  }, []);
+}
+
+// Mientras la foto llega se ve una caja con brillo en lugar de un hueco.
+function useFotosConCarga() {
+  useEffect(() => {
+    const vistas = new WeakSet<Element>();
+    const revisar = (raiz: ParentNode) => {
+      raiz.querySelectorAll<HTMLElement>(".product-photo, .detail-photo").forEach((el) => {
+        if (vistas.has(el)) return;
+        vistas.add(el);
+        const url = /url\(["']?(.*?)["']?\)/.exec(el.style.backgroundImage)?.[1];
+        if (!url) return;
+        const img = new Image();
+        img.src = url;
+        if (img.complete) return;
+        el.classList.add("foto-cargando");
+        const listo = () => el.classList.remove("foto-cargando");
+        img.onload = img.onerror = listo;
+      });
+    };
+    revisar(document);
+    const observador = new MutationObserver((cambios) => {
+      for (const c of cambios) for (const n of c.addedNodes) if (n instanceof HTMLElement) revisar(n.parentElement || n);
+    });
+    observador.observe(document.body, { childList: true, subtree: true });
+    return () => observador.disconnect();
+  }, []);
+}
+
 export default function PulidoTienda() {
   useHojasDeslizables();
   useEncabezadoCompacto();
   useVueloAlCarrito();
+  useFotoQueCrece();
+  useFotosConCarga();
   return null;
 }

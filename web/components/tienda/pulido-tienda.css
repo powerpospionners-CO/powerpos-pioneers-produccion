@@ -172,3 +172,27 @@ body:has(.figma-store.app-shell) { overflow-x: clip; }
   .figma-store.app-shell .product-modal { animation-duration: 0.5s !important; }
   .figma-store.app-shell :is(.drawer-backdrop, .barra-carrito) { transition-duration: 0.25s !important; animation-duration: 0.45s !important; }
 }
+
+/* ---------- Foto que crece y cajas de carga ---------- */
+.foto-que-crece {
+  position: fixed;
+  z-index: 120;
+  pointer-events: none;
+  transform-origin: 0 0;
+  background: transparent center / contain no-repeat;
+}
+.figma-store.app-shell .foto-cargando {
+  background-image: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.55) 50%, transparent 70%) !important;
+  background-size: 220% 100% !important;
+  background-color: color-mix(in srgb, var(--cream) 80%, white) !important;
+  animation: foto-brillo 1.3s linear infinite;
+}
+.figma-store.app-shell .foto-cargando > * { opacity: 0; }
+@keyframes foto-brillo { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+@media (prefers-reduced-motion: reduce) { .figma-store.app-shell .foto-cargando { animation-duration: 2.4s !important; } }
+
+/* ---------- Formularios en el celular ---------- */
+/* Con menos de 16 px el iPhone acerca la página al tocar un campo y hay que alejarla a mano. */
+@media (max-width: 760px) {
+  .figma-store.app-shell :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { font-size: 16px; }
+}
