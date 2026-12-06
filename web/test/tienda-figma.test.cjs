@@ -76,7 +76,7 @@ test('cada mapa usa la dirección propia y no aparece cuando falta la dirección
  const render = (direccion,seccion='contacto')=>renderToStaticMarkup(React.createElement(Tienda,{tienda:{...datos,direccion},slug:'ferreteria',seccion}));
  const direccion='Carrera 16 # 20A - 11, Dosquebradas, Risaralda';
  const html=render(direccion); const query=new URLSearchParams({q:direccion,output:'embed',hl:'es'}).toString().replaceAll('&','&amp;');
- assert(html.includes('https://www.google.com/maps?'+query)); assert(html.includes('Cómo llegar')); assert(html.includes('destination=Carrera+16+%23+20A'));
+ assert(!html.includes('<iframe')); assert(html.includes('Cargar mapa de Google')); assert(html.includes('Google Maps, que recibirá datos de conexión')); assert(html.includes('Cómo llegar')); assert(html.includes('destination=Carrera+16+%23+20A'));
  assert(!render('').includes('<iframe')); assert(!render(direccion,'inicio').includes('<iframe'));
  assert(!render('Bogotá').includes('Dosquebradas'));
 });

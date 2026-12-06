@@ -29,6 +29,9 @@ export function proxy(request: NextRequest) {
   const panel = () => { const respuesta = NextResponse.next(); respuesta.headers.set('X-Robots-Tag', 'noindex, nofollow'); return respuesta; };
   if (RUTAS_PANEL.some(ruta => url.pathname === ruta || url.pathname.startsWith(`${ruta}/`)) || host === `app.${ROOT_DOMAIN}` && !url.pathname.startsWith('/tienda/')) return panel();
 
+  // La identidad del operador no se reescribe como contenido de una tienda.
+  if (url.pathname === '/legal' || url.pathname.startsWith('/legal/')) return NextResponse.next();
+
   // Vercel preview deployments (*.vercel.app), localhost, IPs, etc.: sin reescritura.
   if (!host.endsWith(`.${ROOT_DOMAIN}`)) {
     return NextResponse.next();

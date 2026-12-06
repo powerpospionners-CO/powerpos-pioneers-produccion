@@ -2498,3 +2498,5 @@
 .figma-store .store-stars label:focus-within { outline: 2px solid var(--orange); border-radius: 4px; }
 .figma-store .store-account-favorites { display: flex; flex-wrap: wrap; gap: 10px; padding: 0; list-style: none; }
 .figma-store .store-account-favorites li { padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; background: white; }
+
+.figma-store .store-map-consent{padding:32px;min-height:280px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;background:#f4efe9;color:#191919}.figma-store .store-map-consent p{max-width:560px}.figma-store .cookie-consent .button{border:1px solid #f4efe9;background:transparent;color:#fff;min-height:44px;padding:10px 16px}.figma-store .cookie-consent .button:hover{background:#ffffff22}.figma-store :is(a,button,input,select,textarea,summary):focus-visible{outline:3px solid #2960bd;outline-offset:4px}.figma-store .store-link-button{cursor:pointer}

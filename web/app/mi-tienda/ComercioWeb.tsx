@@ -12,7 +12,7 @@ const politicas = [
   ["terminos", "Términos y condiciones", "Quién vende, cómo se confirman precios, pedidos, pagos y entregas."],
   ["envios", "Envíos y entregas", "Zonas, tiempos estimados, costos y qué pasa si no hay quien reciba."],
   ["cambios", "Cambios", "Plazos y condiciones para cambiar un producto."],
-  ["devoluciones", "Devoluciones y derecho de retracto", "En ventas a distancia el cliente puede retractarse dentro de los 5 días hábiles siguientes a la entrega, salvo las excepciones de ley (por ejemplo, perecederos). Indica cómo solicitarlo y cómo se reembolsa."],
+  ["devoluciones", "Devoluciones y derecho de retracto", "En ventas a distancia el cliente puede retractarse dentro de los 5 días hábiles siguientes a la entrega, salvo las excepciones de ley (por ejemplo, perecederos). Indica cómo solicitarlo y cómo se reembolsa. Diferencia retracto de reversión de pagos y garantía. En comercio electrónico la devolución por retracto tiene el máximo legal de 15 días calendario una vez cumplidas las obligaciones aplicables (Ley 2439 de 2024)."],
   ["privacidad", "Privacidad y tratamiento de datos", "Responsable, finalidad del uso de los datos, derechos del titular y canal para ejercerlos."],
 ] as const;
 export default function ComercioWeb({
@@ -378,6 +378,12 @@ export default function ComercioWeb({
         >
           Agregar testimonio
         </button>
+      </section>
+      <section className={card}>
+        <h2 className="text-xl font-bold">Publicación responsable</h2>
+        <p className="text-gray-300">Utiliza fotos propias o con licencia documentada y permiso de las personas que aparezcan. Conserva los soportes fuera del catálogo público. Describe el contenido de las imágenes informativas en la galería; las imágenes decorativas no necesitan repetir el texto.</p>
+        <p className="text-gray-300">Publica solo testimonios reales autorizados. Las reseñas de productos se verifican contra pedidos entregados; los testimonios que escribes aquí no son reseñas de compra verificada. No publiques cifras, beneficios o promociones sin sustento.</p>
+        <p className="text-gray-300">Revisa la razón social, identificación, dirección y correo de atención. Las políticas deben incluir cómo pedir acceso, corrección y supresión de datos, el responsable y los tiempos de conservación. El retiro de publicidad no elimina los registros de ventas sujetos a conservación legal.</p>
       </section>
       <section className={card}>
         <h2 className="text-xl font-bold">Políticas de compra de la tienda</h2>

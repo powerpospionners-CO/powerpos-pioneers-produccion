@@ -29,7 +29,7 @@ export default function AnaliticaTienda({
   privacidadHref?: string;
 }) {
   const { ga, pixel } = idsAnalitica({ googleAnalyticsId, metaPixelId });
-  const clave = `analitica:${slug}`;
+  const clave = `analitica:v2:${slug}:${ga}:${pixel}`;
   const [medible, setMedible] = useState(false);
   const [decision, setDecision] = useState<"si" | "no" | "pendiente" | null>(
     null,
@@ -44,7 +44,12 @@ export default function AnaliticaTienda({
     }
     setDecision(guardada === "si" || guardada === "no" ? guardada : "pendiente");
   }, [clave]);
-  if ((!ga && !pixel) || !medible) return null;
+  useEffect(() => {
+    const abrir = () => setDecision('pendiente');
+    window.addEventListener('powerpos:preferencias-cookies', abrir);
+    return () => window.removeEventListener('powerpos:preferencias-cookies', abrir);
+  }, []);
+  if (!medible) return null;
   const decidir = (valor: "si" | "no") => {
     try {
       localStorage.setItem(clave, valor);
@@ -52,6 +57,18 @@ export default function AnaliticaTienda({
       /* La decisión se respeta durante esta visita. */
     }
     setDecision(valor);
+    if (valor === 'no') {
+      // Un script que ya se ejecutó no se descarga al desmontarlo. Revocar exige recarga.
+      (window as any)['ga-disable-' + ga] = true;
+      try { (window as any).fbq?.('consent', 'revoke'); } catch {}
+      const nombres = document.cookie.split(';').map(c => c.split('=')[0].trim()).filter(n => /^(_ga|_gid|_gat|_fbp|_fbc)(_|$)/.test(n));
+      const partes = location.hostname.split('.');
+      for (const nombre of nombres) {
+        document.cookie = `${nombre}=; Max-Age=0; path=/`;
+        for (let i=0;i<partes.length-1;i++) document.cookie = `${nombre}=; Max-Age=0; path=/; domain=.${partes.slice(i).join('.')}`;
+      }
+      if ((window as any).gtag || (window as any).fbq || document.querySelector('script[src*="googletagmanager.com"]')) location.reload();
+    }
   };
   return (
     <>
@@ -79,8 +96,7 @@ export default function AnaliticaTienda({
           aria-label="Uso de cookies de medición"
         >
           <p>
-            Usamos cookies de medición para conocer cómo se usa esta tienda y
-            mejorarla. Solo se activan si las aceptas.
+            {ga || pixel ? "La medición opcional de Google o Meta solo se activa si la aceptas. Rechazarla no impide comprar." : "Esta tienda utiliza almacenamiento necesario para el carrito, la seguridad y tus preferencias. No tiene medición opcional configurada."}
             {privacidadHref && (
               <>
                 {" "}
@@ -96,15 +112,15 @@ export default function AnaliticaTienda({
               className="button text"
               onClick={() => decidir("no")}
             >
-              Rechazar
+              {ga || pixel ? "Solo necesarias" : "Entendido"}
             </button>
-            <button
+            {(ga || pixel) && <button
               type="button"
               className="button primary"
               onClick={() => decidir("si")}
             >
-              Aceptar
-            </button>
+              Aceptar medición
+            </button>}
           </div>
         </div>
       )}

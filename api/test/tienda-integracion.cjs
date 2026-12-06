@@ -203,7 +203,7 @@ const ok = (name) => {
         { productoId: food.id, cantidad: 1, precio: 1 },
         { productoId: drink.id, cantidad: 1 },
       ],
-      totalEsperado: 33000,
+      consentimientoPedido:true,totalEsperado: 33000,
     };
     await http
       .post('/tiendas/' + a.tiendaSlug + '/pedidos')
@@ -211,7 +211,7 @@ const ok = (name) => {
         ...body,
         clave: randomUUID(),
         items: [{ productoId: foreign.id, cantidad: 1 }],
-        totalEsperado: 3001,
+        consentimientoPedido:true,totalEsperado: 3001,
       })
       .expect(400);
     await http
@@ -224,7 +224,7 @@ const ok = (name) => {
       .expect(400);
     await http
       .post('/tiendas/' + a.tiendaSlug + '/pedidos')
-      .send({ ...body, clave: randomUUID(), totalEsperado: 1 })
+      .send({ ...body, clave: randomUUID(), consentimientoPedido:true,totalEsperado: 1 })
       .expect(409);
     ok('Rechaza productos ajenos, cantidades inválidas y totales manipulados');
     r = await http

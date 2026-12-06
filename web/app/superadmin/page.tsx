@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Building2, CheckCircle2, Clock3, LogOut, Moon, Pencil, Plus, RefreshCw, Save, ShieldCheck, Sun, Trash2, Users, X } from 'lucide-react';
+import { Search, LayoutDashboard, Headphones, CreditCard, FileCheck2, Building2, CheckCircle2, Clock3, LogOut, Moon, Pencil, Plus, RefreshCw, Save, ShieldCheck, Sun, Trash2, Users, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
@@ -11,6 +11,10 @@ import { useNotificar } from '@/components/Notificaciones';
 import PagosSuscripcion from '@/components/PagosSuscripcion';
 import SoporteEmpresa from '@/components/soporte/SoporteEmpresa';
 import ContactoSoporteConfig from '@/components/soporte/ContactoSoporteConfig';
+import FotoPerfil, { useFotoPerfil } from '@/components/FotoPerfil';
+import DialogoSistema from '@/components/DialogoSistema';
+import LegalPlataformaConfig from '@/components/LegalPlataformaConfig';
+import './superadmin.css';
 import RestablecerDosPasosAdmin from '@/components/soporte/RestablecerDosPasosAdmin';
 
 type AdministradorEmpresa = { id: number; nombre: string; email: string; activo: boolean; empresaId?: number; sucursalId?: number; pendienteActivacion?: boolean };
@@ -94,6 +98,11 @@ export default function SuperadminPage() {
   const router = useRouter();
   const { usuario, logout, hydrated } = useAuthStore();
   const { tema, cambiarTema } = useTema();
+  const [vista, setVista] = useState('empresas');
+  const [busqueda, setBusqueda] = useState('');
+  const [filtro, setFiltro] = useState('todas');
+  const [fotoAbierta, setFotoAbierta] = useState(false);
+  const { foto } = useFotoPerfil();
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
   const [auditoria, setAuditoria] = useState<RegistroAuditoria[]>([]);
   const [resumen, setResumen] = useState<Resumen | null>(null);
@@ -470,28 +479,36 @@ export default function SuperadminPage() {
   if (!usuario || usuario.rol !== 'SUPERADMIN') return null;
 
   return (
-    <main className="min-h-screen bg-[#0b1017] text-white">
+    <main className="sa-panel min-h-screen bg-[#0b1017] text-white">
+      <aside className="sa-nav" aria-label="Navegación de superadmin">
+        <a className="sa-brand" href="/superadmin"><img src="/icons/icon-512.png" alt="" /><span>Power<span>POS</span><small>Centro de control</small></span></a>
+        <p className="sa-nav-caption">ADMINISTRA TU PLATAFORMA</p>
+        <nav>{[['empresas','Empresas',LayoutDashboard],['soporte','Soporte y horarios',Headphones],['planes','Planes y precios',CreditCard],['legal','Privacidad y condiciones',FileCheck2],['auditoria','Actividad',Clock3]].map(([id,titulo,Icon]) => { const I = Icon as typeof Building2; return <button type="button" key={String(id)} aria-current={vista === id ? 'page' : undefined} onClick={() => setVista(String(id))}><I size={20}/><span>{String(titulo)}</span></button>; })}</nav>
+        <div className="sa-nav-bottom"><ShieldCheck size={22}/><p>Control de accesos<small>Los datos de cada empresa conservan su aislamiento.</small></p></div>
+      </aside>
+      <div className="sa-workspace">
       <header className="border-b border-slate-800 bg-slate-950 px-8 py-5 flex items-center justify-between">
         <div className="flex items-center gap-4">
           <div className="h-11 w-11 rounded-xl bg-orange-500 flex items-center justify-center text-slate-950"><Building2 size={23} /></div>
-          <div><p className="text-orange-400 text-xs uppercase tracking-[0.2em] font-bold">PowerPOS Control</p><h1 className="text-2xl font-black">Administracion de empresas</h1></div>
+          <div><p className="text-orange-400 text-xs uppercase tracking-[0.2em] font-bold">PowerPOS Control</p><h1 className="text-2xl font-black">{({empresas:"Empresas",soporte:"Soporte y horarios",planes:"Planes y precios",legal:"Privacidad y condiciones",auditoria:"Actividad de la plataforma"})[vista]}</h1></div>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-3"><button type="button" onClick={() => router.push('/seguridad')} className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-sm font-medium text-slate-200 hover:border-orange-500 hover:text-orange-400"><ShieldCheck size={18} />Seguridad de mi cuenta</button><button type="button" onClick={cambiarTema} aria-label={`Cambiar a tema ${tema === 'oscuro' ? 'claro' : 'oscuro'}`} className="text-slate-400 hover:text-orange-400">{tema === 'oscuro' ? <Sun size={19} /> : <Moon size={19} />}</button><span className="text-slate-400 text-sm">{usuario.nombre}</span><button onClick={() => { logout(); irALoginGenerico(router); }} title="Cerrar sesion" className="text-slate-400 hover:text-white"><LogOut size={19} /></button></div>
+        <div className="flex flex-wrap items-center justify-end gap-3"><button type="button" onClick={() => router.push('/seguridad')} className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-sm font-medium text-slate-200 hover:border-orange-500 hover:text-orange-400"><ShieldCheck size={18} />Seguridad de mi cuenta</button><button type="button" onClick={cambiarTema} aria-label={`Cambiar a tema ${tema === 'oscuro' ? 'claro' : 'oscuro'}`} className="text-slate-400 hover:text-orange-400">{tema === 'oscuro' ? <Sun size={19} /> : <Moon size={19} />}</button><button type="button" className="sa-profile" onClick={() => setFotoAbierta(true)} aria-label="Mi foto de perfil">{foto ? <img src={foto} alt=""/> : <span>{usuario.nombre.slice(0,2).toUpperCase()}</span>}<span>{usuario.nombre}<small>Superadministrador</small></span></button><button onClick={() => { logout(); irALoginGenerico(router); }} title="Cerrar sesion" className="text-slate-400 hover:text-white"><LogOut size={19} /></button></div>
       </header>
 
-      <section className="p-8 max-w-7xl mx-auto space-y-8">
-        <div className="flex items-end justify-between"><div><p className="text-slate-400 text-sm">Planes, acceso a modulos y estado de cuentas</p><h2 className="text-3xl font-black mt-1">Control SaaS</h2></div><div className="flex gap-2"><button onClick={() => setMostrarCrear(true)} className="flex items-center gap-2 text-sm bg-orange-500 hover:bg-orange-600 text-white rounded-lg px-3 py-2"><Plus size={15} /> Nueva empresa</button><button onClick={cargarDatos} className="flex items-center gap-2 text-sm text-slate-300 hover:text-white border border-slate-700 rounded-lg px-3 py-2"><RefreshCw size={15} /> Actualizar</button></div></div>
+      <section className="sa-content p-8 max-w-7xl mx-auto space-y-8">
+        <div className="sa-welcome flex items-end justify-between"><div><p className="text-slate-400 text-sm">Planes, acceso a modulos y estado de cuentas</p><h2 className="text-3xl font-black mt-1">Tu plataforma, bajo control</h2></div><div className="flex gap-2"><button onClick={() => setMostrarCrear(true)} className="flex items-center gap-2 text-sm bg-orange-500 hover:bg-orange-600 text-white rounded-lg px-3 py-2"><Plus size={15} /> Nueva empresa</button><button onClick={cargarDatos} className="flex items-center gap-2 text-sm text-slate-300 hover:text-white border border-slate-700 rounded-lg px-3 py-2"><RefreshCw size={15} /> Actualizar</button></div></div>
         {error && <div className="border border-red-500/30 bg-red-500/10 text-red-300 rounded-xl p-4">{error}</div>}
 
-        <div className="grid grid-cols-3 gap-4">
+        <div className="sa-metrics grid grid-cols-3 gap-4">
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-5"><Building2 size={19} className="text-orange-400" /><p className="text-slate-400 text-xs mt-4">Empresas registradas</p><p className="text-2xl font-black mt-1">{resumen?.empresas || 0}</p></div>
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-5"><CheckCircle2 size={19} className="text-emerald-400" /><p className="text-slate-400 text-xs mt-4">Empresas activas</p><p className="text-2xl font-black mt-1">{resumen?.empresasActivas || 0}</p></div>
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-5"><Users size={19} className="text-blue-400" /><p className="text-slate-400 text-xs mt-4">Usuarios activos</p><p className="text-2xl font-black mt-1">{resumen?.usuariosActivos || 0}</p></div>
         </div>
 
-        <ContactoSoporteConfig />
+        {vista === "soporte" && <ContactoSoporteConfig />}
+        {vista === "legal" && <LegalPlataformaConfig />}
 
-        <form onSubmit={guardarPreciosPlanes} className="bg-slate-900 border border-orange-500/30 rounded-xl p-5 space-y-4">
+        {vista === "planes" && <form onSubmit={guardarPreciosPlanes} className="bg-slate-900 border border-orange-500/30 rounded-xl p-5 space-y-4">
           <div><p className="text-xs font-bold uppercase tracking-wider text-orange-400">Configuracion global SaaS</p><h3 className="mt-1 text-xl font-bold">Planes: precios mensuales y anuales</h3><p className="text-slate-400 text-sm mt-1">Estos precios se muestran en la pantalla de suscripcion de cada empresa. El plan anual cubre 12 meses.</p></div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {([
@@ -513,12 +530,14 @@ export default function SuperadminPage() {
             <label className="text-sm text-slate-300">Descuento anual<select value={formPrecios.descuentoAnualMeses} onChange={(event) => setFormPrecios((actual) => ({ ...actual, descuentoAnualMeses: Number(event.target.value) }))} className="mt-1 w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-white"><option value={0}>Sin descuento</option><option value={1}>Descontar 1 mensualidad</option><option value={2}>Descontar 2 mensualidades</option></select></label>
           </div>
           <div className="flex justify-end"><button disabled={guardandoPrecios} className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white rounded-lg px-4 py-2 font-semibold"><Save size={15} /> {guardandoPrecios ? 'Guardando...' : 'Guardar precios de planes'}</button></div>
-        </form>
+        </form>}
 
-        <div className="grid grid-cols-1 xl:grid-cols-[1fr_380px] gap-6">
+        {vista === "empresas" && <>
+        <div className="sa-search"><label><Search size={18}/><span className="sr-only">Buscar empresa</span><input placeholder="Busca por empresa o NIT" value={busqueda} onChange={e => setBusqueda(e.target.value)}/></label><select aria-label="Estado de empresas" value={filtro} onChange={e=>setFiltro(e.target.value)}><option value="todas">Todas las empresas</option><option value="activas">Activas</option><option value="inactivas">Inactivas</option></select></div>
+        <div className="sa-companies grid grid-cols-1 xl:grid-cols-[1fr_380px] gap-6">
           <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between"><h3 className="font-bold">Empresas y planes</h3><span className="text-slate-500 text-sm">{empresas.length} cuentas</span></div>
-            {cargando ? <div className="p-10 text-center text-slate-500">Cargando empresas...</div> : <div className="divide-y divide-slate-800">{empresas.map((empresa) => <button key={empresa.id} onClick={() => seleccionarEmpresa(empresa)} className={`w-full text-left px-5 py-4 hover:bg-slate-800/50 ${seleccionada?.id === empresa.id ? 'bg-orange-500/10 border-l-2 border-orange-500' : ''}`}><div className="flex items-center justify-between gap-4"><div><div className="font-semibold">{empresa.nombre}</div><div className="text-slate-500 text-xs mt-1">NIT {empresa.nit} · {TIPOS_NEGOCIO.find((tipo) => tipo.value === empresa.tipoNegocio)?.label || 'Restaurante'} · {empresa._count.usuarios} usuarios · {empresa._count.sucursales} sucursales</div></div><div className="text-right"><span className={`text-xs font-bold ${empresa.plan === 'PREMIUM' ? 'text-violet-300' : empresa.plan === 'MEDIUM' ? 'text-blue-300' : 'text-slate-300'}`}>{empresa.plan === 'BASICO' ? 'Inicial' : empresa.plan}</span><div className={`text-xs mt-2 ${empresa.pagoExonerado ? 'text-blue-300' : empresa.suscripcionVenceEn && new Date(empresa.suscripcionVenceEn).getTime() < Date.now() ? 'text-amber-300' : 'text-emerald-400'}`}>{empresa.pagoExonerado ? 'Exonerada' : empresa.suscripcionVenceEn ? `Vence ${new Date(empresa.suscripcionVenceEn).toLocaleDateString('es-CO')}` : 'Sin vencimiento'}</div><div className={`text-xs mt-1 ${empresa.activo ? 'text-emerald-400' : 'text-red-400'}`}>{empresa.activo ? 'Activa' : 'Inactiva'}</div></div></div></button>)}</div>}
+            {cargando ? <div className="p-10 text-center text-slate-500">Cargando empresas...</div> : <div className="divide-y divide-slate-800">{empresas.filter(e => (!busqueda || `${e.nombre} ${e.nit}`.toLocaleLowerCase().includes(busqueda.toLocaleLowerCase())) && (filtro === "todas" || e.activo === (filtro === "activas"))).map((empresa) => <button key={empresa.id} onClick={() => seleccionarEmpresa(empresa)} className={`w-full text-left px-5 py-4 hover:bg-slate-800/50 ${seleccionada?.id === empresa.id ? 'bg-orange-500/10 border-l-2 border-orange-500' : ''}`}><div className="flex items-center justify-between gap-4"><div><div className="font-semibold">{empresa.nombre}</div><div className="text-slate-500 text-xs mt-1">NIT {empresa.nit} · {TIPOS_NEGOCIO.find((tipo) => tipo.value === empresa.tipoNegocio)?.label || 'Restaurante'} · {empresa._count.usuarios} usuarios · {empresa._count.sucursales} sucursales</div></div><div className="text-right"><span className={`text-xs font-bold ${empresa.plan === 'PREMIUM' ? 'text-violet-300' : empresa.plan === 'MEDIUM' ? 'text-blue-300' : 'text-slate-300'}`}>{empresa.plan === 'BASICO' ? 'Inicial' : empresa.plan}</span><div className={`text-xs mt-2 ${empresa.pagoExonerado ? 'text-blue-300' : empresa.suscripcionVenceEn && new Date(empresa.suscripcionVenceEn).getTime() < Date.now() ? 'text-amber-300' : 'text-emerald-400'}`}>{empresa.pagoExonerado ? 'Exonerada' : empresa.suscripcionVenceEn ? `Vence ${new Date(empresa.suscripcionVenceEn).toLocaleDateString('es-CO')}` : 'Sin vencimiento'}</div><div className={`text-xs mt-1 ${empresa.activo ? 'text-emerald-400' : 'text-red-400'}`}>{empresa.activo ? 'Activa' : 'Inactiva'}</div></div></div></button>)}</div>}
           </div>
 
           <aside className="bg-slate-900 border border-slate-800 rounded-xl p-5 h-fit">
@@ -647,18 +666,21 @@ export default function SuperadminPage() {
             </>}
           </aside>
         </div>
+        </>}
         <div className="text-slate-500 text-xs">El superadmin administra cuentas y acceso a modulos. Las ventas permanecen dentro del entorno privado de cada empresa.</div>
-        <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+        {vista === "auditoria" && <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-800 flex items-center gap-2"><Clock3 size={17} className="text-slate-400" /><h3 className="font-bold">Auditoria administrativa</h3></div>
           <div className="divide-y divide-slate-800">
             {auditoria.length === 0 ? <div className="p-6 text-slate-500 text-sm">Aun no hay acciones registradas.</div> : auditoria.slice(0, 20).map((registro) => <div key={registro.id} className="px-5 py-3 flex items-center justify-between gap-4 text-sm"><div><span className="text-orange-300 font-semibold">{registro.accion}</span><span className="text-slate-400"> en {registro.entidad}</span><div className="text-slate-500 text-xs mt-1">{registro.empresa?.nombre || 'Sistema'} · {registro.usuario?.nombre || 'Usuario'}</div></div><time className="text-slate-500 text-xs whitespace-nowrap">{new Date(registro.creadoEn).toLocaleString('es-CO')}</time></div>)}
           </div>
-        </div>
+        </div>}
       </section>
 
+      {fotoAbierta && <DialogoSistema titulo="Mi foto de perfil" onCancelar={() => setFotoAbierta(false)}><FotoPerfil nombre={usuario.nombre}/></DialogoSistema>}
       {mostrarCrear && <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"><form onSubmit={crearEmpresa} className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-5"><div className="flex items-center justify-between"><div><p className="text-orange-400 text-xs uppercase tracking-wider">Alta de cuenta</p><h2 className="text-2xl font-black">Nueva empresa</h2></div><button type="button" onClick={() => setMostrarCrear(false)} className="text-slate-400 hover:text-white"><X size={20} /></button></div><div className="grid grid-cols-1 md:grid-cols-2 gap-4">{([['nombre', 'Nombre de la empresa'], ['nit', 'NIT'], ['email', 'Email de empresa'], ['telefono', 'Telefono'], ['direccion', 'Direccion']] as const).map(([campo, etiqueta]) => <label key={campo} className="text-sm text-slate-300">{etiqueta}<input required={['nombre', 'nit', 'email', 'adminNombre', 'adminEmail', 'adminPassword'].includes(campo)} type={campo.toLowerCase().includes('email') ? 'email' : 'text'} value={nuevaEmpresa[campo]} onChange={(event) => setNuevaEmpresa((actual) => ({ ...actual, [campo]: event.target.value }))} className="mt-1 w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-white" /></label>)}</div><label className="block text-sm text-slate-300">Tipo de negocio<select value={tipoNegocioNuevo} onChange={(event) => setTipoNegocioNuevo(event.target.value as TipoNegocio)} className="mt-1 w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-white">{TIPOS_NEGOCIO.map((tipo) => <option key={tipo.value} value={tipo.value}>{tipo.label}</option>)}</select></label><section className="space-y-3"><h3>Administradores de la empresa</h3>{administradores.map((admin,i)=><div key={i} className="grid gap-3 md:grid-cols-3">{(['nombre','email','password'] as const).map(campo=><label key={campo}>{campo==='password'?'Contraseña':campo}<input required type={campo==='password'?'password':campo==='email'?'email':'text'} value={admin[campo]} onChange={e=>setAdministradores(actual=>actual.map((a,j)=>i===j?{...a,[campo]:e.target.value}:a))} className="mt-1 w-full rounded bg-slate-800 p-2"/></label>)}</div>)}{administradores.length<3&&<button type="button" onClick={() => setAdministradores(a=>[...a,{nombre:'',email:'',password:''}])}>+ Agregar administrador</button>}</section><label className="block text-sm text-slate-300">Plan inicial<select value={planNuevo} onChange={(event) => setPlanNuevo(event.target.value as Plan)} className="mt-1 w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-white"><option value="BASICO">Inicial</option><option value="MEDIUM">Medium</option><option value="PREMIUM">Premium</option></select></label><div className="flex justify-end gap-3"><button type="button" onClick={() => setMostrarCrear(false)} className="border border-slate-700 text-slate-300 rounded-lg px-4 py-2">Cancelar</button><button disabled={creando} className="bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white font-bold rounded-lg px-4 py-2">{creando ? 'Creando...' : 'Crear empresa'}</button></div></form></div>}
       {mostrarEditar && <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"><form onSubmit={guardarEmpresa} className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-xl p-6 space-y-5"><div className="flex items-center justify-between"><h2 className="text-xl font-bold">Editar empresa</h2><button type="button" onClick={() => setMostrarEditar(false)} aria-label="Cerrar"><X size={20} /></button></div>{error && <p className="text-red-300 text-sm">{error}</p>}<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">{([['nombre', 'Nombre'], ['nit', 'NIT'], ['email', 'Correo'], ['telefono', 'Teléfono'], ['direccion', 'Dirección']] as const).map(([campo, etiqueta]) => <label key={campo} className="text-sm text-slate-300">{etiqueta}<input required={['nombre', 'nit', 'email'].includes(campo)} type={campo === 'email' ? 'email' : 'text'} value={datosEdicion[campo]} onChange={(event) => setDatosEdicion((actual) => ({ ...actual, [campo]: event.target.value }))} className="mt-1 w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-white" /></label>)}</div><div className="flex justify-end gap-3"><button type="button" onClick={() => setMostrarEditar(false)} className="px-4 py-2 border border-slate-700 rounded-lg">Cancelar</button><button disabled={editando} className="px-4 py-2 bg-orange-500 rounded-lg font-bold disabled:opacity-50">{editando ? 'Guardando...' : 'Guardar cambios'}</button></div></form></div>}
       {confirmarEliminar && seleccionada && <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"><div role="dialog" aria-modal="true" aria-labelledby="titulo-eliminar" className="bg-slate-900 border border-red-900 rounded-2xl w-full max-w-md p-6 space-y-4"><h2 id="titulo-eliminar" className="text-xl font-bold">Eliminar {seleccionada.nombre}</h2><p className="text-slate-300 text-sm">Esta acción elimina definitivamente una cuenta sin datos cargados ni actividad. Si ya tiene datos, desactívala para conservar el historial.</p><div className="flex justify-end gap-3"><button type="button" onClick={() => setConfirmarEliminar(false)} className="px-4 py-2 border border-slate-700 rounded-lg">Cancelar</button><button type="button" disabled={eliminando} onClick={eliminarEmpresa} className="px-4 py-2 bg-red-700 rounded-lg font-bold disabled:opacity-50">{eliminando ? 'Eliminando...' : 'Eliminar empresa'}</button></div></div></div>}
+      </div>
     </main>
   );
 }

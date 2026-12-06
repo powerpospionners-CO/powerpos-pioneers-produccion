@@ -5,6 +5,7 @@ import "./navegacion.css";
 import ThemeProvider from "@/components/ThemeProvider";
 import RegistroServiceWorker from "@/components/RegistroServiceWorker";
 import { NotificacionesProvider } from "@/components/Notificaciones";
+import TransparenciaSistema from "@/components/TransparenciaSistema";
 import ProcesandoArchivos from "@/components/ProcesandoArchivos";
 import TecladoTactilEmpresa from "@/components/TecladoTactilEmpresa";
 
@@ -38,7 +39,9 @@ export default function RootLayout({
         <RegistroServiceWorker />
         <ThemeProvider>
           <NotificacionesProvider>
-            {children}
+            <a className="pp-skip-link" href="#powerpos-contenido">Saltar al contenido</a>
+            <div id="powerpos-contenido" tabIndex={-1} className="flex-1 min-w-0">{children}</div>
+            <TransparenciaSistema />
             <ProcesandoArchivos />
           </NotificacionesProvider>
         </ThemeProvider>
