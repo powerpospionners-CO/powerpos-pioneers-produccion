@@ -110,13 +110,20 @@
 }
 @keyframes otp-temblor { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
 
-/* Con movimiento reducido no hay anillo ni giro: solo cambian los colores y aparece el sello. */
+/* La animación se muestra siempre: muchos equipos de caja traen las animaciones de Windows
+   apagadas. Con movimiento reducido se anulan las reglas globales que la dejan en 0 s, pero el
+   anillo da una sola vuelta en lugar de girar sin parar. */
 @media (prefers-reduced-motion: reduce) {
-  .otp-verificando .otp-caja, .otp-correcto .otp-caja { transform: translate(calc(-50% + var(--fila-x)), -50%); }
-  .otp-verificando .otp-escenario, .otp-correcto .otp-escenario { margin-top: calc(var(--radio) * -1 + var(--c) * .2); margin-bottom: calc(var(--radio) * -1 + var(--c) * .2); }
-  .otp-correcto .otp-caja { opacity: 0; }
-  .otp-correcto .otp-sello { transform: translate(-50%, -50%); opacity: 1; animation: none; }
-  .otp-correcto .otp-sello svg { stroke-dashoffset: 0; animation: none; }
-  .otp-verificando .otp-rueda, .otp-verificando .otp-digito, .otp-correcto .otp-rueda, .otp-correcto .otp-digito, .otp-aro, .otp-chispas { animation: none; display: block; }
-  .otp-aro, .otp-chispas { opacity: 0 !important; }
+  .otp .otp-escenario { transition-duration: .45s !important; }
+  .otp .otp-caja { transition-duration: .6s, .25s, .3s, .3s, .35s !important; }
+  .otp.otp-correcto .otp-caja { transition-duration: .2s, .2s, .2s, .2s, .45s, .25s !important; }
+  .otp .otp-aro { transition-duration: .4s, .6s !important; }
+  .otp .otp-centro { transition-duration: .3s !important; }
+  .otp .otp-llena .otp-digito { animation-duration: .28s !important; }
+  .otp.otp-verificando .otp-rueda, .otp.otp-verificando .otp-digito,
+  .otp.otp-correcto .otp-rueda, .otp.otp-correcto .otp-digito { animation-duration: 1.5s !important; animation-iteration-count: 1 !important; }
+  .otp.otp-correcto .otp-sello { animation-duration: .55s !important; }
+  .otp.otp-correcto .otp-sello svg { animation-duration: .4s !important; }
+  .otp.otp-correcto .otp-chispas i { animation-duration: .75s !important; }
+  .otp.otp-error .otp-rueda { animation-duration: .45s !important; }
 }

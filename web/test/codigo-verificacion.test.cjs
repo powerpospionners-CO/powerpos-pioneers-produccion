@@ -10,9 +10,12 @@ test('el código animado conserva un solo campo real con autollenado, teclado nu
   assert.match(c,/aria-live="polite"/);
 });
 
-test('respeta la preferencia de menos movimiento',()=>{
-  assert.match(leer('components/seguridad/codigo-verificacion.css'),/@media \(prefers-reduced-motion: reduce\)/);
-  assert.match(leer('components/seguridad/CodigoVerificacion.tsx'),/prefers-reduced-motion: reduce/);
+test('la animación se ve aunque el equipo tenga las animaciones apagadas, con una sola vuelta',()=>{
+  const css=leer('components/seguridad/codigo-verificacion.css');
+  const bloque=css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+  assert.match(bloque,/\.otp \.otp-caja \{ transition-duration: [^}]*!important/);
+  assert.match(bloque,/animation-iteration-count: 1 !important/);
+  assert.doesNotMatch(bloque,/animation: none/);
 });
 
 test('el inicio de sesión usa el código animado y mantiene los códigos de recuperación',()=>{
