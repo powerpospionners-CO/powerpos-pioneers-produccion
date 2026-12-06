@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { validarCodigoReferido } from '../distribuidores/referidos';
 import { ExistenciasReferenciasService } from '../productos/existencias-referencias.service';
 import { ReferenciasService } from '../productos/referencias.service';
@@ -569,10 +570,15 @@ export class TiendaService {
         },
       });
     try {
-      const pedido = cupon || cuenta || canje || conAvisos || items.some(i => i.reservaReferencia)
+      const pedido = (body.consentimientoPedido === true && this.registros) || cupon || cuenta || canje || conAvisos || items.some(i => i.reservaReferencia)
         ? await this.prisma.$transaction(async (tx) => {
             if (items.some(i => i.reservaReferencia)) await this.existenciasReferencias!.reservar(tx, e.id, items);
             const p = await crear(tx);
+            if (body.consentimientoPedido === true && this.registros) await this.registros.crear(e.id, 'CONSENT_PEDIDO', p.id, {
+              aceptadoEn: new Date().toISOString(), finalidad: 'Atender el pedido; sin publicidad', formulario: 'pedido-v1',
+              politicas: { terminos: t.politicas.terminos, privacidad: t.politicas.privacidad },
+              huellaPoliticas: createHash('sha256').update(JSON.stringify({ terminos: t.politicas.terminos, privacidad: t.politicas.privacidad })).digest('hex'),
+            }, { cifrar: false, referenciaId: p.id }, tx);
             if (cupon) {
               const vigente = await this.extras!.calcularCupon(e.id, body.cupon, subtotal, tx);
               if (vigente.descuento !== descuento)

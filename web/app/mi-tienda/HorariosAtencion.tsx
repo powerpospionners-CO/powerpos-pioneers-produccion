@@ -28,7 +28,9 @@ export default function HorariosAtencion({
   value,
   anterior,
   onChange,
+  destino = "tienda",
 }: {
+  destino?: "tienda" | "soporte";
   value: HorarioDia[] | null;
   anterior: string;
   onChange: (v: HorarioDia[]) => void;
@@ -108,8 +110,7 @@ export default function HorariosAtencion({
         Copiar horario del lunes a martes–sábado
       </button>
       <p className="text-sm text-gray-400">
-        El horario se publica en la tienda y lo utiliza el asistente para
-        responder consultas.
+        {destino === "soporte" ? "El horario aparece en el Centro de ayuda de todas las empresas." : "El horario se publica en la tienda y lo utiliza el asistente para responder consultas."}
       </p>
     </section>
   );

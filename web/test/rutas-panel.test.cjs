@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 // Toda pantalla del panel debe abrirse también en el dominio propio de la empresa (y no reescribirse a la tienda).
-const PUBLICAS=new Set(['tienda','api','superadmin']);
+const PUBLICAS=new Set(['tienda','api','superadmin','legal']);
 test('cada pantalla del panel está en RUTAS_PANEL y fuera de los buscadores',()=>{
  const proxy=fs.readFileSync('proxy.ts','utf8'),robots=fs.readFileSync('app/robots.ts','utf8');
  const lista=proxy.slice(proxy.indexOf('const RUTAS_PANEL'),proxy.indexOf('];',proxy.indexOf('const RUTAS_PANEL')));

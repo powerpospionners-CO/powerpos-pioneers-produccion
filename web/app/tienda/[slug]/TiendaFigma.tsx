@@ -74,6 +74,7 @@ const nombresPoliticas: Record<string, [string, string]> = {
   envios: ["Envíos y entregas", "Envíos"],
   cambios: ["Cambios", "Cambios"],
   devoluciones: ["Devoluciones y derecho de retracto", "Devoluciones"],
+  cookies: ["Cookies y almacenamiento", "Cookies"],
   privacidad: ["Privacidad y tratamiento de datos", "Privacidad"],
 };
 // Términos primero; el resto conserva el orden guardado por la empresa.
@@ -1425,6 +1426,8 @@ function App({
                     <p className="preserve-lines">{texto}</p>
                   </article>
                 ))}
+              <article id="cookies-tecnicas"><h2>Cookies y almacenamiento</h2><p>El carrito, la seguridad, el seguimiento de pedidos y las preferencias utilizan almacenamiento necesario. Google Analytics y Meta Pixel, si la tienda los configura, solo se cargan después de aceptar la medición opcional. Rechazarla permite seguir comprando. Puedes cambiar tu decisión en Preferencias de cookies; al retirarla se recarga la página para detener la medición. Las cookies de terceros se administran desde esos servicios o el navegador. El mapa solo se carga cuando lo solicitas. Bold procesa los pagos que eliges realizar.</p></article>
+              <article id="derechos-datos"><h2>Tus datos y autorizaciones</h2><p>Puedes solicitar acceso, corrección, prueba de autorización, retiro de publicidad o supresión al responsable de esta tienda. No envíes contraseñas ni códigos. La supresión se evalúa según las obligaciones de conservación, facturación y reclamaciones; no borra automáticamente ventas ni soportes laborales.</p><a className="button secondary" href={tienda.legal?.correo ? `mailto:${tienda.legal.correo}?subject=Solicitud%20sobre%20mis%20datos` : rutas.contacto}>Contactar al responsable de {tienda.nombre}</a><p>Este servicio no está dirigido a menores. Si la solicitud corresponde a un menor, debe atenderla el responsable con las verificaciones y garantías especiales aplicables; una casilla no acredita autorización parental.</p></article>
               {!politicasPublicadas(t.politicas).length && (
                 <p>
                   Consulta con la empresa las condiciones aplicables a tu
@@ -1476,6 +1479,9 @@ function App({
                   {nombresPoliticas[campo]?.[1] || campo}
                 </Link>
               ))}
+              <Link prefetch={false} href={`${rutas.politicas}#cookies-tecnicas`}>Cookies y almacenamiento</Link>
+              <button type="button" className="store-link-button" onClick={() => window.dispatchEvent(new Event('powerpos:preferencias-cookies'))}>Preferencias de cookies</button>
+              <Link prefetch={false} href={`${rutas.politicas}#derechos-datos`}>Solicitar acceso o eliminación de datos</Link>
               <a href={whatsappUrl || rutas.contacto}>WhatsApp</a>
               {instagram && (
                 <a href={instagram} target="_blank" rel="noreferrer">

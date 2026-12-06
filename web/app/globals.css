@@ -231,3 +231,15 @@ button.underline:disabled { opacity: 0.5; }
   color: #1e40af !important;
 }
 :root[data-theme="claro"] :is(.bg-orange-700, .bg-red-600).text-white { color: #fff !important; }
+
+/* Controles accesibles: foco visible, navegación por teclado y movimiento reducido. */
+:where(a,button,input,select,textarea,summary):focus-visible{outline:3px solid #dd7916;outline-offset:3px}
+.pp-skip-link{position:fixed;top:-100px;left:16px;z-index:99999;background:#fff;color:#172338;padding:12px 20px;border:2px solid #9c4200;border-radius:10px}.pp-skip-link:focus{top:12px}
+.pp-transparency{padding:18px 24px;background:var(--background);color:var(--foreground);border-top:1px solid #64748b55;display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:12px}.pp-transparency nav{display:flex;flex-wrap:wrap;gap:16px}.pp-transparency a,.pp-transparency button{text-decoration:underline;cursor:pointer;min-height:28px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+@media(max-width:600px){.pp-transparency{display:block}.pp-transparency nav{margin-top:12px}}
+
+/* Naranja de acción: contraste de texto para controles en ambos temas. */
+:root button.bg-orange-500:not(:disabled),:root a.bg-orange-500{color:#171717!important}
+:root button.bg-orange-600:not(:disabled),:root a.bg-orange-600{background-color:#b83d0c;color:#fff!important}
+:root[data-theme="claro"] :is(.text-orange-400,.text-orange-300){color:#9c4200}

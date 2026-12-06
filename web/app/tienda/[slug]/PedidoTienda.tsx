@@ -46,6 +46,7 @@ export function PedidoTienda({
   politicasHref?: string;
   onRecibido: () => void;
 }) {
+  const [consentimientoPedido, setConsentimientoPedido] = useState(false);
   const [form, setForm] = useState({
     nombre: "",
     telefono: "",
@@ -188,6 +189,7 @@ export function PedidoTienda({
     setError("");
     const body = JSON.stringify({
       ...form,
+      consentimientoPedido,
       ...(tipoEntrega === "DOMICILIO" ? { ciudad: zona?.ciudad || undefined } : { direccion: undefined, zona: undefined, ciudad: undefined }),
       entrega: tipoEntrega,
       ...(mesa ? { mesa } : {}),
@@ -601,7 +603,7 @@ export function PedidoTienda({
           <p>Pedido mínimo para domicilio: {dinero(tienda.config.minimo)}</p>
         )}
         <label>
-          <input type="checkbox" required /> Autorizo a {tienda.nombre} a usar
+          <input type="checkbox" required checked={consentimientoPedido} onChange={e => setConsentimientoPedido(e.target.checked)} /> Autorizo a {tienda.nombre} a usar
           estos datos para atender y entregar este pedido
           {politicasHref ? (
             <>
@@ -612,7 +614,7 @@ export function PedidoTienda({
               </a>
             </>
           ) : null}
-          .
+          . Esta autorización no incluye publicidad.
         </label>
         <p>
           {form.metodoPago === "TARJETA"

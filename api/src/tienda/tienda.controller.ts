@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -60,6 +61,7 @@ export class TiendaPublicaController {
   @Post(':slug/pedidos')
   @UseGuards(PedidosPublicosGuard)
   pedir(@Param('slug') slug: string, @Body() body: any, @Headers('authorization') auth?: string) {
+    if (body?.consentimientoPedido !== true) throw new BadRequestException('Debes autorizar los datos necesarios y aceptar las condiciones del pedido');
     return this.service.solicitar(slug, body, auth);
   }
   @Post(':slug/cupones/validar')
