@@ -13,6 +13,7 @@ import AlertasAdministradores from '@/components/AlertasAdministradores';
 import AccesoBarrasUsuario from '@/components/AccesoBarrasUsuario';
 import PropinasConfig from '@/components/PropinasConfig';
 import ArqueoCiegoConfig from '@/components/ArqueoCiegoConfig';
+import ReciboClienteConfig from '@/components/ReciboClienteConfig';
 
 const MODULOS = [
   { key: 'pos', label: 'POS' },
@@ -468,6 +469,7 @@ export default function ConfiguracionPage() {
 
               {(usuario?.rol === 'ADMIN_EMPRESA' || usuario?.rol === 'GERENTE') && (empresa?.tipoNegocio || 'RESTAURANTE') === 'RESTAURANTE' && <PropinasConfig />}
               {(usuario?.rol === 'ADMIN_EMPRESA' || usuario?.rol === 'GERENTE') && <ArqueoCiegoConfig />}
+              {usuario?.rol === 'ADMIN_EMPRESA' && <ReciboClienteConfig />}
               {usuario?.rol === 'ADMIN_EMPRESA' && empresa?.tipoNegocio && empresa.tipoNegocio !== 'RESTAURANTE' && <InventarioPendienteConfig />}
 
               {usuario?.rol === 'ADMIN_EMPRESA' && (

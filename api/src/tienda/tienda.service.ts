@@ -24,6 +24,8 @@ import { agregarOrigen, leerOrigenes } from '../productos/origenes.service';
 import { BoldService } from './bold.service';
 import { montoBold } from './bold.reglas';
 import { validarHorarios, resumenHorarios } from './horarios';
+// El recibo (mensajes, enlaces) es interno de la empresa: no se publica en la tienda.
+const sinTicket = <T extends object>(c: T) => { const { ticket: _t, ...resto } = c as T & { ticket?: unknown }; return resto; };
 
 // El pedido web no tiene columna de descuento: es la diferencia entre productos más domicilio y el total.
 export function descuentoPedido(p: { subtotal: unknown; costoDomicilio: unknown; total: unknown }) {
@@ -292,7 +294,7 @@ export class TiendaService {
         where: { id: empresaId },
         data: {
           ...(body.slug !== undefined ? { tiendaSlug: slug } : {}),
-          ...(body.tienda !== undefined ? { tiendaConfig: { ...tienda, origenes: leerOrigenes(reciente?.tiendaConfig) } } : {}),
+          ...(body.tienda !== undefined ? { tiendaConfig: { ...tienda, origenes: leerOrigenes(reciente?.tiendaConfig), ...((reciente?.tiendaConfig as any)?.ticket ? { ticket: (reciente!.tiendaConfig as any).ticket } : {}) } } : {}),
           ...(body.fidelizacion !== undefined
             ? { fidelizacionConfig: fidelizacion }
             : {}),
@@ -365,7 +367,7 @@ export class TiendaService {
         correo: config.correoPublico || '',
       },
       config: {
-        ...config,
+        ...sinTicket(config),
         // Si la empresa no publicó términos o privacidad se muestra el texto base con su identidad.
         politicas: { ...config.politicas, terminos: vigentes.terminos, privacidad: vigentes.privacidad },
         politicasBase: vigentes.base,

@@ -5,6 +5,8 @@ import { Socket } from 'node:net';
 import { PrismaService } from '../prisma/prisma.service';
 import { ImpresionEventosService } from './impresion-eventos.service';
 import { reciboTrailer } from './recibo-trailer';
+import { armarRecibo, envolver, reciboEnTexto, reciboEscPos, type Bloque } from './recibo-general';
+import { leerTicket, urlTiendaRecibo, type TicketConfig } from './ticket-config';
 import { codificarLogoEscPos } from './logo-escpos';
 import { prepararEnEscritorio } from './transporte-escritorio';
 
@@ -53,17 +55,17 @@ export class ImpresionService {
   ) {}
 
   // Discriminación del IVA incluido en el total, por tarifa (solo empresas responsables).
-  private async lineasIva(pedido: any, empresaId: number, ancho: number) {
+  private async lineasIva(pedido: any, empresaId: number): Promise<Array<[string, number]>> {
     if (!this.iva || !Array.isArray(pedido?.detalles) || !pedido.detalles.length) return [];
     try {
       const config = await this.iva.config(empresaId);
       if (!config.responsable) return [];
       const d = desglosarVenta(pedido.detalles.map((x: any) => ({ productoId: Number(x.productoId ?? x.producto?.id), subtotal: Number(x.subtotal) })), Number(pedido.total), config);
-      const lineas: string[] = [];
+      const lineas: Array<[string, number]> = [];
       for (const t of TARIFAS) {
         if (d[t].base <= 0) continue;
-        lineas.push(`${this.lineaMonto(`Base ${NOMBRE_TARIFA[t]}`, d[t].base, ancho)}\n`);
-        if (d[t].iva > 0) lineas.push(`${this.lineaMonto(NOMBRE_TARIFA[t], d[t].iva, ancho)}\n`);
+        lineas.push([`Base ${NOMBRE_TARIFA[t]}`, d[t].base]);
+        if (d[t].iva > 0) lineas.push([NOMBRE_TARIFA[t], d[t].iva]);
       }
       return lineas;
     } catch {
@@ -265,6 +267,8 @@ export class ImpresionService {
         direccion: true,
         email: true,
         logo: true,
+        tiendaSlug: true,
+        tiendaConfig: true,
       },
     });
   }
@@ -517,124 +521,84 @@ export class ImpresionService {
     return this.aBufferAscii(lineas);
   }
 
+  private qrDe(config: TicketConfig, empresa: any) {
+    if (config.qr === 'ninguno') return null;
+    const publicada = (empresa?.tiendaConfig as any)?.publicada === true;
+    const datos = config.qr === 'enlace' ? config.qrEnlace : publicada ? urlTiendaRecibo(empresa?.tiendaSlug) : '';
+    return datos ? { datos, leyenda: config.qrLeyenda } : null;
+  }
+
+  private mensajeFe() {
+    return MENSAJES_FE[Math.floor(Math.random() * MENSAJES_FE.length)];
+  }
+
+  /** Bloques del recibo: los comparten la impresora y la vista previa de Configuración. */
+  private async bloquesRecibo(pedido: any, empresaId: number, empresa: any, config: TicketConfig) {
+    const ancho = config.anchoPapel === 80 ? 48 : 32;
+    const bloques = armarRecibo(pedido, {
+      empresa,
+      ancho,
+      logo: config.logo && !!empresa?.logo,
+      iva: await this.lineasIva(pedido, empresaId),
+      qr: this.qrDe(config, empresa),
+      mensajeFinal: config.mensajeFinal,
+      mensajeFe: config.mensajeFe ? this.mensajeFe() : undefined,
+    });
+    return { bloques, ancho };
+  }
+
   private async formatearRecibo(pedido: any, empresaId: number) {
     const empresa = await this.obtenerEmpresa(empresaId);
-    if (empresaId === 1) return reciboTrailer(pedido, empresa, await this.generarLogoEscPos(empresa), MENSAJES_FE[Math.floor(Math.random() * MENSAJES_FE.length)]);
-    // Enchila usa 80 mm; las demás empresas conservan su formato.
-    const ancho = empresaId === 2 ? 48 : 32;
-    const separador = (caracter: string) => caracter.repeat(ancho) + '\n';
-    const nombre = (empresa?.nombre || 'MI EMPRESA').toUpperCase();
-    const esRestaurante = empresa?.tipoNegocio === 'RESTAURANTE';
-    const logo = await this.generarLogoEscPos(empresa);
-
-    const lineas: Array<string | Buffer> = ['\n'];
-
-    if (logo.length > 0) {
-      lineas.push(logo);
-      lineas.push(Buffer.from('\n'));
+    const config = leerTicket(empresa?.tiendaConfig, empresaId);
+    if (empresaId === 1) {
+      // El Trailer conserva su recibo propio; se le suman el mensaje final y el código QR configurados.
+      const base = reciboTrailer(pedido, empresa, config.logo ? await this.generarLogoEscPos(empresa) : Buffer.alloc(0), config.mensajeFe ? this.mensajeFe() : undefined);
+      const extra: Bloque[] = [];
+      if (config.mensajeFinal) envolver(config.mensajeFinal, 48).forEach((texto) => extra.push({ t: 'texto', texto, centro: true }));
+      const qr = this.qrDe(config, empresa);
+      if (qr) extra.push({ t: 'qr', ...qr });
+      return extra.length ? Buffer.concat([base, reciboEscPos(extra, 48, Buffer.alloc(0), 80)]) : base;
     }
+    const { bloques, ancho } = await this.bloquesRecibo(pedido, empresaId, empresa, config);
+    const logo = config.logo ? await this.generarLogoEscPos(empresa) : Buffer.alloc(0);
+    return reciboEscPos(bloques, ancho, logo, config.anchoPapel);
+  }
 
-    // Encabezado: solo se imprimen los datos de contacto que la empresa
-    // realmente tiene cargados — una tirilla con "NIT: N/A" en cada venta
-    // se ve descuidada, mejor omitir la línea directamente.
-    lineas.push(
-      ...this.negrita(`${this.centrarTexto(nombre, ancho)}\n`),
-      `${this.centrarTexto(esRestaurante ? 'PEDIDO' : 'VENTA', ancho)}\n`,
-      `${this.centrarTexto(pedido.numero, ancho)}\n`,
-    );
-    if (empresa?.nit) lineas.push(`${this.centrarTexto(`NIT ${empresa.nit}`, ancho)}\n`);
-    if (empresa?.direccion) lineas.push(...this.envolverDireccion(empresa.direccion, ancho));
-    if (empresa?.telefono) lineas.push(`${this.centrarTexto(`Tel ${empresa.telefono}`, ancho)}\n`);
-    lineas.push(separador('='));
-    lineas.push(`Fecha: ${this.fechaBogota(new Date())}\n`);
-    if (pedido.usuario?.nombre) lineas.push(`Cajero: ${this.recortarTexto(pedido.usuario.nombre, ancho - 8)}\n`);
-    if (pedido.cliente?.nombre) lineas.push(`Cliente: ${this.recortarTexto(pedido.cliente.nombre, ancho - 9)}\n`);
-    lineas.push(separador('-'));
+  /** Vista previa con una venta de ejemplo y la configuración que se está editando. */
+  async vistaPreviaRecibo(empresaId: number, config: TicketConfig) {
+    const empresa = await this.obtenerEmpresa(empresaId);
+    const ejemplo = {
+      numero: 'V-000123',
+      creadoEn: new Date().toISOString(),
+      usuario: { nombre: 'Laura' },
+      cliente: { nombre: 'Juan Perez' },
+      metodoPago: 'EFECTIVO',
+      subtotal: 39500,
+      total: 39500,
+      cambio: 10500,
+      detalles: [
+        { cantidad: 3, producto: { nombre: 'Producto de ejemplo 250 g' }, subtotal: 21000 },
+        { cantidad: 1, producto: { nombre: 'Otro producto con un nombre largo para ver como se acomoda' }, subtotal: 18500 },
+      ],
+    };
+    const { bloques, ancho } = await this.bloquesRecibo(ejemplo, empresaId, empresa, config);
+    return { ancho, logo: config.logo ? empresa?.logo || null : null, lineas: reciboEnTexto(bloques, ancho), trailer: empresaId === 1 };
+  }
 
-    // Cada producto en dos líneas (nombre, luego el precio alineado a la
-    // derecha) para que el precio quede siempre en la misma columna, sin
-    // importar qué tan largo sea el nombre del producto.
-    const subtotal = Number(pedido.subtotal ?? pedido.total ?? 0);
-    const descuento = Number(pedido.descuento ?? 0);
-    const total = Number(pedido.total ?? 0);
-    for (const detalle of pedido.detalles || []) {
-      const subtotalItem = Number(detalle.subtotal ?? (Number(detalle.precioUnitario ?? detalle.precio ?? 0) * Number(detalle.cantidad ?? 1)));
-      const nombreBase = detalle.producto?.nombre || 'Producto';
-      const nombreConSabor = detalle.varianteSabor ? `${nombreBase} — ${detalle.varianteSabor}` : nombreBase;
-      const nombreItem = detalle.presentacionNombre ? `${nombreConSabor} (${detalle.presentacionNombre})` : nombreConSabor;
-      lineas.push(`${detalle.cantidad}x ${this.recortarTexto(nombreItem, ancho - 3)}\n`);
-      lineas.push(`${this.moneda(subtotalItem).padStart(ancho, ' ')}\n`);
-      if (detalle.exclusiones?.length) {
-        lineas.push(`   Sin: ${detalle.exclusiones.join(', ')}\n`);
-      }
-      if (detalle.adicionales?.length) {
-        const extras = detalle.adicionales
-          .map((a: any) =>
-            a.cantidad > 1 ? `${a.nombre} x${a.cantidad}` : a.nombre,
-          )
-          .join(', ');
-        lineas.push(`   Adic: ${extras}\n`);
-      }
-      if (detalle.observacion) {
-        lineas.push(`   Nota: ${detalle.observacion}\n`);
-      }
-    }
+  async configuracionTicket(empresaId: number) {
+    const empresa = await this.obtenerEmpresa(empresaId);
+    return { ticket: leerTicket(empresa?.tiendaConfig, empresaId), tiendaPublicada: (empresa?.tiendaConfig as any)?.publicada === true, trailer: empresaId === 1 };
+  }
 
-    lineas.push(separador('-'));
-    if (pedido.observacion) {
-      lineas.push(`Nota: ${pedido.observacion}\n`, separador('-'));
-    }
-    if (descuento > 0) {
-      lineas.push(`${this.lineaMonto('Subtotal', subtotal, ancho)}\n`);
-      lineas.push(`${this.lineaMonto('Descuento', -descuento, ancho)}\n`);
-    }
-    lineas.push(...this.negrita(`${this.lineaMonto('TOTAL', total, ancho)}\n`));
-    // La propina es voluntaria y va aparte de la venta (Ley 1935 de 2018).
-    const propina = Number(pedido.propina?.monto ?? 0);
-    if (propina > 0) {
-      lineas.push(`${this.lineaMonto(`Propina (${pedido.propina.metodoPago})`, propina, ancho)}\n`);
-      lineas.push(...this.negrita(`${this.lineaMonto('TOTAL CON PROPINA', total + propina, ancho)}\n`));
-    }
-    const iva = await this.lineasIva(pedido, empresaId, ancho);
-    if (iva.length) lineas.push(separador('-'), ...iva);
-    lineas.push(separador('-'));
-    if (Array.isArray(pedido.pagos) && pedido.pagos.length > 1) {
-      for (const pago of pedido.pagos) {
-        lineas.push(`${this.lineaMonto(pago.metodoPago, Number(pago.monto), ancho)}\n`);
-      }
-    } else if (pedido.metodoPago) {
-      lineas.push(pedido.metodoPago === 'CREDITO' ? 'A CREDITO - PENDIENTE DE COBRO\n' : `Pago: ${pedido.metodoPago}\n`);
-    }
-    if (pedido.metodoPago === 'CREDITO') {
-      for (const abono of pedido.abonosCredito || []) lineas.push(`${this.lineaMonto(`Abono ${abono.metodoPago}`, Number(abono.monto), ancho)}\n`);
-      if (pedido.cuentaCredito) lineas.push(`${this.lineaMonto('SALDO PENDIENTE', Number(pedido.cuentaCredito.saldo), ancho)}\n`);
-    }
-
-    // Cuánto pagó en efectivo y cuánto se le devolvió — solo aplica si hubo
-    // vuelto (pago con un billete más grande que el total en efectivo).
-    const cambio = Number(pedido.cambio ?? 0);
-    if (cambio > 0) {
-      const efectivoAtribuido = Number(
-        (Array.isArray(pedido.pagos) ? pedido.pagos.find((p: any) => p.metodoPago === 'EFECTIVO')?.monto : undefined) ?? (pedido.abonosCredito || []).find((p: any)=>p.metodoPago==='EFECTIVO')?.monto ?? total,
-      );
-      lineas.push(separador('-'));
-      const propinaEfectivo = pedido.propina?.metodoPago === 'EFECTIVO' ? propina : 0;
-      lineas.push(`${this.lineaMonto('Recibido', efectivoAtribuido + propinaEfectivo + cambio, ancho)}\n`);
-      lineas.push(`${this.lineaMonto('Cambio', cambio, ancho)}\n`);
-    }
-
-    lineas.push(separador('='));
-    lineas.push(...this.negrita(`${this.centrarTexto('GRACIAS POR SU COMPRA', ancho)}\n`));
-    lineas.push(`${this.centrarTexto('Vuelva pronto', ancho)}\n`);
-
-    if (empresaId === 2) {
-      const mensaje = MENSAJES_FE[Math.floor(Math.random() * MENSAJES_FE.length)];
-      lineas.push('\n');
-      lineas.push(`${this.centrarTexto(mensaje, ancho)}\n`);
-    }
-    lineas.push('\n');
-
-    return this.aBufferAscii(lineas);
+  async guardarTicket(empresaId: number, ticket: TicketConfig) {
+    if (!this.prisma) throw new BadRequestException('Sin base de datos');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM empresas WHERE id = ${empresaId} FOR UPDATE`;
+      const e = await tx.empresa.findUniqueOrThrow({ where: { id: empresaId }, select: { tiendaConfig: true } });
+      const actual = (e.tiendaConfig || {}) as Record<string, unknown>;
+      await tx.empresa.update({ where: { id: empresaId }, data: { tiendaConfig: { ...actual, ticket } as any } });
+    });
+    return this.configuracionTicket(empresaId);
   }
 
   private async formatearCierreCaja(resumen: any, empresaId: number) {

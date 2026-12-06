@@ -116,4 +116,13 @@ describe('Configuración comercial por empresa', () => {
     expect((await catalogo(false)).legal).toEqual({ razonSocial: 'Empresa S.A.S.', nit: '', correo: 'hola@empresa.co' });
     expect((await catalogo(true)).legal.nit).toBe('900123456-7');
   });
+  it('no publica la configuración del recibo (mensajes internos, clave del WiFi)', async () => {
+    const db: any = {
+      empresa: { findUnique: jest.fn().mockResolvedValue({ id: 7, activo: true, logo: null, nit: '1', tiendaConfig: { ticket: { mensajeFinal: 'WiFi: clave123' } } }) },
+      producto: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const c = await new TiendaService(db, {} as any, { disponible: jest.fn().mockResolvedValue(false) } as any).catalogo('empresa');
+    expect(JSON.stringify(c)).not.toContain('clave123');
+    expect((c.config as any).ticket).toBeUndefined();
+  });
 });
