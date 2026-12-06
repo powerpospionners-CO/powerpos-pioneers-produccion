@@ -97,7 +97,8 @@ describe('asistente con Claude', () => {
     expect(r).toEqual({ respuesta: 'Ayer vendiste $100.', consultas: ['resumen_dia', 'finanzas_periodo'] });
     expect(f.resumenDia).toHaveBeenCalledWith(dueno, '2026-12-05');
     const segunda = create.mock.calls[1][0];
-    expect(segunda.model).toBe('claude-opus-5-5');
+    expect(segunda.model).toBe('claude-sonnet-5-5');
+    expect(segunda.fallbacks).toBe('default');
     const resultados = segunda.messages[segunda.messages.length - 1].content;
     expect(resultados[0]).toMatchObject({ tool_use_id: 't1', content: JSON.stringify({ totales: { ventas: 100 } }) });
     expect(resultados[1]).toMatchObject({ tool_use_id: 't2', is_error: true });
@@ -126,6 +127,8 @@ describe('asistente con Claude', () => {
     prisma.producto.findFirst.mockResolvedValueOnce({ nombre: 'Salsa', categoria: { nombre: 'Salsas' }, empresa: { nombre: 'Enchila' } });
     expect(await s.describirProducto(dueno, { productoId: 5 })).toEqual({ descripcion: 'Salsa picante artesanal.' });
     expect(create).toHaveBeenCalledTimes(1);
+    expect(create.mock.calls[0][0]).toMatchObject({ model: 'claude-haiku-5-5', output_config: { effort: 'low' } });
+    expect(create.mock.calls[0][0].fallbacks).toBeUndefined();
   });
 
   it('un producto nuevo se describe con su nombre y una categoría de la propia empresa', async () => {

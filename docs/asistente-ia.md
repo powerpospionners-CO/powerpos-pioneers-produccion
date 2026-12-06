@@ -6,7 +6,7 @@
 - **Escribir con IA** (Productos → Descripción): propone una descripción corta para la tienda en línea.
 
 ## Cómo funciona
-- API: `api/src/asistente/`. Modelo `claude-opus-5-5`, con respaldo automático del servidor si el modelo declina.
+- API: `api/src/asistente/`. Preguntas: `claude-sonnet-5-5`, con respaldo automático del servidor si el modelo declina. Descripciones de productos: `claude-haiku-5-5`.
 - El asistente solo puede usar consultas de lectura que ya existen en el sistema:
   resumen del día por sede, estadísticas de ventas, margen por producto, control del personal,
   compra sugerida, finanzas del periodo y lotes por vencer.
@@ -22,6 +22,6 @@ con una clave creada en https://platform.claude.com (Settings → API keys) y re
 Sin la clave, las opciones de IA no aparecen y la pestaña explica que falta activarla.
 
 ## Costo aproximado
-Cada pregunta hace de 1 a 6 llamadas al modelo (usualmente 2). Con tarifas de Opus 5.5
-($4 / $20 por millón de tokens) una pregunta típica cuesta del orden de 5 a 15 centavos de dólar;
-una descripción, menos de 1 centavo. El cupo diario limita el gasto máximo.
+Cada pregunta hace de 1 a 6 llamadas al modelo (usualmente 2). Con tarifas de Sonnet 5.5
+($2 / $10 por millón de tokens) una pregunta típica cuesta del orden de 2 a 8 centavos de dólar.
+Las descripciones usan Haiku 5.5 ($0,10 / $0,50 por millón): cada una cuesta una fracción de centavo. El cupo diario limita el gasto máximo.
