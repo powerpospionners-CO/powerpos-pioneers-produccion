@@ -2,17 +2,13 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
-import { aplicarDatosLegales, bloquesLegales, documentosLegales } from '@/lib/legalPowerpos';
+import { documentosLegales } from '@/lib/legalPowerpos';
+import DocumentoLegalVista, { SolicitudesDatos } from '@/components/legal/DocumentoLegalVista';
 
 function DocumentoLegal({ id, titulo, texto, datos }: { id: string; titulo: string; texto: string; datos: Record<string, any> }) {
-  const bloques = bloquesLegales(aplicarDatosLegales(texto, datos));
   return <section id={id} aria-labelledby={`${id}-titulo`} className="scroll-mt-6 space-y-4 border-t border-slate-600/50 pt-8">
     <h2 id={`${id}-titulo`} className="text-2xl font-bold">{titulo}</h2>
-    {bloques.map((b, i) => b.tipo === 'ul'
-      ? <ul key={i} className="list-disc pl-6 space-y-1 leading-relaxed">{b.items.map((t, j) => <li key={j}>{t}</li>)}</ul>
-      : b.tipo === 'h2' ? <h3 key={i} className="text-lg font-bold pt-2">{b.texto}</h3>
-      : b.tipo === 'h3' ? <h4 key={i} className="font-semibold">{b.texto}</h4>
-      : <p key={i} className="leading-relaxed">{b.texto}</p>)}
+    <DocumentoLegalVista texto={texto} datos={datos} />
   </section>;
 }
 
@@ -42,8 +38,7 @@ export default function LegalPage() {
         {documentos.map(([k, t]) => <DocumentoLegal key={k} id={k} titulo={t} texto={datos[k]} datos={datos} />)}
         <section id="derechos" className="scroll-mt-6 border-t border-slate-600/50 pt-8">
           <h2 className="text-xl font-bold">Solicitudes sobre tus datos</h2>
-          <p className="my-3">Para acceso, corrección, retiro de autorización o eliminación, describe tu solicitud al responsable. No adjuntes contraseñas ni documentos sensibles sin que se verifique su necesidad. Los datos sujetos a conservación legal no se borran automáticamente. Si eres cliente o trabajador de una empresa que usa PowerPOS, dirige tu solicitud a esa empresa.</p>
-          <a className="underline" href={`mailto:${datos.correo}?subject=Solicitud%20sobre%20mis%20datos%20personales`}>Contactar al responsable</a>
+          <SolicitudesDatos correo={datos.correo} />
         </section>
       </>}
   </main>;
