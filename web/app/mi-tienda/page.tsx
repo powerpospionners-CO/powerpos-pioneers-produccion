@@ -354,6 +354,41 @@ export default function MiTienda() {
                       />
                     </label>
                   </section>
+                  <section className={card}>
+                    <h2 className="text-xl font-bold">Cómo apareces en Google</h2>
+                    <p className="text-gray-400">
+                      Escribe lo que vendes y dónde, con las palabras que usarían tus clientes al buscar
+                      (ej. «Productos mexicanos y peruanos en La Dorada»). Si lo dejas vacío, se arma solo con
+                      tus categorías principales y tu ciudad de entrega. Tus preguntas frecuentes también se
+                      marcan para que Google las entienda.
+                    </p>
+                    <label className="block">
+                      Título para buscadores ({(config.tienda.seoTitulo || "").length}/70)
+                      <input
+                        maxLength={70}
+                        className={input}
+                        type="text"
+                        placeholder="Lo que vendes en tu ciudad | Nombre del negocio"
+                        value={config.tienda.seoTitulo || ""}
+                        onChange={(e) => cambiar("seoTitulo", e.target.value)}
+                      />
+                    </label>
+                    <label className="block">
+                      Descripción para buscadores ({(config.tienda.seoDescripcion || "").length}/160)
+                      <textarea
+                        maxLength={160}
+                        rows={3}
+                        className={input}
+                        placeholder="Si la dejas vacía se usa la descripción del negocio."
+                        value={config.tienda.seoDescripcion || ""}
+                        onChange={(e) => cambiar("seoDescripcion", e.target.value)}
+                      />
+                    </label>
+                    <p className="text-gray-400">
+                      Para salir en Google Maps y en búsquedas «cerca de mí», crea también tu Perfil de Empresa en
+                      Google con el enlace de tu tienda.
+                    </p>
+                  </section>
                   <HorariosAtencion
                     value={config.tienda.horarios || null}
                     anterior={config.tienda.horario || ""}

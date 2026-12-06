@@ -3,6 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const ts = require('typescript');
 
+function modulo(ruta, deps = {}) {
+  const m = { exports: {} };
+  const js = ts.transpileModule(fs.readFileSync(ruta, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  new Function('exports', 'require', js)(m.exports, (n) => deps[n]);
+  return m.exports;
+}
 function pagina(tienda) {
   const m = { exports: {} };
   const codigo = ts.transpileModule(fs.readFileSync('app/tienda/[slug]/page.tsx', 'utf8'), {
@@ -14,6 +20,7 @@ function pagina(tienda) {
     if (nombre === 'next/navigation') return { notFound() { throw Error('404'); } };
     if (nombre === './TiendaCliente') return { default: () => null };
     if (nombre.endsWith('/seoTienda')) return { slugPublico: () => true, jsonSeguro: (x) => JSON.stringify(x).replace(/</g, '\\u003c') };
+    if (nombre.endsWith('/seoContenido')) return modulo('lib/seoContenido.ts', { './comercioTienda': modulo('lib/comercioTienda.ts') });
     if (nombre.endsWith('/urlPublicaTienda')) return { urlPublicaTienda: async (slug) => `https://${slug}.powerpospioneers.com/` };
     return require(nombre);
   };
