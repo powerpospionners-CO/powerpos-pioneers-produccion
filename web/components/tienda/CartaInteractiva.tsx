@@ -1,4 +1,5 @@
 "use client";
+import { foto as fotoReducida } from "../../lib/fotos";
 import { useRef, useState } from "react";
 import Link from "next/link";
 import "./experiencia-tienda.css";
@@ -48,7 +49,7 @@ export default function CartaInteractiva<P extends ProductoCarta>({ productos, h
                   </button>
                   {p.description && <p className="carta-descripcion">{p.description}</p>}
                   <div className="carta-detalle" hidden={!abiertoAhora}>
-                    {p.image && <img src={p.image} alt={p.name} loading="lazy" decoding="async" />}
+                    {p.image && <img src={fotoReducida(p.image, 160)} alt={p.name} loading="lazy" decoding="async" />}
                     <div>
                       <button type="button" className="add-button" disabled={!p.disponible} onClick={() => onAgregar(p)}>{textoAgregar(p)}</button>
                       <Link href={href(p)} prefetch={false} className="carta-ver">Ver detalle →</Link>
@@ -61,7 +62,7 @@ export default function CartaInteractiva<P extends ProductoCarta>({ productos, h
         </section>
       ))}
       <div ref={foto} className={`carta-flotante${vista?.image ? " carta-flotante-visible" : ""}`} aria-hidden="true">
-        {vista?.image && <img key={vista.id} src={vista.image} alt="" />}
+        {vista?.image && <img key={vista.id} src={fotoReducida(vista.image, 800)} alt="" />}
         {vista && <span>{vista.name}</span>}
       </div>
     </div>

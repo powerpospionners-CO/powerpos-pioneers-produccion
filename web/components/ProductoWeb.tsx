@@ -1,4 +1,5 @@
 "use client";
+import { foto as fotoReducida } from "../lib/fotos";
 import { useState } from "react";
 import Link from "next/link";
 import type { ProductoPublico, ResenaProducto } from "../lib/tiendaPublica";
@@ -53,7 +54,7 @@ export default function ProductoWeb({
         <div>
           <div className="product-page-photo">
             {imagenActual ? (
-              <img src={imagenActual} alt={producto.nombre} />
+              <img src={fotoReducida(imagenActual, 800)} alt={producto.nombre} />
             ) : (
               <p>Imagen no disponible</p>
             )}
@@ -68,7 +69,7 @@ export default function ProductoWeb({
                   aria-label={`Ver foto ${i + 1} de ${producto.nombre}`}
                   aria-pressed={foto === i}
                 >
-                  <img src={src} alt="" />
+                  <img src={fotoReducida(src, 160)} alt="" loading="lazy" decoding="async" />
                 </button>
               ))}
             </div>

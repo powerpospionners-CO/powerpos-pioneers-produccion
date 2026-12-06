@@ -8,7 +8,7 @@ import { EmpresaService } from './empresa.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
-import { directorioUploads, extensionImagen } from '../storage/uploads';
+import { directorioUploads, extensionImagen, verificarImagenSubida } from '../storage/uploads';
 import { analizarLogo } from './paleta-logo';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -95,7 +95,9 @@ export class EmpresaController {
     },
     limits: { fileSize: 8 * 1024 * 1024 },
   }))
-  subirImagenAnuncio(@UploadedFile() file: Express.Multer.File) {
+  async subirImagenAnuncio(@UploadedFile() file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('Selecciona una imagen');
+    await verificarImagenSubida(file.path);
     const baseUrl = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
     return { imagen: `${baseUrl}/uploads/anuncios/${file.filename}` };
   }

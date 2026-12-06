@@ -1,4 +1,5 @@
 "use client";
+import { foto } from "../../lib/fotos";
 import { useEffect, useState } from "react";
 import "./experiencia-tienda.css";
 
@@ -44,7 +45,7 @@ export default function PantallaCarga({ clave, logo, nombre }: { clave: string; 
       <span className="pc-mitad pc-arriba" />
       <span className="pc-mitad pc-abajo" />
       <div className="pc-centro">
-        {logo ? <img src={logo} alt="" /> : <strong className="pc-nombre">{nombre}</strong>}
+        {logo ? <img src={foto(logo, 400)} alt="" /> : <strong className="pc-nombre">{nombre}</strong>}
         <span className="pc-cuenta">{String(cuenta).padStart(3, "0")}<small>%</small></span>
         <span className="pc-barra"><i style={{ transform: `scaleX(${cuenta / 100})` }} /></span>
       </div>

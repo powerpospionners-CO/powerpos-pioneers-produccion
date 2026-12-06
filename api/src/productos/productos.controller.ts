@@ -11,7 +11,7 @@ import { ProductosService } from './productos.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
-import { directorioUploads, extensionImagen } from '../storage/uploads';
+import { directorioUploads, extensionImagen, verificarImagenSubida } from '../storage/uploads';
 import { OrigenesService, agregarOrigen } from './origenes.service';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -107,6 +107,7 @@ export class ProductosController {
     if (!file) throw new BadRequestException('No se recibió ninguna imagen');
     const baseUrl = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
     const imagen = `${baseUrl}/uploads/productos/${file.filename}`;
+    if (referenciaId === undefined) await verificarImagenSubida(file.path);
     if (referenciaId !== undefined) {
       try {
         if (!this.referencias) throw new BadRequestException('Referencias no disponibles');

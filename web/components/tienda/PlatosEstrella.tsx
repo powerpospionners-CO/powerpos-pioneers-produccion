@@ -1,4 +1,5 @@
 "use client";
+import { foto } from "../../lib/fotos";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { ProductoPublico } from "../../lib/tiendaPublica";
@@ -73,7 +74,7 @@ export default function PlatosEstrella({ productos, productosHref }: { productos
             </div>
             <div className="ps-foto">
               <span className="ps-halo" aria-hidden="true" />
-              {p.imagen ? <img src={p.imagen} alt={p.nombre} loading="lazy" decoding="async" /> : <span className="ps-sin-foto" aria-hidden="true">{p.nombre.slice(0, 1)}</span>}
+              {p.imagen ? <img src={foto(p.imagen, 400)} alt={p.nombre} loading="lazy" decoding="async" /> : <span className="ps-sin-foto" aria-hidden="true">{p.nombre.slice(0, 1)}</span>}
             </div>
           </li>
         ))}
