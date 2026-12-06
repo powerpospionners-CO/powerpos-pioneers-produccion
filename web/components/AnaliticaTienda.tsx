@@ -31,6 +31,8 @@ export default function AnaliticaTienda({
   const { ga, pixel } = idsAnalitica({ googleAnalyticsId, metaPixelId });
   const clave = `analitica:v2:${slug}:${ga}:${pixel}`;
   const [medible, setMedible] = useState(false);
+  // La tienda solo ejecuta scripts firmados: los de medición usan la misma firma que los de Next.
+  const [nonce] = useState(() => typeof document === "undefined" ? undefined : document.querySelector<HTMLScriptElement>("script[nonce]")?.nonce || undefined);
   const [decision, setDecision] = useState<"si" | "no" | "pendiente" | null>(
     null,
   );
@@ -77,14 +79,15 @@ export default function AnaliticaTienda({
           <Script
             src={`https://www.googletagmanager.com/gtag/js?id=${ga}`}
             strategy="afterInteractive"
+            nonce={nonce}
           />
-          <Script id="analitica-ga" strategy="afterInteractive">
+          <Script id="analitica-ga" strategy="afterInteractive" nonce={nonce}>
             {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${ga}',{page_location:window.location.origin+window.location.pathname,page_referrer:document.referrer.split(/[?#]/)[0]});`}
           </Script>
         </>
       )}
       {decision === "si" && pixel && (
-        <Script id="analitica-pixel" strategy="afterInteractive">
+        <Script id="analitica-pixel" strategy="afterInteractive" nonce={nonce}>
           {`!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('set','autoConfig',false,'${pixel}');fbq('init','${pixel}');fbq('track','PageView');`}
         </Script>
       )}
