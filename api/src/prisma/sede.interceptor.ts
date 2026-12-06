@@ -21,6 +21,8 @@ export class SedeInterceptor implements NestInterceptor {
     // Liveness no depende de la base. Readiness comprueba sus dependencias
     // dentro del controlador y convierte los fallos en HTTP 503.
     if (salud) return next.handle();
+    // Fotos reducidas (/img): solo leen archivos del disco, no tocan ninguna base de datos.
+    if (/^\/img\//.test(ruta) && ['GET', 'HEAD'].includes(req.method)) return next.handle();
     const write =
       !salud && !Reflect.getMetadata(SSE_METADATA,context.getHandler()) &&
       (!this.prisma.aislamientoActivo || !['GET','HEAD','OPTIONS'].includes(req.method));
