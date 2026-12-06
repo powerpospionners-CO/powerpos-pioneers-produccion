@@ -11,7 +11,8 @@ export class ClientesController {
   constructor(private readonly clientesService: ClientesService) {}
 
   @Get()
-  listar(@Request() req: any, @Query('busqueda') busqueda?: string, @Query('incluirInactivos') incluirInactivos?: string) {
+  async listar(@Request() req: any, @Query('busqueda') busqueda?: string, @Query('incluirInactivos') incluirInactivos?: string) {
+    await this.clientesService.prepararEvidencias(req.user.empresaId);
     return this.clientesService.listar(req.user.empresaId, busqueda, incluirInactivos === 'true');
   }
 

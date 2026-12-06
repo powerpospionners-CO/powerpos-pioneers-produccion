@@ -10,13 +10,14 @@ import {
 import { PedidosPublicosGuard } from './pedidos-publicos.guard';
 import { BoldService } from './bold.service';
 import { TiendaRegistros } from './tienda-registros';
+import { AceptacionesTienda } from './aceptaciones';
 import { TiendaExtrasService } from './tienda-extras.service';
 import { TiendaExperienciaService } from './tienda-experiencia.service';
 import { LimitePublicoGuard } from './limite-publico.guard';
 import { CampanasService } from './campanas.service';
 @Module({
   imports: [PedidosModule, ProductosModule],
-  providers: [TiendaService, BoldService, RolesGuard, PedidosPublicosGuard, TiendaRegistros, TiendaExtrasService, TiendaExperienciaService, LimitePublicoGuard, CampanasService],
+  providers: [TiendaService, BoldService, RolesGuard, PedidosPublicosGuard, TiendaRegistros, AceptacionesTienda, TiendaExtrasService, TiendaExperienciaService, LimitePublicoGuard, CampanasService],
   controllers: [TiendaAdminController, TiendaPublicaController],
 })
 export class TiendaModule {}

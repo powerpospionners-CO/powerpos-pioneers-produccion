@@ -5,8 +5,10 @@ import {
   HttpException,
   Injectable,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
+import { AceptacionesTienda, exigirAceptaciones, identidadTienda, Origen, politicasVigentesTienda } from './aceptaciones';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -16,7 +18,6 @@ import {
   ahoraColombia,
   Cupon,
   descuentoCupon,
-  exigirConsentimiento,
   normalizarCodigo,
   normalizarCorreo,
   normalizarTelefono,
@@ -79,7 +80,15 @@ export class TiendaExtrasService {
     private readonly prisma: PrismaService,
     private readonly registros: TiendaRegistros,
     private readonly notificaciones: NotificacionesService,
+    @Optional() private readonly aceptaciones?: AceptacionesTienda,
   ) {}
+
+  // Textos vigentes de la tienda y su copia conservada antes de registrar una aceptación.
+  private async vigentes(e: any, t: any) {
+    const v = politicasVigentesTienda(t.politicas, identidadTienda(e, t));
+    if (this.aceptaciones) await this.aceptaciones.guardarTextos(e.id, v);
+    return v;
+  }
 
   private async tienda(slug: string) {
     const e = await this.prisma.empresa.findUnique({ where: { tiendaSlug: slug } });
@@ -192,7 +201,7 @@ export class TiendaExtrasService {
       motivo: d.motivo || '',
     };
   }
-  async reservar(slug: string, body: any) {
+  async reservar(slug: string, body: any, origen: Origen = {}) {
     const { e, t } = await this.tienda(slug);
     if (!t.reservasHabilitadas)
       throw new BadRequestException('Esta tienda no recibe reservas en línea');
@@ -213,10 +222,12 @@ export class TiendaExtrasService {
         'Ya tienes reservas pendientes de confirmar. Contacta a la tienda.',
       );
     try {
+      const politicas = await this.vigentes(e, t);
       const r = await this.registros.crear(e.id, 'RESERVA', clave, d, {
         estado: 'PENDIENTE',
         referenciaId: indice,
       });
+      if (this.aceptaciones) await this.aceptaciones.registrar(e.id, { formulario: 'reserva', referenciaTipo: 'RESERVA', referenciaId: r.id, politicas, origen });
       return this.vistaReserva(r, d);
     } catch (err) {
       if (err?.code === 'P2002') {
@@ -297,11 +308,11 @@ export class TiendaExtrasService {
       throw new BadRequestException('Escribe un correo o un número de WhatsApp');
     return { correo, whatsapp, clave: correo ? `correo:${correo}` : `tel:${whatsapp}` };
   }
-  async suscribir(slug: string, body: any) {
+  async suscribir(slug: string, body: any, origen: Origen = {}) {
     const { e, t } = await this.tienda(slug);
     if (!t.boletinHabilitado) throw new BadRequestException('Esta tienda no tiene boletín activo');
     rechazarBot(body);
-    exigirConsentimiento(body);
+    exigirAceptaciones(body);
     const { correo, whatsapp, clave } = this.canal(body);
     const datos: Suscriptor = {
       nombre: texto(body.nombre ?? '', 'Nombre', 100),
@@ -310,14 +321,18 @@ export class TiendaExtrasService {
       consentimientoEn: new Date().toISOString(),
     };
     const indice = indiceCiego(e.id, 'SUSCRIPTOR', clave);
+    const politicas = await this.vigentes(e, t);
     const previo = await this.registros.buscar(e.id, 'SUSCRIPTOR', indice);
+    let id = previo?.id;
     if (previo) await this.registros.actualizar(previo, { datos, estado: 'ACTIVO' });
     else
       try {
-        await this.registros.crear(e.id, 'SUSCRIPTOR', indice, datos);
+        id = (await this.registros.crear(e.id, 'SUSCRIPTOR', indice, datos)).id;
       } catch (err) {
         if (err?.code !== 'P2002') throw err;
+        id = (await this.registros.buscar(e.id, 'SUSCRIPTOR', indice))?.id;
       }
+    if (this.aceptaciones && id) await this.aceptaciones.registrar(e.id, { formulario: 'boletin', referenciaTipo: 'SUSCRIPTOR', referenciaId: id, politicas, origen });
     // Misma respuesta si ya existía: no revela quién está suscrito.
     return { ok: true };
   }
@@ -371,14 +386,15 @@ export class TiendaExtrasService {
     if (!x) throw new UnauthorizedException('Tu sesión venció. Vuelve a ingresar.');
     return { e, t, ...x };
   }
-  async registrar(slug: string, body: any) {
-    const { e } = await this.habilitadas(slug);
+  async registrar(slug: string, body: any, origen: Origen = {}) {
+    const { e, t } = await this.habilitadas(slug);
     rechazarBot(body);
-    exigirConsentimiento(body);
+    exigirAceptaciones(body);
     const correo = normalizarCorreo(body?.correo);
     if (!correo) throw new BadRequestException('Correo inválido');
-    const telefono = normalizarTelefono(body?.telefono);
-    if (!telefono) throw new BadRequestException('Teléfono inválido');
+    // Opcional: la cuenta solo necesita nombre, correo y contraseña; el pedido pide el teléfono.
+    const telefono = body?.telefono === undefined || body?.telefono === null || body?.telefono === '' ? '' : normalizarTelefono(body.telefono);
+    if (body?.telefono && !telefono) throw new BadRequestException('Teléfono inválido');
     const nombre = texto(body?.nombre, 'Nombre', 100, true);
     const contrasena = validarContrasena(body?.contrasena);
     const clave = indiceCiego(e.id, 'CLIENTE', correo);
@@ -395,7 +411,9 @@ export class TiendaExtrasService {
       consentimientoEn: new Date().toISOString(),
     };
     try {
+      const politicas = await this.vigentes(e, t);
       const r = await this.registros.crear(e.id, 'CLIENTE', clave, d);
+      if (this.aceptaciones) await this.aceptaciones.registrar(e.id, { formulario: 'cuenta', referenciaTipo: 'CLIENTE_WEB', referenciaId: r.id, politicas, origen });
       return this.sesion(slug, r, d);
     } catch (err) {
       if (err?.code === 'P2002')
@@ -440,8 +458,9 @@ export class TiendaExtrasService {
   }
   async actualizarPerfil(slug: string, autorizacion: unknown, body: any) {
     const { r, c } = await this.cliente(slug, autorizacion);
-    const telefono = normalizarTelefono(body?.telefono);
-    if (!telefono) throw new BadRequestException('Teléfono inválido');
+    // Opcional: la cuenta solo necesita nombre, correo y contraseña; el pedido pide el teléfono.
+    const telefono = body?.telefono === undefined || body?.telefono === null || body?.telefono === '' ? '' : normalizarTelefono(body.telefono);
+    if (body?.telefono && !telefono) throw new BadRequestException('Teléfono inválido');
     const d = { ...c, nombre: texto(body?.nombre, 'Nombre', 100, true), telefono };
     await this.registros.actualizar(r, { datos: d });
     return { nombre: d.nombre, correo: d.correo, telefono: d.telefono };

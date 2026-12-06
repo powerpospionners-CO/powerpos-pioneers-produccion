@@ -1,5 +1,6 @@
 "use client";
 import CodigoDistribuidor from "../../../components/CodigoDistribuidor";
+import CasillasLegales, { casillasVacias } from "../../../components/legal/CasillasLegales";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { BoldCheckout } from "./BoldCheckout";
 import {
@@ -36,17 +37,19 @@ export function PedidoTienda({
   slug,
   items,
   mesa = null,
-  politicasHref,
+  terminosHref,
+  privacidadHref,
   onRecibido,
 }: {
   tienda: TiendaPublica;
   slug: string;
   items: { id: number; price: number; quantity: number; disponible: boolean; opciones?: OpcionesLinea }[];
   mesa?: { numero: number; token: string } | null;
-  politicasHref?: string;
+  terminosHref: string;
+  privacidadHref: string;
   onRecibido: () => void;
 }) {
-  const [consentimientoPedido, setConsentimientoPedido] = useState(false);
+  const [casillas, setCasillas] = useState(casillasVacias);
   const [form, setForm] = useState({
     nombre: "",
     telefono: "",
@@ -189,7 +192,7 @@ export function PedidoTienda({
     setError("");
     const body = JSON.stringify({
       ...form,
-      consentimientoPedido,
+      ...casillas,
       ...(tipoEntrega === "DOMICILIO" ? { ciudad: zona?.ciudad || undefined } : { direccion: undefined, zona: undefined, ciudad: undefined }),
       entrega: tipoEntrega,
       ...(mesa ? { mesa } : {}),
@@ -602,20 +605,14 @@ export function PedidoTienda({
         {tipoEntrega === "DOMICILIO" && subtotal < tienda.config.minimo && (
           <p>Pedido mínimo para domicilio: {dinero(tienda.config.minimo)}</p>
         )}
-        <label>
-          <input type="checkbox" required checked={consentimientoPedido} onChange={e => setConsentimientoPedido(e.target.checked)} /> Autorizo a {tienda.nombre} a usar
-          estos datos para atender y entregar este pedido
-          {politicasHref ? (
-            <>
-              {" "}
-              y acepto sus{" "}
-              <a href={politicasHref} target="_blank" rel="noopener noreferrer">
-                políticas de compra
-              </a>
-            </>
-          ) : null}
-          . Esta autorización no incluye publicidad.
-        </label>
+        <CasillasLegales
+          valor={casillas}
+          onChange={setCasillas}
+          terminosHref={terminosHref}
+          privacidadHref={privacidadHref}
+          responsable={tienda.legal?.razonSocial || tienda.nombre}
+          finalidad="atender, cobrar y entregar este pedido (no incluye publicidad)"
+        />
         <p>
           {form.metodoPago === "TARJETA"
             ? "Al enviar el pedido podrás pagar con Bold. El pago se confirmará automáticamente y la tienda revisará tu pedido."

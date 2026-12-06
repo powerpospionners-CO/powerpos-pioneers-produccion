@@ -14,6 +14,7 @@ import HorariosAtencion from "./HorariosAtencion";
 import CoberturaEntrega from "./CoberturaEntrega";
 import ContenidoWeb from "./ContenidoWeb";
 import ComercioWeb from "./ComercioWeb";
+import RegistroAceptaciones from "@/components/tienda/RegistroAceptaciones";
 import FuncionesTienda from "./FuncionesTienda";
 import ExperienciaTienda from "./ExperienciaTienda";
 import CampanasCorreo from "./CampanasCorreo";
@@ -399,6 +400,7 @@ export default function MiTienda() {
                     {!categorias.length && <p>Crea tus categorías en Productos para personalizar sus imágenes.</p>}
                   </section>
                   <ComercioWeb config={config.tienda} busy={busy} onChange={cambiar} onBusy={setBusy} onMensaje={setMensaje} onError={setError} />
+                  <RegistroAceptaciones />
                   <FuncionesTienda config={config.tienda} busy={busy} onChange={cambiar} />
                   {config.tienda.boletinHabilitado && <CampanasCorreo />}
                   <ExperienciaTienda canalesAvisos={config.canalesAvisos} config={config.tienda} busy={busy} nombre={config.tienda.titulo || "Mi tienda"} onChange={cambiar} />

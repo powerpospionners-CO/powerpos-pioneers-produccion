@@ -23,6 +23,7 @@ import { TiendaExtrasService } from './tienda-extras.service';
 import { TiendaExperienciaService } from './tienda-experiencia.service';
 import { LimitePublico, LimitePublicoGuard } from './limite-publico.guard';
 import { CampanasService } from './campanas.service';
+import { AceptacionesTienda, exigirAceptaciones, origenDe } from './aceptaciones';
 
 @Controller('tiendas')
 export class TiendaPublicaController {
@@ -60,9 +61,9 @@ export class TiendaPublicaController {
   }
   @Post(':slug/pedidos')
   @UseGuards(PedidosPublicosGuard)
-  pedir(@Param('slug') slug: string, @Body() body: any, @Headers('authorization') auth?: string) {
-    if (body?.consentimientoPedido !== true) throw new BadRequestException('Debes autorizar los datos necesarios y aceptar las condiciones del pedido');
-    return this.service.solicitar(slug, body, auth);
+  pedir(@Param('slug') slug: string, @Body() body: any, @Headers('authorization') auth?: string, @Request() req?: any) {
+    exigirAceptaciones(body);
+    return this.service.solicitar(slug, body, auth, origenDe(req));
   }
   @Post(':slug/cupones/validar')
   @HttpCode(200)
@@ -74,8 +75,8 @@ export class TiendaPublicaController {
   @Post(':slug/reservas')
   @UseGuards(LimitePublicoGuard)
   @LimitePublico('reserva', 5)
-  reservar(@Param('slug') slug: string, @Body() body: any) {
-    return this.extras.reservar(slug, body);
+  reservar(@Param('slug') slug: string, @Body() body: any, @Request() req?: any) {
+    return this.extras.reservar(slug, body, origenDe(req));
   }
   @Get(':slug/reservas/:id')
   @UseGuards(LimitePublicoGuard)
@@ -87,8 +88,8 @@ export class TiendaPublicaController {
   @HttpCode(200)
   @UseGuards(LimitePublicoGuard)
   @LimitePublico('boletin', 5)
-  suscribir(@Param('slug') slug: string, @Body() body: any) {
-    return this.extras.suscribir(slug, body);
+  suscribir(@Param('slug') slug: string, @Body() body: any, @Request() req?: any) {
+    return this.extras.suscribir(slug, body, origenDe(req));
   }
   @Post(':slug/boletin/baja')
   @HttpCode(200)
@@ -100,8 +101,8 @@ export class TiendaPublicaController {
   @Post(':slug/cuenta/registro')
   @UseGuards(LimitePublicoGuard)
   @LimitePublico('cuenta-registro', 5, 3600000)
-  registrar(@Param('slug') slug: string, @Body() body: any) {
-    return this.extras.registrar(slug, body);
+  registrar(@Param('slug') slug: string, @Body() body: any, @Request() req?: any) {
+    return this.extras.registrar(slug, body, origenDe(req));
   }
   @Post(':slug/cuenta/ingresar')
   @HttpCode(200)
@@ -180,7 +181,14 @@ export class TiendaAdminController {
   @Get('resumen')
   @Roles('ADMIN_EMPRESA','GERENTE','CAJERO')
   resumen(@Request() req:any){return this.service.resumen(req.user);}
-  constructor(private service: TiendaService, private bold: BoldService, private extras: TiendaExtrasService, private experiencia: TiendaExperienciaService, private campanas: CampanasService) {}
+  constructor(private service: TiendaService, private bold: BoldService, private extras: TiendaExtrasService, private experiencia: TiendaExperienciaService, private campanas: CampanasService, private aceptaciones: AceptacionesTienda) {}
+  // Evidencia de aceptaciones: solo el administrador de la empresa; descifra IP y navegador.
+  @Get('aceptaciones')
+  @Roles('ADMIN_EMPRESA')
+  listarAceptaciones(@Request() req: any, @Query('limite') limite?: string) { return this.aceptaciones.listar(req.user.empresaId, Number(limite) || 1000); }
+  @Get('aceptaciones/textos/:huella')
+  @Roles('ADMIN_EMPRESA')
+  textoAceptado(@Request() req: any, @Param('huella') huella: string) { return this.aceptaciones.texto(req.user.empresaId, huella); }
   @Get('mesas')
   @Roles('ADMIN_EMPRESA', 'GERENTE')
   mesas(@Request() req: any) { return this.experiencia.mesas(req.user); }

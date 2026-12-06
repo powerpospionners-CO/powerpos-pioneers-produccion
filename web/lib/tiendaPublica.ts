@@ -52,6 +52,8 @@ export type TiendaPublica = {
       privacidad: string;
       terminos?: string;
     };
+    /** Documentos que la tienda no ha escrito y se muestran con el texto base de la plataforma. */
+    politicasBase?: ("terminos" | "privacidad")[];
     razonSocial?: string;
     mostrarNit?: boolean;
     correoPublico?: string;

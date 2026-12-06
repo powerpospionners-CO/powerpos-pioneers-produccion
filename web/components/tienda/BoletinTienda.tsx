@@ -2,18 +2,21 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { solicitarTienda } from "../../lib/tiendaPublica";
 import CampoTrampa from "./CampoTrampa";
+import CasillasLegales, { casillasVacias } from "../legal/CasillasLegales";
 
 export default function BoletinTienda({
   slug,
   nombreTienda,
+  terminosHref,
   privacidadHref,
 }: {
   slug: string;
   nombreTienda: string;
-  privacidadHref?: string;
+  terminosHref: string;
+  privacidadHref: string;
 }) {
   const [contacto, setContacto] = useState(""),
-    [acepta, setAcepta] = useState(false),
+    [casillas, setCasillas] = useState(casillasVacias),
     [trampa, setTrampa] = useState(""),
     [baja, setBaja] = useState(false),
     [mensaje, setMensaje] = useState(""),
@@ -38,11 +41,11 @@ export default function BoletinTienda({
     try {
       await solicitarTienda(`/tiendas/${encodeURIComponent(slug)}/boletin${baja ? "/baja" : ""}`, {
         method: "POST",
-        body: JSON.stringify({ ...canal, sitio: trampa, ...(baja ? {} : { consentimiento: acepta }) }),
+        body: JSON.stringify({ ...canal, sitio: trampa, ...(baja ? {} : casillas) }),
       });
       setMensaje(baja ? "Listo. Ya no recibirás novedades." : "¡Gracias! Te contaremos nuestras novedades.");
       setContacto("");
-      setAcepta(false);
+      setCasillas(casillasVacias);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo completar la solicitud");
     } finally {
@@ -58,18 +61,14 @@ export default function BoletinTienda({
       </label>
       <CampoTrampa valor={trampa} onChange={setTrampa} />
       {!baja && (
-        <label className="store-check">
-          <input type="checkbox" required checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
-          <span>
-            Acepto recibir novedades de {nombreTienda}
-            {privacidadHref ? (
-              <>
-                {" "}y su <a href={privacidadHref}>política de privacidad</a>
-              </>
-            ) : null}
-            .
-          </span>
-        </label>
+        <CasillasLegales
+          valor={casillas}
+          onChange={setCasillas}
+          terminosHref={terminosHref}
+          privacidadHref={privacidadHref}
+          responsable={nombreTienda}
+          finalidad="enviarme novedades y promociones por el correo o WhatsApp que indiqué; puedo darme de baja cuando quiera"
+        />
       )}
       <button className="button primary" disabled={busy}>
         {busy ? "Enviando…" : baja ? "Darme de baja" : "Suscribirme"}

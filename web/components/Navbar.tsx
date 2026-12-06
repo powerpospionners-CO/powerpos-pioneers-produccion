@@ -1,4 +1,5 @@
 'use client';
+import AceptacionPlataforma from './legal/AceptacionPlataforma';
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { useRouter, usePathname } from 'next/navigation';
@@ -167,5 +168,5 @@ export default function Navbar() {
 
   const handleLogout = async () => { if ((usuario as any)?.soporte) { salirDeSoporte(); return; } try { await api.post('/actividad/salir', {}, { timeout: 1500 }); } catch {} finally { logout(); irALoginGenerico(router); } };
 
-  return <><BannerSoporte /><NavegacionPanel items={itemsVisibles} pathname={pathname} empresa={usuario?.empresa || 'PowerPOS'} logo={logoEmpresa} nombre={usuario?.nombre || 'Mi cuenta'} rol={usuario?.rol || ''} claro={tema === 'claro'} cambiarTema={cambiarTema} salir={handleLogout} pendientes={pendientesWeb} reservas={reservasWeb.pendientes} /></>;
+  return <><BannerSoporte /><AceptacionPlataforma rol={usuario?.rol || ''} soporte={!!(usuario as any)?.soporte} salir={handleLogout} /><NavegacionPanel items={itemsVisibles} pathname={pathname} empresa={usuario?.empresa || 'PowerPOS'} logo={logoEmpresa} nombre={usuario?.nombre || 'Mi cuenta'} rol={usuario?.rol || ''} claro={tema === 'claro'} cambiarTema={cambiarTema} salir={handleLogout} pendientes={pendientesWeb} reservas={reservasWeb.pendientes} /></>;
 }

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { solicitarTienda } from "../../lib/tiendaPublica";
 import { encabezadoCuenta, guardarToken, leerToken } from "../../lib/cuentaTienda";
 import CampoTrampa from "./CampoTrampa";
+import CasillasLegales, { casillasVacias } from "../legal/CasillasLegales";
 
 export type ItemCuenta = {
   productoId: number;
@@ -37,6 +38,7 @@ export default function CuentaTienda({
   nombreTienda,
   habilitadas,
   inicioHref,
+  terminosHref,
   privacidadHref,
   onRepetir,
   productos = [],
@@ -47,7 +49,8 @@ export default function CuentaTienda({
   nombreTienda: string;
   habilitadas: boolean;
   inicioHref: string;
-  privacidadHref?: string;
+  terminosHref: string;
+  privacidadHref: string;
   onRepetir: (items: Item[]) => void;
   productos?: { id: number; nombre: string }[];
   productoHref?: (id: number) => string;
@@ -57,7 +60,7 @@ export default function CuentaTienda({
   const [modo, setModo] = useState<Modo>("ingresar"),
     [perfil, setPerfil] = useState<Perfil | null>(null),
     [form, setForm] = useState({ nombre: "", correo: "", telefono: "", contrasena: "", codigo: "", nueva: "" }),
-    [acepta, setAcepta] = useState(false),
+    [casillas, setCasillas] = useState(casillasVacias),
     [trampa, setTrampa] = useState(""),
     [edicion, setEdicion] = useState({ nombre: "", telefono: "" }),
     [claves, setClaves] = useState({ actual: "", nueva: "" }),
@@ -124,7 +127,7 @@ export default function CuentaTienda({
     void ejecutar(async () => {
       if (modo === "ingresar") await entrar(await post("/ingresar", { correo: form.correo, contrasena: form.contrasena }));
       if (modo === "registro")
-        await entrar(await post("/registro", { nombre: form.nombre, correo: form.correo, telefono: form.telefono, contrasena: form.contrasena, consentimiento: acepta, sitio: trampa }));
+        await entrar(await post("/registro", { nombre: form.nombre, correo: form.correo, telefono: form.telefono || undefined, contrasena: form.contrasena, ...casillas, sitio: trampa }));
       if (modo === "olvido") {
         await post("/codigo", { correo: form.correo });
         setModo("restablecer");
@@ -238,7 +241,7 @@ export default function CuentaTienda({
         <form className="store-form" onSubmit={(e) => { e.preventDefault(); void ejecutar(async () => { await solicitarTienda(base, { method: "PATCH", body: JSON.stringify(edicion), headers: encabezadoCuenta(slug) }); await cargar(); setMensaje("Datos actualizados."); }); }}>
           <fieldset disabled={busy}>
             <label>Nombre<input required maxLength={100} value={edicion.nombre} onChange={(e) => setEdicion({ ...edicion, nombre: e.target.value })} /></label>
-            <label>Teléfono<input required type="tel" maxLength={20} value={edicion.telefono} onChange={(e) => setEdicion({ ...edicion, telefono: e.target.value })} /></label>
+            <label>Teléfono (opcional)<input type="tel" maxLength={20} value={edicion.telefono} onChange={(e) => setEdicion({ ...edicion, telefono: e.target.value })} /></label>
             <p className="store-form-help">Correo: {perfil.cliente.correo}</p>
             <button className="button primary">Guardar datos</button>
           </fieldset>
@@ -284,7 +287,7 @@ export default function CuentaTienda({
           )}
           <label>Correo<input required type="email" maxLength={200} autoComplete="email" value={form.correo} onChange={(e) => setForm({ ...form, correo: e.target.value })} /></label>
           {modo === "registro" && (
-            <label>Teléfono<input required type="tel" maxLength={20} autoComplete="tel" value={form.telefono} onChange={(e) => setForm({ ...form, telefono: e.target.value })} /></label>
+            <label>Teléfono (opcional, para tus pedidos)<input type="tel" maxLength={20} autoComplete="tel" value={form.telefono} onChange={(e) => setForm({ ...form, telefono: e.target.value })} /></label>
           )}
           {(modo === "ingresar" || modo === "registro") && (
             <label>
@@ -302,18 +305,14 @@ export default function CuentaTienda({
             <>
               <p className="store-form-help">Mínimo 10 caracteres, con letras y números.</p>
               <CampoTrampa valor={trampa} onChange={setTrampa} />
-              <label className="store-check">
-                <input type="checkbox" required checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
-                <span>
-                  Autorizo a {nombreTienda} a guardar mis datos para gestionar mi cuenta y mis pedidos
-                  {privacidadHref ? (
-                    <>
-                      {" "}según su <a href={privacidadHref} target="_blank" rel="noopener noreferrer">política de privacidad</a>
-                    </>
-                  ) : null}
-                  .
-                </span>
-              </label>
+              <CasillasLegales
+                valor={casillas}
+                onChange={setCasillas}
+                terminosHref={terminosHref}
+                privacidadHref={privacidadHref}
+                responsable={nombreTienda}
+                finalidad="crear y gestionar mi cuenta y mis pedidos"
+              />
             </>
           )}
           {error && <p role="alert" className="error">{error}</p>}

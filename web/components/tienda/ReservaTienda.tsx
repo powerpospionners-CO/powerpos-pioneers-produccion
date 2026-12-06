@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { solicitarTienda } from "../../lib/tiendaPublica";
 import { claveEnvio } from "../../lib/cuentaTienda";
 import CampoTrampa from "./CampoTrampa";
+import CasillasLegales, { casillasVacias } from "../legal/CasillasLegales";
 
 type Estado = {
   id: string;
@@ -29,6 +30,7 @@ export default function ReservaTienda({
   habilitadas,
   maxPersonas = 10,
   diasMax = 30,
+  terminosHref,
   privacidadHref,
   avisosWhatsapp = false,
 }: {
@@ -37,14 +39,15 @@ export default function ReservaTienda({
   habilitadas: boolean;
   maxPersonas?: number;
   diasMax?: number;
-  privacidadHref?: string;
+  terminosHref: string;
+  privacidadHref: string;
   avisosWhatsapp?: boolean;
 }) {
   const ruta = `/tiendas/${encodeURIComponent(slug)}/reservas`;
   const recordada = `reserva:${slug}`;
   const [form, setForm] = useState({ nombre: "", telefono: "", correo: "", fecha: "", hora: "", personas: 2, nota: "" });
   const [trampa, setTrampa] = useState(""),
-    [acepta, setAcepta] = useState(false),
+    [casillas, setCasillas] = useState(casillasVacias),
     [aviso, setAviso] = useState(false),
     [estado, setEstado] = useState<Estado | null>(null),
     [error, setError] = useState(""),
@@ -79,7 +82,7 @@ export default function ReservaTienda({
     if (busy) return;
     setBusy(true);
     setError("");
-    const body = JSON.stringify({ ...form, correo: form.correo || undefined, consentimiento: acepta, sitio: trampa, ...(aviso ? { avisosWhatsapp: true } : {}) });
+    const body = JSON.stringify({ ...form, correo: form.correo || undefined, ...casillas, sitio: trampa, ...(aviso ? { avisosWhatsapp: true } : {}) });
     clave.current = claveEnvio(clave.current, body);
     try {
       const r = await solicitarTienda<Estado>(ruta, {
@@ -173,18 +176,14 @@ export default function ReservaTienda({
                 <span>Quiero recibir por WhatsApp la confirmación y un recordatorio el día anterior</span>
               </label>
             )}
-            <label className="store-check">
-              <input type="checkbox" required checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
-              <span>
-                Autorizo a {nombreTienda} a usar estos datos para gestionar mi reserva
-                {privacidadHref ? (
-                  <>
-                    {" "}según su <a href={privacidadHref} target="_blank" rel="noopener noreferrer">política de privacidad</a>
-                  </>
-                ) : null}
-                .
-              </span>
-            </label>
+            <CasillasLegales
+              valor={casillas}
+              onChange={setCasillas}
+              terminosHref={terminosHref}
+              privacidadHref={privacidadHref}
+              responsable={nombreTienda}
+              finalidad="gestionar y confirmar mi reserva"
+            />
             {error && <p role="alert" className="error">{error}</p>}
             <button className="button primary">{busy ? "Enviando…" : "Solicitar reserva"}</button>
             <p className="store-form-help">La reserva queda pendiente hasta que la tienda la confirme.</p>

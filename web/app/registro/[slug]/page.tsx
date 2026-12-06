@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { User, Phone, IdCard, Mail, MapPin, Cake, CheckCircle2, AlertCircle } from "lucide-react";
+import { User, Phone, IdCard, Mail, Cake, CheckCircle2, AlertCircle } from "lucide-react";
+import CasillasLegales, { casillasVacias } from "@/components/legal/CasillasLegales";
+import { bloquesLegales } from "@/lib/legalPowerpos";
 
 const base = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 async function request(path: string, options?: RequestInit) {
@@ -20,11 +22,12 @@ async function request(path: string, options?: RequestInit) {
 
 export default function RegistroClientePage() {
   const { slug } = useParams<{ slug: string }>();
-  const [empresa, setEmpresa] = useState<{ nombre: string; logo: string } | null>(null);
+  const [empresa, setEmpresa] = useState<{ nombre: string; logo: string; politicas?: { terminos: string; privacidad: string; base: string[] } } | null>(null);
+  const [casillas, setCasillas] = useState(casillasVacias);
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState("");
   const [form, setForm] = useState({
-    nombre: "", telefono: "", documento: "", email: "", direccion: "", fechaNacimiento: "",
+    nombre: "", telefono: "", documento: "", email: "", fechaNacimiento: "",
   });
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
@@ -37,6 +40,17 @@ export default function RegistroClientePage() {
       .finally(() => setCargando(false));
   }, [slug]);
 
+  // Los enlaces de las casillas abren el documento desplegado en una pestaña nueva.
+  useEffect(() => {
+    const abrir = () => {
+      const d = window.location.hash ? document.getElementById(window.location.hash.slice(1)) : null;
+      if (d instanceof HTMLDetailsElement) { d.open = true; d.scrollIntoView(); }
+    };
+    abrir();
+    window.addEventListener("hashchange", abrir);
+    return () => window.removeEventListener("hashchange", abrir);
+  }, [empresa]);
+
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
     setEnviando(true);
@@ -44,7 +58,7 @@ export default function RegistroClientePage() {
     try {
       const d = await request(`/registro-clientes/${encodeURIComponent(slug)}`, {
         method: "POST",
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, ...casillas }),
       });
       setListo(d.nombre);
     } catch (e) {
@@ -87,7 +101,7 @@ export default function RegistroClientePage() {
             </div>
           )}
           <h1 className="text-2xl font-bold text-white">{empresa.nombre}</h1>
-          <p className="text-gray-400 mt-1">Regístrate y no te pierdas nuestras novedades</p>
+          <p className="text-gray-400 mt-1">Regístrate como cliente para identificarte en caja y acumular tus beneficios</p>
         </div>
 
         <div className="bg-gray-900 rounded-2xl p-8 border border-gray-800">
@@ -116,7 +130,7 @@ export default function RegistroClientePage() {
                 />
               </Campo>
               <div className="grid grid-cols-2 gap-3">
-                <Campo icon={Phone} label="Teléfono">
+                <Campo icon={Phone} label="Teléfono (opcional)">
                   <input
                     maxLength={30}
                     value={form.telefono}
@@ -125,7 +139,7 @@ export default function RegistroClientePage() {
                     placeholder="300 123 4567"
                   />
                 </Campo>
-                <Campo icon={IdCard} label="Documento">
+                <Campo icon={IdCard} label="Documento (opcional)">
                   <input
                     maxLength={30}
                     value={form.documento}
@@ -135,7 +149,7 @@ export default function RegistroClientePage() {
                   />
                 </Campo>
               </div>
-              <Campo icon={Mail} label="Correo (opcional)">
+              <Campo icon={Mail} label="Correo (opcional, para tu saludo de cumpleaños)">
                 <input
                   type="email"
                   maxLength={150}
@@ -143,15 +157,6 @@ export default function RegistroClientePage() {
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                   className={campoInput}
                   placeholder="correo@email.com"
-                />
-              </Campo>
-              <Campo icon={MapPin} label="Dirección (opcional)">
-                <input
-                  maxLength={300}
-                  value={form.direccion}
-                  onChange={(e) => setForm({ ...form, direccion: e.target.value })}
-                  className={campoInput}
-                  placeholder="Dirección de residencia"
                 />
               </Campo>
               <Campo icon={Cake} label="Fecha de nacimiento (opcional)">
@@ -162,6 +167,17 @@ export default function RegistroClientePage() {
                   className={campoInput}
                 />
               </Campo>
+              <p className="text-xs text-gray-400">Solo el nombre es obligatorio. El teléfono o el documento sirven para encontrarte en caja; el correo y la fecha de nacimiento, solo si quieres recibir un saludo de cumpleaños.</p>
+              <CasillasLegales
+                valor={casillas}
+                onChange={setCasillas}
+                terminosHref="#terminos-empresa"
+                privacidadHref="#privacidad-empresa"
+                responsable={empresa.nombre}
+                finalidad="registrarme como cliente, identificarme en caja y gestionar mis beneficios"
+                claseEtiqueta="flex items-start gap-3 text-sm text-gray-300"
+                claseEnlace="text-orange-400 underline"
+              />
               <button
                 type="submit"
                 disabled={enviando}
@@ -169,13 +185,25 @@ export default function RegistroClientePage() {
               >
                 {enviando ? "Enviando..." : "Registrarme"}
               </button>
-              <p className="text-center text-xs text-gray-500 pt-1">
-                Autorizo a {empresa.nombre} a usar estos datos para atenderme y contactarme.
-              </p>
             </form>
           )}
         </div>
 
+        {empresa.politicas && (
+          <div className="mt-6 space-y-3 text-sm text-gray-300">
+            {([["terminos-empresa", "Términos y condiciones", empresa.politicas.terminos], ["privacidad-empresa", "Política de privacidad", empresa.politicas.privacidad]] as const).map(([id, titulo, texto]) => (
+              <details key={id} id={id} className="rounded-xl border border-gray-800 bg-gray-900 p-4 scroll-mt-4" open={false}>
+                <summary className="cursor-pointer font-semibold text-white">{titulo} de {empresa.nombre}</summary>
+                <div className="mt-3 space-y-3">
+                  {bloquesLegales(texto).map((b, i) => b.tipo === "ul"
+                    ? <ul key={i} className="list-disc pl-5 space-y-1">{b.items.map((x, j) => <li key={j}>{x}</li>)}</ul>
+                    : b.tipo === "p" ? <p key={i}>{b.texto}</p>
+                    : <h3 key={i} className="font-semibold text-white">{b.texto}</h3>)}
+                </div>
+              </details>
+            ))}
+          </div>
+        )}
         <p className="text-center text-xs text-gray-600 mt-6">Tienda conectada con PowerPOS</p>
       </div>
     </div>
