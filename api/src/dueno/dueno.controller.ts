@@ -15,6 +15,11 @@ export class DuenoController {
     return this.dueno.resumen(req.user, fecha);
   }
 
+  @Get('clientes-inactivos')
+  clientesInactivos(@Request() req: any, @Query('dias') dias?: string) {
+    return this.dueno.clientesInactivos(req.user, dias);
+  }
+
   @Get('control')
   control(@Request() req: any, @Query('desde') desde: string, @Query('hasta') hasta: string) {
     return this.dueno.control(req.user, desde, hasta);

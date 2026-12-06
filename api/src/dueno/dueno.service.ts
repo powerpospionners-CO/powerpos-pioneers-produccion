@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { clientesInactivos, CompraSede, diasInactivo } from './clientes-inactivos';
 import { alertasControl, ControlUsuario, diaBogota, horaBogota, nuevoControl, rango, semanaAntes, variacion } from './dueno.reglas';
 
 type Actor = { id: number; rol: string; empresaId: number; sucursalId: number };
@@ -88,6 +89,40 @@ export class DuenoService {
       totales: { ventas, cantidad, ticketPromedio: cantidad ? dinero(ventas / cantidad) : 0, semanaAnterior: anterior, variacion: variacion(ventas, anterior), cajasAbiertas: ok.reduce((s, f) => s + f.cajasAbiertas.length, 0) },
       sedes: filas,
       alertas,
+    };
+  }
+
+  // Clientes habituales que dejaron de comprar, en todas las sedes que el usuario puede ver.
+  async clientesInactivos(a: Actor, dias?: unknown) {
+    const minimo = diasInactivo(dias);
+    const sedes = await this.sedes(a);
+    const filas: CompraSede[] = [];
+    const lecturas = await this.porSede(sedes, async ({ sucursalId, nombre, db }) => {
+      const grupos: any[] = await db.pedido.groupBy({
+        by: ['clienteId'],
+        where: { sucursalId, sucursal: { empresaId: a.empresaId }, estado: { not: 'ANULADO' }, clienteId: { not: null } },
+        _count: { _all: true }, _sum: { total: true }, _min: { creadoEn: true }, _max: { creadoEn: true },
+      });
+      const habituales = grupos.filter((g) => g._count._all >= 2);
+      const clientes: any[] = habituales.length ? await db.cliente.findMany({
+        where: { empresaId: a.empresaId, activo: true, id: { in: habituales.map((g) => g.clienteId) } },
+        select: { id: true, nombre: true, documento: true, telefono: true, email: true },
+      }) : [];
+      const porId = new Map(clientes.map((c) => [c.id, c]));
+      for (const g of habituales) {
+        const cliente = porId.get(g.clienteId);
+        if (cliente) filas.push({ sede: nombre, cliente, compras: g._count._all, gastado: Number(g._sum.total || 0), primera: new Date(g._min.creadoEn), ultima: new Date(g._max.creadoEn) });
+      }
+      return {};
+    });
+    const clientes = clientesInactivos(filas, minimo);
+    return {
+      dias: minimo,
+      clientes: clientes.slice(0, 500),
+      total: clientes.length,
+      conWhatsapp: clientes.filter((c) => c.whatsapp).length,
+      gastadoHistorico: clientes.reduce((s, c) => s + c.gastado, 0),
+      sedesSinDatos: lecturas.filter((l) => !l.ok).map((l) => l.nombre),
     };
   }
 
