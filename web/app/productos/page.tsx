@@ -9,6 +9,7 @@ import { Plus, Edit, Trash2, X, Tag, FileSpreadsheet, Upload, Download, ImageOff
 import AuthGuard from '@/components/AuthGuard';
 import Navbar from '@/components/Navbar';
 import { useAuthStore } from '@/store/authStore';
+import BotonDescripcionIA from '@/components/asistente/BotonDescripcionIA';
 import { guardarTarifaProducto, SelectorIvaProducto, useIvaProductos, type TarifaIva } from '@/components/contabilidad/IvaProducto';
 import ConfiguracionComandas from '@/components/ConfiguracionComandas';
 import CantidadReferencia from '@/components/CantidadReferencia';
@@ -1206,7 +1207,10 @@ export default function ProductosPage() {
               </div>
 
               <div>
-                <label className="block text-sm text-gray-400 mb-1">Descripción</label>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="block text-sm text-gray-400">Descripción</label>
+                  <BotonDescripcionIA productoId={editando?.id} nombre={form.nombre} categoriaId={form.categoriaId} onDescripcion={(descripcion) => setForm((f) => ({ ...f, descripcion }))} />
+                </div>
                 <input
                   type="text"
                   value={form.descripcion}

@@ -8,5 +8,6 @@ import { RentabilidadHistoricaService } from './rentabilidad-historica.service';
 @Module({
   controllers: [ReportesController],
   providers: [ReportesService, EstadisticasService, RentabilidadHistoricaService, RolesGuard],
+  exports: [EstadisticasService, RentabilidadHistoricaService],
 })
 export class ReportesModule {}

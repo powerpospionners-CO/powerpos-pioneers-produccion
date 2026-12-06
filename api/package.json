@@ -27,6 +27,7 @@
     "crear-superadmin": "ts-node prisma/create-superadmin.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@nestjs/common": "^11.2.10",
     "@nestjs/core": "^11.2.10",
     "@nestjs/jwt": "^11.0.2",
