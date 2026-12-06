@@ -1,9 +1,10 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import api from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
 import { useRouter } from 'next/navigation';
-import { LayoutDashboard } from 'lucide-react';
+import { LayoutDashboard, Volume2, VolumeX } from 'lucide-react';
+import { sonar, useAvisarNuevos, useAvisoSonoro, usePantallaEncendida } from '@/lib/avisoSonoro';
 import RondasMesas from '@/components/RondasMesas';
 
 interface Pedido {
@@ -27,6 +28,11 @@ export default function CocinaPage() {
   const { usuario, token } = useAuthStore();
   const router = useRouter();
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
+  const [cargado, setCargado] = useState(false);
+  const sonido = useAvisoSonoro('powerpos-sonido-cocina');
+  const avisar = useCallback(() => { if (sonido.activo) sonar('nuevo'); }, [sonido.activo]);
+  useAvisarNuevos(useMemo(() => (cargado ? pedidos.map((p) => p.id) : null), [cargado, pedidos]), avisar);
+  usePantallaEncendida();
   const canalLlamado = useRef<BroadcastChannel | null>(null);
 
   useEffect(() => {
@@ -80,6 +86,7 @@ export default function CocinaPage() {
     try {
       const { data } = await api.get('/pedidos');
       setPedidos(data.filter((p: Pedido) => ['PENDIENTE', 'EN_COCINA'].includes(p.estado)));
+      setCargado(true);
     } catch (e) {
       console.error(e);
     }
@@ -126,6 +133,11 @@ export default function CocinaPage() {
               Dashboard
             </button>
           )}
+          <button type="button" onClick={() => void sonido.alternar()} aria-pressed={sonido.activo}
+            className={`flex items-center gap-2 rounded-full border px-3 py-1 text-sm transition active:scale-[0.97] ${sonido.activo ? 'border-orange-500/40 bg-orange-500/10 text-orange-300' : sonido.pendiente ? 'animate-pulse border-yellow-500/40 bg-yellow-500/10 text-yellow-300' : 'border-gray-700 text-gray-400 hover:text-white'}`}>
+            {sonido.activo ? <Volume2 size={15} /> : <VolumeX size={15} />}
+            {sonido.activo ? 'Sonido activado' : sonido.pendiente ? 'Toca para reactivar el sonido' : 'Activar sonido'}
+          </button>
           <div className="bg-green-500/10 border border-green-500/20 text-green-400 text-sm px-3 py-1 rounded-full">
             ● En vivo — actualiza cada 5s
           </div>
@@ -133,7 +145,7 @@ export default function CocinaPage() {
         </div>
       </header>
 
-      <RondasMesas />
+      <RondasMesas avisar={avisar} />
 
       {/* Grid de pedidos */}
       <div className="p-6">

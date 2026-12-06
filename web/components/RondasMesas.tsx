@@ -1,21 +1,24 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAvisarNuevos } from '@/lib/avisoSonoro';
 import api from '@/lib/api';
 
 type RondaCocina = { cuentaId: string; mesa: number; meseroNombre: string; n: number; estado: string; enviadaEn: string; lineas: { nombre: string; cantidad: number; observacion: string }[] };
 const SIGUIENTE: Record<string, [string, string]> = { PENDIENTE: ['EN_PREPARACION', 'Empezar'], EN_PREPARACION: ['LISTA', 'Lista'] };
 
 // Rondas enviadas desde las mesas: la cocina las prepara y avisa al mesero cuando están listas.
-export default function RondasMesas() {
-  const [rondas, setRondas] = useState<RondaCocina[]>([]);
-  const cargar = useCallback(() => api.get('/mesas/cocina').then(({ data }) => setRondas(data)).catch(() => setRondas([])), []);
+export default function RondasMesas({ avisar }: { avisar?: () => void }) {
+  const [rondas, setRondas] = useState<RondaCocina[] | null>(null);
+  const cargar = useCallback(() => api.get('/mesas/cocina').then(({ data }) => setRondas(data)).catch(() => setRondas((r) => r ?? [])), []);
+  // Suena cuando llega una ronda nueva de una mesa.
+  useAvisarNuevos(useMemo(() => rondas?.map((r) => `${r.cuentaId}-${r.n}`) ?? null, [rondas]), useCallback(() => avisar?.(), [avisar]));
   useEffect(() => {
     void cargar();
     const t = setInterval(cargar, 5000);
     return () => clearInterval(t);
   }, [cargar]);
-  if (!rondas.length) return null;
+  if (!rondas?.length) return null;
   const minutos = (f: string) => Math.max(0, Math.floor((Date.now() - new Date(f).getTime()) / 60000));
   return (
     <section aria-label="Pedidos de mesas" className="px-6 pt-6">
