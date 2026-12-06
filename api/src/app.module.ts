@@ -44,6 +44,7 @@ import { PropinasModule } from './propinas/propinas.module';
 import { MesasModule } from './mesas/mesas.module';
 import { CostosModule } from './costos/costos.module';
 import { DuenoModule } from './dueno/dueno.module';
+import { AsistenteModule } from './asistente/asistente.module';
 import { AjustesModule } from './ajustes/ajustes.service';
 import { ContabilidadModule } from './contabilidad/contabilidad.controller';
 import { IvaModule } from './iva/iva.controller';
@@ -56,6 +57,7 @@ import { ContactoSoporteModule } from './ayuda/contacto-soporte';
     MesasModule,
     CostosModule,
     DuenoModule,
+    AsistenteModule,
     AjustesModule,
     ContabilidadModule,
     IvaModule,

@@ -3,5 +3,5 @@ import { RolesGuard } from '../auth/roles.guard';
 import { CostosController } from './costos.controller';
 import { CostosService } from './costos.service';
 
-@Module({ controllers: [CostosController], providers: [CostosService, RolesGuard] })
+@Module({ controllers: [CostosController], providers: [CostosService, RolesGuard], exports: [CostosService] })
 export class CostosModule {}

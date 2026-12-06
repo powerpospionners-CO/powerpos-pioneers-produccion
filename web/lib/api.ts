@@ -72,7 +72,7 @@ api.interceptors.request.use((config) => {
       const archivos=[...(config.data as FormData).values()].filter((v):v is File=>typeof File!=='undefined' && v instanceof File);
       const imagenes=archivos.length>0 && archivos.every(f=>f.type.startsWith('image/'));
       cargasPeticiones.set(config,iniciarCarga(700,'archivo',imagenes?'Subiendo y procesando imágenes…':'Subiendo y procesando documentos…'));
-    } else if (['post','put','patch','delete'].includes(config.method?.toLowerCase() || '') && !/^\/(auth|actividad|impresion|eventos|seguridad|soporte)(\/|$)/.test(config.url||'') && config.url !== '/tienda-admin/campanas/vista-previa') {
+    } else if (['post','put','patch','delete'].includes(config.method?.toLowerCase() || '') && !/^\/(auth|actividad|impresion|eventos|seguridad|soporte|asistente)(\/|$)/.test(config.url||'') && config.url !== '/tienda-admin/campanas/vista-previa') {
       cargasPeticiones.set(config,iniciarCarga(700,'guardado','Guardando la información…'));
     }
   }
