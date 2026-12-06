@@ -31,6 +31,22 @@ Superadmin tiene navegación separada para empresas, soporte/horarios, planes, d
 | 19. Licencias | Guía de publicación responsable junto a fotos/testimonios en Mi tienda. Pendiente aportar y conservar licencias/permisos: el software no demuestra propiedad intelectual. |
 | 20. Supresión | Cuenta web ya permite eliminación autenticada. Políticas enlazan contacto para acceso, corrección y supresión adicional. No se destruyen automáticamente ventas ni soportes sujetos a conservación legal. |
 
+## Documentos legales completos (6 de diciembre de 2026)
+
+Superadmin → Privacidad y condiciones ofrece cinco textos base completos para Colombia, en `web/lib/legalPowerpos.ts`:
+
+| Documento | Contenido principal |
+|---|---|
+| Política de tratamiento de datos personales | Responsable, papeles de responsable y encargado, datos, finalidades, sensibles y menores, autorización, derechos, consultas (10 + 5 días hábiles), reclamos (15 + 8), proveedores y transferencias, seguridad, conservación, Ley 2300 de 2023 y vigencia (Ley 1581 de 2012 y Decreto 1074 de 2015, art. 2.2.2.25.3.1). |
+| Términos y condiciones del servicio | Objeto del SaaS y lo que no incluye (DIAN, asesoría), cuentas, planes y pagos sin renovación automática, uso permitido, tiendas en línea, disponibilidad, propiedad intelectual, responsabilidad, terminación con exportación en 30 días, cambios y ley aplicable. |
+| Cancelaciones, retracto y reembolsos | Cancelación sin penalidad, retracto de 5 días hábiles con devolución en 15 días calendario (Ley 2439 de 2024 y Sentencia C-192 de 2026), cobros erróneos, planes mensual y anual, reversión del pago (art. 51 Ley 1480). |
+| Política de cookies y almacenamiento | Almacenamiento necesario real del sistema, medición opcional solo en tiendas tras consentimiento y terceros cargados a demanda. |
+| Acuerdo de tratamiento de datos para empresas | Contrato de transmisión (art. 2.2.2.25.5.2 Decreto 1074 de 2015): datos y titulares, deberes de la empresa y de PowerPOS, subencargados, incidentes, terminación y verificación. |
+
+Los textos usan los marcadores `{responsable}`, `{identificacion}`, `{direccion}`, `{correo}`, `{telefono}` y `{fecha}`, que la página `/legal` reemplaza con la identidad publicada y la fecha de publicación. Formato simple: `## ` título, `- ` viñeta y línea vacía entre párrafos; no se interpreta HTML. Cada documento tiene el botón **Usar texto base actualizado**, que pide confirmación y no guarda hasta pulsar Guardar. La publicación exige ahora los cinco documentos.
+
+Decisiones comerciales que el titular debe confirmar antes de publicar: no prorratear planes mensuales ni anuales salvo falla atribuible al operador, 5 días de gracia, aviso de 30 días para cambios de precio y 15 días para cambios de términos, límite de responsabilidad a lo pagado en 12 meses y plazo de 30 días para exportar datos al terminar. Los textos no son un dictamen legal; conviene una revisión final con abogado.
+
 ## Publicación y responsabilidades pendientes
 
 No se publicaron políticas en nombre de una sociedad inexistente ni se marcaron revisiones del titular. Completar los datos del operador, revisar borradores y publicar desde el panel. Revisar por empresa las políticas de compra, bases de legitimación, plazos, encargados y permisos de contenido. La atención efectiva de solicitudes y el cumplimiento de obligaciones dependen también de la operación.
