@@ -235,7 +235,7 @@ button.underline:disabled { opacity: 0.5; }
 /* Controles accesibles: foco visible, navegación por teclado y movimiento reducido. */
 :where(a,button,input,select,textarea,summary):focus-visible{outline:3px solid #dd7916;outline-offset:3px}
 .pp-skip-link{position:fixed;top:-100px;left:16px;z-index:99999;background:#fff;color:#172338;padding:12px 20px;border:2px solid #9c4200;border-radius:10px}.pp-skip-link:focus{top:12px}
-.pp-transparency{padding:18px 24px;background:var(--background);color:var(--foreground);border-top:1px solid #64748b55;display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:12px}.pp-transparency nav{display:flex;flex-wrap:wrap;gap:16px}.pp-transparency a,.pp-transparency button{text-decoration:underline;cursor:pointer;min-height:28px}
+.pp-transparency{padding:18px 24px;background:var(--background);color:var(--foreground);border-top:1px solid #64748b55;display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:12px}.pp-transparency nav{display:flex;flex-wrap:wrap;gap:16px}.pp-transparency nav button{display:inline-flex;align-items:center;min-height:28px;padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.pp-transparency nav button:hover{color:#f97316}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 @media(max-width:600px){.pp-transparency{display:block}.pp-transparency nav{margin-top:12px}}
 
