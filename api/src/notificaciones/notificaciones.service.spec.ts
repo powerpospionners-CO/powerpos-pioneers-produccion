@@ -120,6 +120,7 @@ describe('Alertas privadas por empresa', () => {
           whatsapp: false,
           fechaNacimiento: '',
           cumpleanos: true,
+          resumenDiario: true,
         },
       }),
     });
