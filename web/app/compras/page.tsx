@@ -7,6 +7,7 @@ import api from '@/lib/api';
 import AuthGuard from '@/components/AuthGuard';
 import Navbar from '@/components/Navbar';
 import { useAuthStore } from '@/store/authStore';
+import AlertasMargen, { type AlertaMargen } from '@/components/compras/AlertasMargen';
 
 type Categoria =
   | 'COMPRA_MERCANCIA'
@@ -112,6 +113,7 @@ function ComprasContenido() {
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
   const [exito, setExito] = useState('');
+  const [alertasMargen, setAlertasMargen] = useState<AlertaMargen[]>([]);
 
   const cargarDatos = useCallback(async () => {
     setCargando(true);
@@ -184,8 +186,9 @@ function ComprasContenido() {
       return;
     }
     setGuardando(true);
+    setAlertasMargen([]);
     try {
-      await api.post('/compras', {
+      const { data: registrada } = await api.post('/compras', {
         pagadoConRecaudo: (!administracion || condicionPago === 'CONTADO') && pagadoConRecaudo,
         categoria,
         descripcion: descripcion.trim(),
@@ -206,6 +209,7 @@ function ComprasContenido() {
             }
           : { monto: Number(monto) }),
       });
+      setAlertasMargen(Array.isArray(registrada?.alertasMargen) ? registrada.alertasMargen : []);
       setDescripcion('');
       setPagadoConRecaudo(false);
       setMonto('');
@@ -241,6 +245,7 @@ function ComprasContenido() {
           </header>
 
           {error && <div role="alert" className="flex gap-2 rounded-lg border border-red-800 bg-red-950/60 p-3 text-sm text-red-200"><AlertCircle size={18} />{error}</div>}
+          <AlertasMargen alertas={alertasMargen} onCerrar={() => setAlertasMargen([])} />
           {exito && <p role="status" className="rounded-lg border border-emerald-800 bg-emerald-950/50 p-3 text-sm text-emerald-200">{exito}</p>}
 
           {saldo?.configurado ? (

@@ -1,3 +1,4 @@
+import { alertaMargen } from './alerta-margen';
 import {
   BadRequestException,
   Injectable,
@@ -216,6 +217,9 @@ export class ComprasService {
         throw new BadRequestException('Hay productos que no existen, están inactivos o no controlan inventario');
       }
       const porId = new Map(productos.map((producto) => [producto.id, producto]));
+      // Costo antes de esta compra y lo comprado por producto, para avisar si el margen se reduce.
+      const costoPrevio = new Map(productos.map((producto) => [producto.id, producto.costo === null ? null : Number(producto.costo)]));
+      const comprado = new Map<number, { subtotal: number; cantidad: number }>();
       const detalles: Array<{
         productoId: number;
         productoNombre: string;
@@ -280,6 +284,8 @@ export class ComprasService {
         if (stockNuevo > 2_147_483_647) {
           throw new BadRequestException(`La cantidad resultante de ${producto.nombre} supera el máximo de inventario`);
         }
+        const acumulado = comprado.get(producto.id) || { subtotal: 0, cantidad: 0 };
+        comprado.set(producto.id, { subtotal: acumulado.subtotal + subtotal, cantidad: acumulado.cantidad + cantidadInventario });
         const costoAnterior = producto.costo === null ? null : Number(producto.costo);
         const costoPromedio = costoAnterior === null || stockAnterior <= 0
           ? subtotal / cantidadInventario
@@ -382,7 +388,12 @@ export class ComprasService {
           },
         },
       });
-      return compra;
+      const alertasMargen = [...comprado].flatMap(([id, c]) => {
+        const producto = porId.get(id)!;
+        const alerta = alertaMargen({ id, nombre: producto.nombre, precio: producto.precio, costoAnterior: costoPrevio.get(id) ?? null, costoNuevo: c.subtotal / c.cantidad });
+        return alerta ? [alerta] : [];
+      });
+      return Object.assign(compra, { alertasMargen });
     };
     return transaccion ? operar(transaccion) : this.prisma.$transaction(operar, { timeout: 15000 });
   }

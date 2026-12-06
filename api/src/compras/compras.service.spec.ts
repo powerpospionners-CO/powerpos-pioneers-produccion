@@ -58,6 +58,7 @@ describe('ComprasService', () => {
       unidadGranel: null,
       stockActual: 10,
       costo: new Prisma.Decimal(200),
+      precio: new Prisma.Decimal(300),
       presentaciones: [{ id: 3, nombre: 'Caja', factorUnidades: 12, activo: true }],
     };
     const tx: any = {
@@ -91,6 +92,8 @@ describe('ComprasService', () => {
     }, 2, 1, 1);
 
     expect(compra.monto).toBe(6_000);
+    // La unidad pasó de $200 a $250: el margen cae del 33,3 % al 16,7 %.
+    expect(compra.alertasMargen).toEqual([expect.objectContaining({ productoId: 7, costoNuevo: 250, subioPorcentaje: 25, margenAnterior: 33.3, margenNuevo: 16.7, precioSugerido: 380, pierde: false })]);
     expect(tx.producto.update).toHaveBeenCalledWith({
       where: { id: 7 },
       data: { stockActual: 34, costo: 235.29 },
