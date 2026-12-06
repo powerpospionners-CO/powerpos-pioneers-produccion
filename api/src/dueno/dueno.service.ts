@@ -1,7 +1,9 @@
-import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { clientesInactivos, CompraSede, diasInactivo } from './clientes-inactivos';
 import { alertasControl, ControlUsuario, diaBogota, horaBogota, nuevoControl, rango, semanaAntes, variacion } from './dueno.reglas';
+import { fechaBogota, historia, pronosticar, productosEsperados, sumarDias } from './pronostico';
+import { avanceMeta, diasDelMes, limpiarMetas, mesMeta, type MetasMes } from './metas';
 
 type Actor = { id: number; rol: string; empresaId: number; sucursalId: number };
 type Sede = { sucursalId: number; nombre: string; db: any };
@@ -164,5 +166,111 @@ export class DuenoService {
     });
     lista.sort((x, y) => y.alertas.length - x.alertas.length || y.totalVendido - x.totalVendido);
     return { personas: lista, sedesSinDatos: lecturas.filter((l) => !l.ok).map((l) => l.nombre) };
+  }
+
+  // Pronóstico de ventas de los próximos días por sede, con fines de semana y festivos.
+  async pronostico(a: Actor, dias?: unknown) {
+    const n = dias === undefined || dias === '' ? 14 : Number(dias);
+    if (!Number.isInteger(n) || n < 1 || n > 31) throw new BadRequestException('Los días deben estar entre 1 y 31');
+    const hoy = fechaBogota(new Date());
+    const desde = new Date(Date.parse(`${sumarDias(hoy, -400)}T05:00:00Z`));
+    const desdeProductos = new Date(Date.parse(`${sumarDias(hoy, -56)}T05:00:00Z`));
+    const sedes = await this.sedes(a);
+    const lineas: Array<{ fecha: string; producto: string; cantidad: number }> = [];
+    const filas = await this.porSede(sedes, async ({ sucursalId, db }) => {
+      const where = { sucursalId, sucursal: { empresaId: a.empresaId }, estado: { not: 'ANULADO' } };
+      const [ventas, detalles] = await Promise.all([
+        db.pedido.findMany({ where: { ...where, creadoEn: { gte: desde } }, select: { total: true, creadoEn: true }, take: 400000 }),
+        db.detallePedido.findMany({
+          where: { pedido: { ...where, creadoEn: { gte: desdeProductos } }, producto: { ventaGranel: false } },
+          select: { cantidad: true, factorUnidades: true, pedido: { select: { creadoEn: true } }, producto: { select: { nombre: true } } }, take: 200000,
+        }),
+      ]);
+      for (const d of detalles) lineas.push({ fecha: fechaBogota(new Date(d.pedido.creadoEn)), producto: d.producto?.nombre || 'Producto', cantidad: Number(d.cantidad) * Number(d.factorUnidades || 1) });
+      const resultado = pronosticar(historia(ventas.map((v: any) => ({ fecha: fechaBogota(new Date(v.creadoEn)), total: Number(v.total) }))), hoy, n);
+      return resultado;
+    });
+    const ok = filas.filter((f): f is Extract<typeof f, { ok: true }> => f.ok);
+    // En festivo, los productos se ajustan con el mismo factor que las ventas.
+    const factor = (i: number) => {
+      const normal = ok.reduce((s, f) => s + f.dias[i].normal, 0);
+      return normal > 0 ? ok.reduce((s, f) => s + f.dias[i].esperado, 0) / normal : 1;
+    };
+    const total = Array.from({ length: n }, (_, i) => {
+      const fecha = sumarDias(hoy, i);
+      const dia = ok.map((f) => f.dias[i]);
+      const sumar = (k: 'esperado' | 'minimo' | 'maximo') => dia.reduce((s, d) => s + d[k], 0);
+      const pasadas = dia.filter((d) => d.semanaPasada !== null);
+      return {
+        fecha, diaSemana: dia[0]?.diaSemana ?? new Date(`${fecha}T12:00:00Z`).getUTCDay(), festivo: dia[0]?.festivo ?? null,
+        esperado: sumar('esperado'), minimo: sumar('minimo'), maximo: sumar('maximo'),
+        semanaPasada: pasadas.length ? pasadas.reduce((s, d) => s + (d.semanaPasada || 0), 0) : null,
+        productos: productosEsperados(lineas, fecha, hoy, factor(i)),
+      };
+    });
+    return {
+      hoy, dias: total,
+      sedes: filas.map((f) => (f.ok ? { sucursalId: f.sucursalId, nombre: f.nombre, ok: true, festivos: f.festivos, dias: f.dias } : f)),
+      sinHistoria: ok.every((f) => f.dias.every((d) => d.semanas === 0)),
+    };
+  }
+
+  // Metas de ventas del mes por sede y por persona. Se guardan en la base central; la última gana.
+  private async leerMetas(empresaId: number, mes: string): Promise<MetasMes> {
+    const control: any = this.prisma.control || this.prisma;
+    const fila = await control.auditoria.findFirst({ where: { empresaId, entidad: 'MetaVentas', accion: `CONFIGURAR:${mes}` }, orderBy: { id: 'desc' }, select: { detalle: true } });
+    return limpiarMetas(fila?.detalle);
+  }
+
+  async metas(a: Actor, mesTexto?: unknown) {
+    const mes = mesMeta(mesTexto, fechaBogota(new Date()));
+    const { inicio, fin, diasMes, diasTranscurridos } = diasDelMes(mes, fechaBogota(new Date()));
+    const sedes = await this.sedes(a);
+    const metas = await this.leerMetas(a.empresaId, mes);
+    const personas = new Map<string, { clave: string; nombre: string; rol: string; sedes: string[]; vendido: number; ventas: number }>();
+    const filas = await this.porSede(sedes, async ({ sucursalId, nombre, db }) => {
+      const [usuarios, ventas] = await Promise.all([
+        db.usuario.findMany({ where: { empresaId: a.empresaId }, select: { id: true, nombre: true, email: true, rol: true, activo: true, sucursalId: true } }),
+        db.pedido.findMany({ where: { sucursalId, sucursal: { empresaId: a.empresaId }, estado: { not: 'ANULADO' }, creadoEn: { gte: inicio, lte: fin } }, select: { usuarioId: true, total: true }, take: 200000 }),
+      ]);
+      const porId = new Map<number, any>(usuarios.map((u: any) => [u.id, u]));
+      const de = (id: number) => {
+        const u = porId.get(id);
+        const clave = u?.email ? String(u.email).toLowerCase() : `id:${id}`;
+        let p = personas.get(clave);
+        if (!p) personas.set(clave, (p = { clave, nombre: u?.nombre || `Usuario ${id}`, rol: u?.rol || '', sedes: [], vendido: 0, ventas: 0 }));
+        if (!p.sedes.includes(nombre)) p.sedes.push(nombre);
+        return p;
+      };
+      // El equipo de la sede y quien tiene meta aparecen aunque aún no hayan vendido, para poder asignarles meta.
+      for (const u of usuarios) {
+        const clave = u.email ? String(u.email).toLowerCase() : `id:${u.id}`;
+        if (u.activo !== false && (metas.personas[clave] || (u.sucursalId === sucursalId && ['CAJERO', 'GERENTE'].includes(u.rol)))) de(u.id);
+      }
+      let vendido = 0;
+      for (const v of ventas) { const p = de(v.usuarioId); p.vendido += Number(v.total); p.ventas++; vendido += Number(v.total); }
+      return { vendido: dinero(vendido) };
+    });
+    const avance = (vendido: number, meta: number | undefined) => avanceMeta(vendido, meta, diasTranscurridos, diasMes);
+    return {
+      mes, diasMes, diasTranscurridos, puedeEditar: a.rol === 'ADMIN_EMPRESA',
+      sedes: filas.map((f) => ({ sucursalId: f.sucursalId, nombre: f.nombre, ok: f.ok, vendido: f.ok ? f.vendido : 0, ...avance(f.ok ? f.vendido : 0, metas.sedes[String(f.sucursalId)]) })),
+      personas: [...personas.values()]
+        .map((p) => ({ ...p, vendido: dinero(p.vendido), ...avance(p.vendido, metas.personas[p.clave]) }))
+        .sort((x, y) => (y.meta ? 1 : 0) - (x.meta ? 1 : 0) || y.vendido - x.vendido),
+      sedesSinDatos: filas.filter((f) => !f.ok).map((f) => f.nombre),
+    };
+  }
+
+  async guardarMetas(a: Actor, cuerpo: any) {
+    if (a.rol !== 'ADMIN_EMPRESA') throw new ForbiddenException('Solo el administrador de la empresa puede cambiar las metas');
+    const mes = mesMeta(cuerpo?.mes, fechaBogota(new Date()));
+    const metas = limpiarMetas(cuerpo);
+    const sedes = new Set((await this.sedes(a)).map((s) => String(s.sucursalId)));
+    for (const id of Object.keys(metas.sedes)) if (!sedes.has(id)) throw new BadRequestException('Una de las sedes no pertenece a tu empresa');
+    const control: any = this.prisma.control || this.prisma;
+    await this.prisma.conEscritura('METAS_VENTAS', () =>
+      control.auditoria.create({ data: { empresaId: a.empresaId, usuarioId: this.prisma.aislamientoActivo ? null : a.id, entidad: 'MetaVentas', accion: `CONFIGURAR:${mes}`, detalle: { mes, ...metas } } }));
+    return this.metas(a, mes);
   }
 }

@@ -61,3 +61,48 @@ describe('Servicio del dueño', () => {
     expect(r.sedesSinDatos).toEqual(['Sur']);
   });
 });
+
+describe('Pronóstico y metas del dueño', () => {
+  const ahora = Date.now();
+  const sede = {
+    pedido: { findMany: jest.fn(async () => Array.from({ length: 30 }, (_, i) => ({ total: 1000, usuarioId: 1, creadoEn: new Date(ahora - (i + 1) * 86400000) }))) },
+    detallePedido: { findMany: jest.fn().mockResolvedValue([{ cantidad: 2, factorUnidades: 1, pedido: { creadoEn: new Date(ahora - 7 * 86400000) }, producto: { nombre: 'Arepa' } }]) },
+    usuario: { findMany: jest.fn().mockResolvedValue([{ id: 1, nombre: 'Ana', email: 'ana@x.co', rol: 'CAJERO', activo: true }, { id: 2, nombre: 'Beto', email: 'beto@x.co', rol: 'CAJERO', activo: true }]) },
+  };
+  const auditoria = { findFirst: jest.fn().mockResolvedValue({ detalle: { sedes: { '1': 90000 }, personas: { 'beto@x.co': 50000 } } }), create: jest.fn().mockResolvedValue({}) };
+  const prisma: any = {
+    aislamientoActivo: true,
+    control: {
+      sucursal: { findMany: jest.fn().mockResolvedValue([{ id: 1, nombre: 'Centro' }]) },
+      baseSede: { findMany: jest.fn().mockResolvedValue([{ sucursalId: 1 }]) },
+      auditoria,
+    },
+    contexto: jest.fn(async () => ({ cliente: sede })),
+    conEscritura: jest.fn(async (_o: string, fn: () => Promise<unknown>) => fn()),
+  };
+  const s = new DuenoService(prisma);
+  const admin = { id: 9, rol: 'ADMIN_EMPRESA', empresaId: 4, sucursalId: 1 };
+
+  it('pronostica por día con productos', async () => {
+    const r: any = await s.pronostico(admin, '7');
+    expect(r.dias).toHaveLength(7);
+    expect(r.dias.find((d: any) => !d.festivo).esperado).toBe(1000);
+    expect(r.sinHistoria).toBe(false);
+    await expect(s.pronostico(admin, '90')).rejects.toThrow('1 y 31');
+  });
+
+  it('muestra avance de metas por sede y persona, incluso sin ventas', async () => {
+    const r: any = await s.metas(admin);
+    expect(r.sedes[0].meta).toBe(90000);
+    expect(r.personas.map((p: any) => p.nombre)).toEqual(['Beto', 'Ana']);
+    expect(r.personas[0]).toMatchObject({ vendido: 0, meta: 50000 });
+    expect(r.puedeEditar).toBe(true);
+  });
+
+  it('solo el administrador guarda metas de sus sedes', async () => {
+    await expect(s.guardarMetas({ ...admin, rol: 'GERENTE' }, { sedes: { '1': 5 } })).rejects.toThrow('administrador');
+    await expect(s.guardarMetas(admin, { sedes: { '99': 5 } })).rejects.toThrow('no pertenece');
+    await s.guardarMetas(admin, { mes: '2026-12', sedes: { '1': 120000 }, personas: { 'ana@x.co': 1000 } });
+    expect(auditoria.create).toHaveBeenCalledWith({ data: expect.objectContaining({ empresaId: 4, entidad: 'MetaVentas', accion: 'CONFIGURAR:2026-12', detalle: { mes: '2026-12', sedes: { '1': 120000 }, personas: { 'ana@x.co': 1000 } } }) });
+  });
+});
