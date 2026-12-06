@@ -12,10 +12,10 @@ describe('Branch cutover barrier',()=>{
     expect(db.estadoAislamiento).not.toHaveBeenCalled();
   });
   const handler={handle:()=>of('ok')};
-  function contexto(url:string,sse=false){
+  function contexto(url:string,sse=false,verbo='GET'){
     const method=()=>undefined;
     if(sse)Reflect.defineMetadata(SSE_METADATA,true,method);
-    return {switchToHttp:()=>({getRequest:()=>({method:'GET',url})}),getHandler:()=>method} as unknown as ExecutionContext;
+    return {switchToHttp:()=>({getRequest:()=>({method:verbo,url})}),getHandler:()=>method} as unknown as ExecutionContext;
   }
   function prisma(suspendidas=false){
     return {aislamientoActivo:false,estadoAislamiento:jest.fn(async()=>({activo:false,escriturasSuspendidas:suspendidas})),conEscritura:jest.fn(async(_origen:string,trabajo:()=>Promise<unknown>)=>trabajo())};
@@ -35,6 +35,13 @@ describe('Branch cutover barrier',()=>{
     const db=prisma();
     await expect(firstValueFrom(new SedeInterceptor(db as unknown as PrismaService).intercept(contexto('/pedidos/eventos',true),handler))).resolves.toBe('ok');
     expect(db.conEscritura).not.toHaveBeenCalled();
+  });
+  it('permite solo la lectura legal pública sin asignar una sede ni abrir rutas privadas', async()=>{
+    const db = { ...prisma(), aislamientoActivo: true };
+    const interceptor = new SedeInterceptor(db as unknown as PrismaService);
+    await expect(firstValueFrom(interceptor.intercept(contexto('/legal-plataforma'), handler))).resolves.toBe('ok');
+    for (const ruta of ['/legal-plataforma/gestion','/legal-plataforma/otra','/legal-plataforma-extra','/clientes']) await expect(firstValueFrom(interceptor.intercept(contexto(ruta),handler))).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(firstValueFrom(interceptor.intercept(contexto('/legal-plataforma',false,'PATCH'),handler))).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
   it('allows the signed WhatsApp controller to resolve callbacks without a logged-in tenant', async()=>{
     const db = { ...prisma(), aislamientoActivo: true };
