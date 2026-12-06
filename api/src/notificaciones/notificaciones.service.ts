@@ -175,6 +175,17 @@ export class NotificacionesService {
     }
   }
 
+  // No registra el destinatario: es un dato personal del administrador.
+  async enviarResumen(correo: string, asunto: string, cuerpo: CorreoPowerpos) {
+    try {
+      await this.enviarEmail(asunto, cuerpo, [correo]);
+      return true;
+    } catch (e) {
+      this.logger.warn(`No se pudo enviar un resumen diario: ${e}`);
+      return false;
+    }
+  }
+
   correoDisponible() {
     return !!process.env.SMTP_USER && !!process.env.SMTP_PASS;
   }

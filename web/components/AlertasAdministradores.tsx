@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 
-type Administrador = { id: number; nombre: string; rol: string; email: string; stock: boolean; caja: boolean; telefono: string; whatsapp: boolean; fechaNacimiento: string; cumpleanos: boolean };
+type Administrador = { id: number; nombre: string; rol: string; email: string; stock: boolean; caja: boolean; telefono: string; whatsapp: boolean; fechaNacimiento: string; cumpleanos: boolean; resumenDiario: boolean };
 
 export default function AlertasAdministradores() {
   const [administradores, setAdministradores] = useState<Administrador[]>([]);
@@ -24,7 +24,7 @@ export default function AlertasAdministradores() {
   const guardar = async (a: Administrador) => {
     setOcupado(a.id); setMensaje('');
     try {
-      await api.patch(`/notificaciones/administradores/${a.id}`, { email: a.email, stock: a.stock, caja: a.caja, telefono: a.telefono, whatsapp: a.whatsapp, fechaNacimiento: a.fechaNacimiento || '', cumpleanos: a.cumpleanos !== false });
+      await api.patch(`/notificaciones/administradores/${a.id}`, { email: a.email, stock: a.stock, caja: a.caja, telefono: a.telefono, whatsapp: a.whatsapp, fechaNacimiento: a.fechaNacimiento || '', cumpleanos: a.cumpleanos !== false, resumenDiario: a.resumenDiario !== false });
       setModificados(actual => actual.filter(id => id !== a.id));
       setMensaje(`Datos y alertas de ${a.nombre} guardados.${configurado ? '' : ' El correo se activará cuando se configure el remitente de PowerPOS.'}`);
     } catch (error: any) { setMensaje(error.response?.data?.message || 'No se pudieron guardar las alertas'); }
@@ -60,6 +60,8 @@ export default function AlertasAdministradores() {
       </label>
       <label className="flex gap-2 items-start text-sm text-gray-300"><input type="checkbox" checked={a.whatsapp || false} onChange={e => cambiar(a.id, { whatsapp: e.target.checked })} />El titular autorizó recibir por WhatsApp las alertas seleccionadas de esta empresa. Desmarca para cancelar los envíos.</label>
       <p className="text-xs text-gray-400">{whatsapp.configurado ? `Conexión de WhatsApp configurada. Límite: ${whatsapp.limiteDiario} mensajes diarios por empresa y sede, compartido entre sus administradores. La aceptación por Meta no garantiza entrega.` : 'WhatsApp pendiente de activación en Meta. Puedes guardar el número y la autorización; todavía no se enviarán mensajes.'}</p>
+      <label className="flex gap-2 items-center text-sm text-gray-300"><input type="checkbox" checked={a.resumenDiario !== false} onChange={e => cambiar(a.id, { resumenDiario: e.target.checked })} />Resumen diario del negocio</label>
+      <p className="text-xs text-gray-400">{a.rol === 'GERENTE' ? 'Cada mañana a las 7:00 a. m., las ventas de ayer de su sede comparadas con la semana anterior, diferencias de caja, anulaciones e inventario en el mínimo.' : 'Cada mañana a las 7:00 a. m., las ventas de ayer de todas las sedes comparadas con la semana anterior, diferencias de caja, anulaciones e inventario en el mínimo.'} Llega al correo personal.</p>
       <div className="flex flex-wrap gap-4 text-sm text-gray-300">
         <label className="flex gap-2 items-center"><input type="checkbox" checked={a.stock} onChange={e => cambiar(a.id, { stock: e.target.checked })} />Stock bajo o crítico</label>
         <label className="flex gap-2 items-center"><input type="checkbox" checked={a.caja} onChange={e => cambiar(a.id, { caja: e.target.checked })} />Aperturas, cierres y alertas de caja</label>

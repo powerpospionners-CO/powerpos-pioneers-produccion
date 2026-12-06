@@ -9,6 +9,7 @@ export type PreferenciasAlertas = {
   whatsapp: boolean;
   fechaNacimiento: string;
   cumpleanos: boolean;
+  resumenDiario: boolean;
 };
 export const SIN_ALERTAS: PreferenciasAlertas = {
   email: '',
@@ -18,6 +19,7 @@ export const SIN_ALERTAS: PreferenciasAlertas = {
   whatsapp: false,
   fechaNacimiento: '',
   cumpleanos: true,
+  resumenDiario: true,
 };
 
 export function validarPreferencias(datos: unknown): PreferenciasAlertas {
@@ -53,6 +55,8 @@ export function validarPreferencias(datos: unknown): PreferenciasAlertas {
     throw new BadRequestException('Indica una fecha de nacimiento válida, anterior a hoy');
   if (valor.cumpleanos !== undefined && typeof valor.cumpleanos !== 'boolean')
     throw new BadRequestException('La preferencia de cumpleaños no es válida');
+  if (valor.resumenDiario !== undefined && typeof valor.resumenDiario !== 'boolean')
+    throw new BadRequestException('La preferencia del resumen diario no es válida');
   return {
     email,
     stock: valor.stock,
@@ -61,6 +65,8 @@ export function validarPreferencias(datos: unknown): PreferenciasAlertas {
     whatsapp: valor.whatsapp === true,
     fechaNacimiento,
     cumpleanos: valor.cumpleanos !== false,
+    // Las preferencias guardadas antes de existir el resumen lo reciben activo.
+    resumenDiario: valor.resumenDiario !== false,
   };
 }
 
