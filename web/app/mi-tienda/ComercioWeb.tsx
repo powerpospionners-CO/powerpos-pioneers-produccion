@@ -393,6 +393,13 @@ export default function ComercioWeb({
           tu empresa; la privacidad de clientes es distinta de los expedientes
           laborales.
         </p>
+        <p className="rounded-lg border border-amber-700/50 bg-amber-950/30 p-3 text-sm text-amber-100">
+          Cada formulario de la tienda pide dos casillas separadas: términos y
+          condiciones, y política de privacidad. Si dejas vacío alguno de esos
+          dos textos, la tienda muestra un texto base con tu razón social, NIT,
+          dirección, teléfono y correo. Es mejor que escribas los tuyos y los
+          revises con un abogado.
+        </p>
         {politicas.map(([campo, titulo, ayuda]) => (
           <label key={campo} className="block">
             {titulo}

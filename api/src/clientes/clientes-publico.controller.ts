@@ -1,4 +1,5 @@
-import { Controller, Get, Post, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Request } from '@nestjs/common';
+import { origenDe } from '../tienda/aceptaciones';
 import { ClientesService } from './clientes.service';
 
 // Sin JwtAuthGuard: esta es la puerta pública para que un cliente se
@@ -14,7 +15,7 @@ export class ClientesPublicoController {
   }
 
   @Post(':slug')
-  registrar(@Param('slug') slug: string, @Body() body: any) {
-    return this.clientesService.crearPublico(slug, body);
+  registrar(@Param('slug') slug: string, @Body() body: any, @Request() req: any) {
+    return this.clientesService.crearPublico(slug, body, origenDe(req));
   }
 }

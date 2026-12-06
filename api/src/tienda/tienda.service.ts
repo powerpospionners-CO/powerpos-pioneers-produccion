@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { AceptacionesTienda, exigirAceptaciones, identidadTienda, Origen, politicasVigentesTienda } from './aceptaciones';
 import { validarCodigoReferido } from '../distribuidores/referidos';
 import { ExistenciasReferenciasService } from '../productos/existencias-referencias.service';
 import { ReferenciasService } from '../productos/referencias.service';
@@ -82,6 +82,7 @@ export class TiendaService {
     @Optional() private experiencia?: TiendaExperienciaService,
     @Optional() private referencias?: ReferenciasService,
     @Optional() private existenciasReferencias?: ExistenciasReferenciasService,
+    @Optional() private aceptaciones?: AceptacionesTienda,
   ) {}
 
   async configuracion(empresaId: number) {
@@ -111,8 +112,8 @@ export class TiendaService {
     const sitio = validarSitio(t);
     const funciones = { ...validarFunciones(t), ...validarFuncionesExperiencia(t) };
     // La tabla de registros se crea aquí, con sesión de administrador; nunca desde una petición pública.
-    if ((funciones.reservasHabilitadas || funciones.boletinHabilitado || funciones.cuentasHabilitadas || funciones.avisosClientes || funciones.resenasHabilitadas) && this.registros)
-      await this.registros.preparar();
+    // Siempre: los pedidos y el registro por QR guardan allí la evidencia de cada aceptación.
+    if (this.registros) await this.registros.preparar();
     const productosWeb = productosComerciales(comercial);
     if (productosWeb.length && await this.prisma.producto.count({where:{empresaId,id:{in:productosWeb}}}) !== productosWeb.length) throw new BadRequestException('Los productos de la web deben pertenecer a su empresa');
     t.horarios = validarHorarios(t.horarios);
@@ -341,6 +342,7 @@ export class TiendaService {
       ? await this.prisma.adicional.findMany({ where: { empresaId: e.id, activo: true, disponible: true, empaqueParaLlevar: false }, include: { ingrediente: true } })
       : [];
     const resenas = config.resenasHabilitadas && this.experiencia ? await this.experiencia.resenasPublicas(e.id) : [];
+    const vigentes = politicasVigentesTienda(config.politicas, identidadTienda(e, config));
     return {
       nombre: e.nombre,
       logo: e.logo,
@@ -353,6 +355,9 @@ export class TiendaService {
       },
       config: {
         ...config,
+        // Si la empresa no publicó términos o privacidad se muestra el texto base con su identidad.
+        politicas: { ...config.politicas, terminos: vigentes.terminos, privacidad: vigentes.privacidad },
+        politicasBase: vigentes.base,
         testimonios: config.testimonios.filter(t=>t.autorizado),
         fichasProductos: config.fichasProductos.filter(f=>productos.some(p=>p.id===f.productoId)),
         destacadosIds: config.destacadosIds.filter(id=>productos.some(p=>p.id===id)),
@@ -376,9 +381,10 @@ export class TiendaService {
     };
   }
 
-  async solicitar(slug: string, body: any, autorizacion?: unknown) {
+  async solicitar(slug: string, body: any, autorizacion?: unknown, origen: Origen = {}) {
     if (!body || typeof body !== 'object' || Array.isArray(body))
       throw new BadRequestException('Pedido inválido');
+    exigirAceptaciones(body);
     const e = await this.empresaPublica(slug);
     const t = tiendaConfig(e.tiendaConfig);
     const ahora = ahoraColombia();
@@ -570,15 +576,13 @@ export class TiendaService {
         },
       });
     try {
-      const pedido = (body.consentimientoPedido === true && this.registros) || cupon || cuenta || canje || conAvisos || items.some(i => i.reservaReferencia)
+      const vigentes = politicasVigentesTienda(t.politicas, identidadTienda(e, t));
+      if (this.aceptaciones) await this.aceptaciones.guardarTextos(e.id, vigentes);
+      const pedido = this.aceptaciones || cupon || cuenta || canje || conAvisos || items.some(i => i.reservaReferencia)
         ? await this.prisma.$transaction(async (tx) => {
             if (items.some(i => i.reservaReferencia)) await this.existenciasReferencias!.reservar(tx, e.id, items);
             const p = await crear(tx);
-            if (body.consentimientoPedido === true && this.registros) await this.registros.crear(e.id, 'CONSENT_PEDIDO', p.id, {
-              aceptadoEn: new Date().toISOString(), finalidad: 'Atender el pedido; sin publicidad', formulario: 'pedido-v1',
-              politicas: { terminos: t.politicas.terminos, privacidad: t.politicas.privacidad },
-              huellaPoliticas: createHash('sha256').update(JSON.stringify({ terminos: t.politicas.terminos, privacidad: t.politicas.privacidad })).digest('hex'),
-            }, { cifrar: false, referenciaId: p.id }, tx);
+            if (this.aceptaciones) await this.aceptaciones.registrar(e.id, { formulario: 'pedido', referenciaTipo: 'PEDIDO_WEB', referenciaId: String(p.id), politicas: vigentes, origen }, tx);
             if (cupon) {
               const vigente = await this.extras!.calcularCupon(e.id, body.cupon, subtotal, tx);
               if (vigente.descuento !== descuento)

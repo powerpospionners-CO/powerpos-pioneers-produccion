@@ -109,6 +109,8 @@ describe('Horarios y ciudades de cada tienda', () => {
     return { db, service: new TiendaService(db, {} as any, {} as any) };
   }
   const body = {
+    aceptaTerminos: true,
+    aceptaPrivacidad: true,
     clave: 'identificador-unico-123456',
     nombre: 'Cliente',
     telefono: '3001234567',

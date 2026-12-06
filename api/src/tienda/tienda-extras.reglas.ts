@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { texto } from './reglas';
 import type { HorarioDia } from './horarios';
+import { exigirAceptaciones } from './aceptaciones';
 
 const fallo = (m: string): never => {
   throw new BadRequestException(m);
@@ -123,10 +124,8 @@ export function rechazarBot(body: any) {
     fallo('No fue posible procesar la solicitud');
 }
 
-export function exigirConsentimiento(body: any) {
-  if (body?.consentimiento !== true)
-    fallo('Debes autorizar el tratamiento de tus datos para continuar');
-}
+// Compatibilidad: las aceptaciones separadas se validan en aceptaciones.ts.
+export { exigirAceptaciones as exigirConsentimiento } from './aceptaciones';
 
 const minutos = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3));
 
@@ -136,7 +135,7 @@ export function validarReserva(
   ahora: { fecha: string; minutos: number },
 ) {
   rechazarBot(body);
-  exigirConsentimiento(body);
+  exigirAceptaciones(body);
   const nombre = texto(body.nombre, 'Nombre', 100, true);
   const telefono = normalizarTelefono(body.telefono);
   if (!telefono) fallo('Teléfono inválido');

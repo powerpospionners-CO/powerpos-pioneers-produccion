@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, ForbiddenException, Get, Injecta
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { motorBase } from '../prisma/mysql-adapter';
-import { LegalPlataformaController, LegalPlataformaService } from './legal-plataforma';
+import { AceptacionPlataformaController, AceptacionPlataformaService, LegalPlataformaController, LegalPlataformaService } from './legal-plataforma';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 export type ContactoSoporte = { whatsapp: string; correo: string; horario: string; horarios?: { dia: number; abierto: boolean; apertura: string; cierre: string }[] };
@@ -87,5 +87,5 @@ export class ContactoSoporteController {
   guardar(@Request() req: any, @Body() body: any) { return this.contacto.guardar(req.user, body); }
 }
 
-@Module({ controllers: [ContactoSoporteController, LegalPlataformaController], providers: [ContactoSoporteService, { provide: "CONTACTO_SOPORTE", useExisting: ContactoSoporteService }, LegalPlataformaService] })
+@Module({ controllers: [ContactoSoporteController, AceptacionPlataformaController, LegalPlataformaController], providers: [ContactoSoporteService, { provide: "CONTACTO_SOPORTE", useExisting: ContactoSoporteService }, LegalPlataformaService, AceptacionPlataformaService] })
 export class ContactoSoporteModule {}

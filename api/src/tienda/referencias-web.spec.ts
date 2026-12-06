@@ -3,7 +3,7 @@ import { validarLineas } from './tienda-opciones.reglas';
 import { ReferenciasService } from '../productos/referencias.service';
 describe('Referencias dentro del producto web', () => {
   const refs = [{ id: 11, sabor: 'Mango' }, { id: 12, sabor: 'Sandía' }];
-  const datos = { clave: 'pedido-referencias-123456789', nombre: 'Cliente', telefono: '3101234567', direccion: 'Centro', zona: 'Centro', metodoPago: 'EFECTIVO', totalEsperado: 2000 };
+  const datos = { aceptaTerminos: true, aceptaPrivacidad: true, clave: 'pedido-referencias-123456789', nombre: 'Cliente', telefono: '3101234567', direccion: 'Centro', zona: 'Centro', metodoPago: 'EFECTIVO', totalEsperado: 2000 };
   function caso(stockActual = 2) {
     const db: any = {
       empresa: { findUnique: jest.fn().mockResolvedValue({ id: 2, activo: true, tiendaConfig: { publicada: true, pedidosHabilitados: true, sucursalId: 1, zonas: [{ nombre: 'Centro', costo: 0 }] } }) },

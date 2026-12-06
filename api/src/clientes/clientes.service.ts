@@ -1,5 +1,8 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { AceptacionesTienda, exigirAceptaciones, identidadTienda, Origen, politicasVigentesTienda } from '../tienda/aceptaciones';
+import { TiendaRegistros } from '../tienda/tienda-registros';
+import { tiendaConfig } from '../tienda/reglas';
 
 function textoPublico(valor: unknown, campo: string, max: number, requerido = false): string | null {
   if (valor === undefined || valor === null || valor === '') {
@@ -14,7 +17,19 @@ function textoPublico(valor: unknown, campo: string, max: number, requerido = fa
 
 @Injectable()
 export class ClientesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Optional() private registros?: TiendaRegistros,
+    @Optional() private aceptaciones?: AceptacionesTienda,
+  ) {}
+
+  // La tabla de evidencias se crea desde una sesión autenticada, nunca desde el formulario público.
+  private preparadas = new Set<number>();
+  async prepararEvidencias(empresaId: number) {
+    if (!this.registros || this.preparadas.has(empresaId)) return;
+    await this.registros.preparar();
+    this.preparadas.add(empresaId);
+  }
 
   async listar(empresaId: number, busqueda?: string, incluirInactivos = false) {
     if (busqueda !== undefined && (typeof busqueda !== 'string' || busqueda.length > 150))
@@ -125,7 +140,7 @@ export class ClientesService {
   private async empresaPorSlug(slug: string) {
     const empresa = await this.prisma.empresa.findUnique({
       where: { tiendaSlug: slug },
-      select: { id: true, nombre: true, logo: true, activo: true },
+      select: { id: true, nombre: true, logo: true, activo: true, nit: true, direccion: true, telefono: true, tiendaConfig: true },
     });
     if (!empresa || !empresa.activo) throw new NotFoundException('Registro no disponible');
     return empresa;
@@ -133,11 +148,17 @@ export class ClientesService {
 
   async infoPublica(slug: string) {
     const empresa = await this.empresaPorSlug(slug);
-    return { nombre: empresa.nombre, logo: empresa.logo };
+    const t = tiendaConfig(empresa.tiendaConfig);
+    const politicas = politicasVigentesTienda(t.politicas, identidadTienda(empresa, t));
+    return { nombre: empresa.nombre, logo: empresa.logo, politicas: { terminos: politicas.terminos, privacidad: politicas.privacidad, base: politicas.base } };
   }
 
-  async crearPublico(slug: string, datos: any) {
+  async crearPublico(slug: string, datos: any, origen: Origen = {}) {
+    if (!datos || typeof datos !== 'object' || Array.isArray(datos)) throw new BadRequestException('Registro inválido');
+    exigirAceptaciones(datos);
     const empresa = await this.empresaPorSlug(slug);
+    const t = tiendaConfig(empresa.tiendaConfig);
+    const politicas = politicasVigentesTienda(t.politicas, identidadTienda(empresa, t));
     const nombre = textoPublico(datos.nombre, 'El nombre', 150, true);
     const documento = textoPublico(datos.documento, 'El documento', 30);
     const telefono = textoPublico(datos.telefono, 'El teléfono', 30);
@@ -151,9 +172,22 @@ export class ClientesService {
       fechaNacimiento = new Date(datos.fechaNacimiento);
       if (Number.isNaN(fechaNacimiento.getTime())) throw new BadRequestException('Fecha de nacimiento no válida');
     }
+    // Sin evidencia de la autorización no se guardan los datos.
+    if (!this.aceptaciones) throw new ServiceUnavailableException('El registro no está disponible');
     try {
-      const cliente = await this.prisma.cliente.create({
-        data: { empresaId: empresa.id, nombre, documento, telefono, email, direccion, fechaNacimiento },
+      await this.aceptaciones.guardarTextos(empresa.id, politicas);
+    } catch (e: any) {
+      if (e?.status === 503) throw new ServiceUnavailableException('El registro todavía no está activo. Pide a la empresa que abra su módulo de clientes e inténtalo de nuevo.');
+      throw e;
+    }
+    try {
+      const aceptaciones = this.aceptaciones;
+      const cliente = await this.prisma.$transaction(async (tx) => {
+        const c = await tx.cliente.create({
+          data: { empresaId: empresa.id, nombre, documento, telefono, email, direccion, fechaNacimiento },
+        });
+        await aceptaciones.registrar(empresa.id, { formulario: 'registro-qr', referenciaTipo: 'CLIENTE', referenciaId: String(c.id), politicas, origen }, tx);
+        return c;
       });
       return { id: cliente.id, nombre: cliente.nombre };
     } catch (e: any) {

@@ -1,4 +1,5 @@
 "use client";
+import { bloquesLegales } from "../../../lib/legalPowerpos";
 import {
   FormEvent,
   useMemo,
@@ -1378,11 +1379,8 @@ function App({
               maxPersonas={t.reservaMaxPersonas}
               diasMax={t.reservaDiasMax}
               avisosWhatsapp={!!t.avisosClientes && !!tienda.avisos?.whatsapp}
-              privacidadHref={
-                t.politicas?.privacidad?.trim()
-                  ? `${rutas.politicas}#politica-privacidad`
-                  : undefined
-              }
+              terminosHref={`${rutas.politicas}#politica-terminos`}
+              privacidadHref={`${rutas.politicas}#politica-privacidad`}
             />
           )}
           {vista === "cuenta" && (
@@ -1394,11 +1392,8 @@ function App({
               productos={tienda.productos.map((x) => ({ id: x.id, nombre: x.nombre }))}
               productoHref={(id) => `${rutas.productos}/${id}`}
               resenasHabilitadas={!!t.resenasHabilitadas}
-              privacidadHref={
-                t.politicas?.privacidad?.trim()
-                  ? `${rutas.politicas}#politica-privacidad`
-                  : undefined
-              }
+              terminosHref={`${rutas.politicas}#politica-terminos`}
+              privacidadHref={`${rutas.politicas}#politica-privacidad`}
               onRepetir={(items) => {
                 for (const item of items) {
                   const p = products.find((x) => x.id === item.productoId);
@@ -1423,7 +1418,15 @@ function App({
                 .map(([campo, texto]) => (
                   <article key={campo} id={`politica-${campo}`}>
                     <h2>{nombresPoliticas[campo]?.[0] || campo}</h2>
-                    <p className="preserve-lines">{texto}</p>
+                    {bloquesLegales(texto).map((b, i) =>
+                      b.tipo === "ul" ? (
+                        <ul key={i}>{b.items.map((x, j) => <li key={j}>{x}</li>)}</ul>
+                      ) : b.tipo === "p" ? (
+                        <p key={i}>{b.texto}</p>
+                      ) : (
+                        <h3 key={i}>{b.texto}</h3>
+                      ),
+                    )}
                   </article>
                 ))}
               <article id="cookies-tecnicas"><h2>Cookies y almacenamiento</h2><p>El carrito, la seguridad, el seguimiento de pedidos y las preferencias utilizan almacenamiento necesario. Google Analytics y Meta Pixel, si la tienda los configura, solo se cargan después de aceptar la medición opcional. Rechazarla permite seguir comprando. Puedes cambiar tu decisión en Preferencias de cookies; al retirarla se recarga la página para detener la medición. Las cookies de terceros se administran desde esos servicios o el navegador. El mapa solo se carga cuando lo solicitas. Bold procesa los pagos que eliges realizar.</p></article>
@@ -1496,11 +1499,8 @@ function App({
               <BoletinTienda
                 slug={slug}
                 nombreTienda={tienda.nombre}
-                privacidadHref={
-                  t.politicas?.privacidad?.trim()
-                  ? `${rutas.politicas}#politica-privacidad`
-                  : undefined
-                }
+                terminosHref={`${rutas.politicas}#politica-terminos`}
+                privacidadHref={`${rutas.politicas}#politica-privacidad`}
               />
             ) : (
               <div className="footer-note">
@@ -1539,11 +1539,7 @@ function App({
           slug={slug}
           googleAnalyticsId={t.googleAnalyticsId}
           metaPixelId={t.metaPixelId}
-          privacidadHref={
-            t.politicas?.privacidad?.trim()
-              ? `${rutas.politicas}#politica-privacidad`
-              : undefined
-          }
+          privacidadHref={`${rutas.politicas}#politica-privacidad`}
         />
 
         {selected && (
@@ -1779,11 +1775,8 @@ function App({
                   slug={slug}
                   items={currentCart}
                   mesa={mesa}
-                  politicasHref={
-                    politicasPublicadas(t.politicas).length
-                      ? rutas.politicas
-                      : undefined
-                  }
+                  terminosHref={`${rutas.politicas}#politica-terminos`}
+                  privacidadHref={`${rutas.politicas}#politica-privacidad`}
                   onRecibido={() => {
                     setCart([]);
                   }}

@@ -52,7 +52,7 @@ function tienda(config: any = {}, tipoNegocio = 'RESTAURANTE') {
   const s = new TiendaService(prisma, {} as any, { disponible: async () => false } as any);
   return { s, prisma, creados };
 }
-const pedido = (x: any) => ({ clave: 'k'.repeat(24), nombre: 'Ana', telefono: '3106843264', metodoPago: 'EFECTIVO', ...x });
+const pedido = (x: any) => ({ aceptaTerminos: true, aceptaPrivacidad: true, clave: 'k'.repeat(24), nombre: 'Ana', telefono: '3106843264', metodoPago: 'EFECTIVO', ...x });
 
 describe('Pedido web con opciones y entregas', () => {
   it('cobra presentación y adicionales y los conserva para la venta en caja', async () => {
@@ -109,7 +109,7 @@ describe('Puntos, favoritos y reseñas en la cuenta del cliente', () => {
   }
   it('vincula puntos con un código de un solo uso y valida el canje contra el saldo', async () => {
     const { exp, extras } = cuentas();
-    const { token } = await extras.registrar('trailer', { nombre: 'Ana Pérez', correo: 'ana@correo.co', telefono: '3106843264', contrasena: 'Clave segura 2026', consentimiento: true });
+    const { token } = await extras.registrar('trailer', { nombre: 'Ana Pérez', correo: 'ana@correo.co', telefono: '3106843264', contrasena: 'Clave segura 2026', aceptaTerminos: true, aceptaPrivacidad: true });
     const { codigo } = await exp.codigoVinculo({ id: 1, empresaId: 7, rol: 'CAJERO' }, 33);
     await expect(exp.vincular('trailer', token, { codigo: 'ZZZZZZZZ' })).rejects.toThrow('Código');
     expect((await exp.vincular('trailer', token, { codigo })).puntos).toMatchObject({ vinculado: true, saldo: 120 });
@@ -120,7 +120,7 @@ describe('Puntos, favoritos y reseñas en la cuenta del cliente', () => {
   }, 30000);
   it('guarda favoritos y solo permite reseñar productos recibidos; la reseña queda en moderación', async () => {
     const { exp, extras, db } = cuentas();
-    const { token } = await extras.registrar('trailer', { nombre: 'Ana Pérez', correo: 'ana@correo.co', telefono: '3106843264', contrasena: 'Clave segura 2026', consentimiento: true });
+    const { token } = await extras.registrar('trailer', { nombre: 'Ana Pérez', correo: 'ana@correo.co', telefono: '3106843264', contrasena: 'Clave segura 2026', aceptaTerminos: true, aceptaPrivacidad: true });
     expect((await exp.favorito('trailer', token, { productoId: 10, favorito: true })).favoritos).toEqual([10]);
     await expect(exp.crearResena('trailer', token, { productoId: 10, estrellas: 5, texto: 'Excelente' })).rejects.toThrow('entregado');
     await extras.vincularPedido(7, (await extras.clienteOpcional('trailer', 7, token))!.r.id, 'w1');

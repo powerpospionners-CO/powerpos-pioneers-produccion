@@ -112,7 +112,7 @@ describe('Reglas de reservas y contraseñas', () => {
     })),
   };
   const ahora = { fecha: '2026-11-25', minutos: 12 * 60 };
-  const base = { nombre: 'Ana', telefono: '310 684 3264', fecha: '2026-11-27', hora: '19:00', personas: 4, consentimiento: true };
+  const base = { nombre: 'Ana', telefono: '310 684 3264', fecha: '2026-11-27', hora: '19:00', personas: 4, aceptaTerminos: true, aceptaPrivacidad: true };
   it('acepta reservas dentro del horario y convierte el día con lunes como primero', () => {
     expect(validarReserva(base, config, ahora)).toMatchObject({ telefono: '3106843264', personas: 4 });
     // 2026-11-29 es domingo (6), configurado como cerrado.
@@ -123,7 +123,7 @@ describe('Reglas de reservas y contraseñas', () => {
     [{ fecha: '2026-11-25', hora: '12:10' }, 'anticipación'],
     [{ fecha: '2027-02-01' }, 'días adelante'],
     [{ personas: 9 }, 'personas'],
-    [{ consentimiento: false }, 'autorizar'],
+    [{ aceptaPrivacidad: false }, 'privacidad'],
     [{ sitio: 'http://spam' }, 'procesar'],
   ])('rechaza reservas fuera de las reglas (%o)', (x, mensaje) => {
     expect(() => validarReserva({ ...base, ...x }, config, ahora)).toThrow(mensaje);
@@ -154,7 +154,7 @@ describe('Cifrado y sesiones de clientes', () => {
 });
 
 describe('Cuentas de cliente', () => {
-  const registro = { nombre: 'Ana', correo: 'Ana@Correo.co', telefono: '3106843264', contrasena: 'Clave segura 2026', consentimiento: true };
+  const registro = { nombre: 'Ana', correo: 'Ana@Correo.co', telefono: '3106843264', contrasena: 'Clave segura 2026', aceptaTerminos: true, aceptaPrivacidad: true };
   it('no guarda el correo en claro y bloquea tras cinco intentos fallidos', async () => {
     const { db, servicio } = baseFalsa({ cuentasHabilitadas: true });
     const { token } = await servicio.registrar('azul', registro);
@@ -196,7 +196,7 @@ describe('Cuentas de cliente', () => {
 describe('Boletín, reservas y cupones en la tienda', () => {
   it('la suscripción repetida no duplica ni revela datos y la baja los elimina', async () => {
     const { db, servicio } = baseFalsa({ boletinHabilitado: true });
-    const datos = { correo: 'ana@correo.co', consentimiento: true };
+    const datos = { correo: 'ana@correo.co', aceptaTerminos: true, aceptaPrivacidad: true };
     expect(await servicio.suscribir('azul', datos)).toEqual({ ok: true });
     expect(await servicio.suscribir('azul', datos)).toEqual({ ok: true });
     expect(db.filas).toHaveLength(1);
@@ -205,7 +205,7 @@ describe('Boletín, reservas y cupones en la tienda', () => {
   });
   it('las reservas son idempotentes y el seguimiento público no expone datos personales', async () => {
     const { servicio } = baseFalsa({ reservasHabilitadas: true, reservaMaxPersonas: 10, reservaDiasMax: 400 });
-    const body = { clave: 'c'.repeat(24), nombre: 'Ana', telefono: '3106843264', fecha: '2027-06-10', hora: '19:00', personas: 2, consentimiento: true };
+    const body = { clave: 'c'.repeat(24), nombre: 'Ana', telefono: '3106843264', fecha: '2027-06-10', hora: '19:00', personas: 2, aceptaTerminos: true, aceptaPrivacidad: true };
     const a = await servicio.reservar('azul', body);
     const b = await servicio.reservar('azul', body);
     expect(b.id).toBe(a.id);
@@ -255,7 +255,7 @@ describe('Pedido web con cupón al aceptarse en caja', () => {
 });
 
 describe('Correcciones de fechas y reservas nocturnas',()=>{
- const base={nombre:'Ana',telefono:'3106843264',personas:2,consentimiento:true};
+ const base={nombre:'Ana',telefono:'3106843264',personas:2,aceptaTerminos:true,aceptaPrivacidad:true};
  const config={reservaMaxPersonas:8,reservaDiasMax:30,horarios:Array.from({length:7},(_,dia)=>({dia,abierto:dia===0,apertura:'18:00',cierre:'02:00'}))};
  it('respeta el turno del día anterior aunque hoy esté cerrado',()=>{
   expect(validarReserva({...base,fecha:'2026-11-24',hora:'01:00'},config,{fecha:'2026-11-23',minutos:20*60}).hora).toBe('01:00');

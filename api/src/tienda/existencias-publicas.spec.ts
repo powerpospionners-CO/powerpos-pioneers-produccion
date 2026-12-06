@@ -1,7 +1,7 @@
 import { TiendaService } from './tienda.service';
 
 describe('Existencias de pedidos web', () => {
-  const datos = { clave: 'pedido-existencias-123456789', nombre: 'Cliente', telefono: '3101234567', direccion: 'Centro', zona: 'Centro', metodoPago: 'EFECTIVO', totalEsperado: 2000, items: [{ productoId: 7, cantidad: 2 }] };
+  const datos = { aceptaTerminos: true, aceptaPrivacidad: true, clave: 'pedido-existencias-123456789', nombre: 'Cliente', telefono: '3101234567', direccion: 'Centro', zona: 'Centro', metodoPago: 'EFECTIVO', totalEsperado: 2000, items: [{ productoId: 7, cantidad: 2 }] };
   function caso(stockActual: number) {
     const db: any = {
       empresa: { findUnique: jest.fn().mockResolvedValue({ id: 1, activo: true, tiendaConfig: { publicada: true, pedidosHabilitados: true, sucursalId: 1, zonas: [{ nombre: 'Centro', costo: 0 }] } }) },
