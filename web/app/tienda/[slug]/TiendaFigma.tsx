@@ -15,6 +15,8 @@ import HorarioTienda from "../../../components/HorarioTienda";
 import MapaEmpresa from "../../../components/MapaEmpresa";
 import ProductoWeb from "../../../components/ProductoWeb";
 import InicioComercial from "../../../components/InicioComercial";
+import CartaInteractiva from "../../../components/tienda/CartaInteractiva";
+import PantallaCarga from "../../../components/tienda/PantallaCarga";
 import AnaliticaTienda from "../../../components/AnaliticaTienda";
 import ReservaTienda from "../../../components/tienda/ReservaTienda";
 import CuentaTienda from "../../../components/tienda/CuentaTienda";
@@ -371,6 +373,7 @@ function App({
   }, [categoriaId, categoriaActual]);
   const [country, setCountry] = useState("Todos");
   const [sort, setSort] = useState("destacados");
+  const [vistaCatalogo, setVistaCatalogo] = useState<"carta" | "tarjetas">(t.catalogoCarta ? "carta" : "tarjetas");
   const [quantities, setQuantities] = useState<Record<number, number>>({});
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const selected = products.find((p) => p.id === selectedId) || null;
@@ -674,6 +677,7 @@ function App({
     >
       <div ref={panelRef} className="figma-store app-shell" style={style}>
         <ExperienciaVisual />
+        {t.pantallaCarga && <PantallaCarga clave={slug} logo={tienda.logo} nombre={tienda.nombre} />}
         <div className="announcement">
           {tienda.nombre} <span />{" "}
           <HorarioTienda
@@ -1035,6 +1039,10 @@ function App({
                         ))}
                       </div>
                     )}
+                    <div className="catalogo-vista" role="group" aria-label="Forma de ver el catálogo">
+                      <button type="button" aria-pressed={vistaCatalogo === "carta"} onClick={() => setVistaCatalogo("carta")}>Carta</button>
+                      <button type="button" aria-pressed={vistaCatalogo === "tarjetas"} onClick={() => setVistaCatalogo("tarjetas")}>Tarjetas</button>
+                    </div>
                     <label>
                       Ordenar
                       <select
@@ -1066,7 +1074,15 @@ function App({
                     </button>
                   </div>
                 )}
-                {filtered.length ? (
+                {filtered.length ? (vistaCatalogo === "carta" ? (
+                  <CartaInteractiva
+                    productos={filtered}
+                    href={(p) => `${rutas.productos}/${p.id}`}
+                    dinero={money}
+                    onAgregar={(p) => (tieneOpciones(publico(p.id)) ? setSelected(p) : addToCart(p))}
+                    textoAgregar={(p) => (tieneOpciones(publico(p.id)) ? "Elegir opciones" : "Agregar al carrito")}
+                  />
+                ) : (
                   <div className="product-grid">
                     {filtered.map((product) => {
                       const quantity = quantities[product.id] || 1;
@@ -1138,7 +1154,7 @@ function App({
                       );
                     })}
                   </div>
-                ) : (
+                )) : (
                   <div className="empty-results">
                     <div className="empty-icon">
                       <Icon name="search" size={30} />

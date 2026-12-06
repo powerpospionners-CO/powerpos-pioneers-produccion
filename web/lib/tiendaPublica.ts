@@ -70,6 +70,8 @@ export type TiendaPublica = {
     mesasHabilitadas?: boolean;
     mesasCantidad?: number;
     resenasHabilitadas?: boolean;
+    pantallaCarga?: boolean;
+    catalogoCarta?: boolean;
     fichasProductos?: { productoId: number; imagenes: string[] }[];
     mision?: string;
     vision?: string;
