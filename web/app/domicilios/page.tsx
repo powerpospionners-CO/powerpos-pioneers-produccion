@@ -4,6 +4,9 @@ import api from "@/lib/api";
 import AuthGuard from "@/components/AuthGuard";
 import Navbar from "@/components/Navbar";
 import { useAuthStore } from "@/store/authStore";
+import ContactoEntrega from "@/components/domicilios/ContactoEntrega";
+import { sonar, useAvisoSonoro } from "@/lib/avisoSonoro";
+import { Volume2, VolumeX } from "lucide-react";
 const money = (n: number | string) =>
   Number(n).toLocaleString("es-CO", {
     style: "currency",
@@ -23,6 +26,10 @@ export default function Domicilios() {
     [asignados, setAsignados] = useState<Record<string, number>>({}),
     [aviso, setAviso] = useState("");
   const anteriores = useRef(new Set<string>());
+  // Sonido al llegar un pedido web; el domiciliario lo oye cuando le asignan una entrega.
+  const sonido = useAvisoSonoro("powerpos-sonido-domicilios");
+  const sonidoActivo = useRef(false);
+  useEffect(() => { sonidoActivo.current = sonido.activo; }, [sonido.activo]);
   const [clientes, setClientes] = useState<any[]>([]),
     [clientesElegidos, setClientesElegidos] = useState<Record<string, number>>(
       {},
@@ -35,13 +42,10 @@ export default function Domicilios() {
   const cargar = useCallback(async () => {
     try {
       const { data } = await api.get("/tienda-admin/pedidos");
-      if (
-        anteriores.current.size &&
-        data.some(
-          (p: any) => p.estado === "RECIBIDO" && !anteriores.current.has(p.id),
-        )
-      )
+      const nuevos = anteriores.current.size ? data.filter((p: any) => !anteriores.current.has(p.id)) : [];
+      if (nuevos.some((p: any) => p.estado === "RECIBIDO"))
         setAviso("Llegó un nuevo pedido web pendiente de revisión.");
+      if (nuevos.length && sonidoActivo.current) sonar("nuevo");
       anteriores.current = new Set(data.map((p: any) => p.id));
       setPedidos(data);
     } catch (e: any) {
@@ -96,12 +100,23 @@ export default function Domicilios() {
                 cada 5 segundos.
               </p>
             </div>
-            <button
-              onClick={cargar}
-              className="rounded-lg border border-gray-600 px-4"
-            >
-              Actualizar
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void sonido.alternar()}
+                aria-pressed={sonido.activo}
+                className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition active:scale-[0.97] ${sonido.activo ? "border-teal-500/50 bg-teal-500/10 text-teal-200" : sonido.pendiente ? "animate-pulse border-yellow-500/40 text-yellow-300" : "border-gray-600 text-gray-300"}`}
+              >
+                {sonido.activo ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                {sonido.activo ? "Sonido activado" : sonido.pendiente ? "Toca para reactivar el sonido" : "Activar sonido"}
+              </button>
+              <button
+                onClick={cargar}
+                className="rounded-lg border border-gray-600 px-4 py-2"
+              >
+                Actualizar
+              </button>
+            </div>
           </div>
           {!permitido ? (
             <p>No tienes acceso a esta bandeja.</p>
@@ -161,6 +176,7 @@ export default function Domicilios() {
                         {p.telefono} · {p.zona}
                       </p>
                       <p>{p.direccion}</p>
+                      {!esLocal(p) && !["RECHAZADO", "ENTREGADO"].includes(p.estado) && <ContactoEntrega pedido={p} dinero={money} />}
                       {p.observacion && (
                         <p className="mt-2 text-amber-200">{p.observacion}</p>
                       )}

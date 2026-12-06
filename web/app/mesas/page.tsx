@@ -11,6 +11,9 @@ import { generarClaveVenta } from '@/lib/colaOfflineVentas';
 import { prepararComandas } from '@/lib/comandas';
 import { useAuthStore } from '@/store/authStore';
 import { agruparPorZona, colorMesa, porPersona, type Cuenta, type Mesa } from '@/lib/mesas';
+import { esPerfilMesero } from '@/lib/mesero';
+import { sonar, useAvisarNuevos, useAvisoSonoro } from '@/lib/avisoSonoro';
+import { Volume2, VolumeX } from 'lucide-react';
 
 type Producto = { id: number; nombre: string; precio: number | string; categoria?: { id: number; nombre: string } | null };
 const boton = 'rounded-lg border border-gray-600 px-3 py-2 text-sm text-gray-200 hover:border-gray-400 disabled:opacity-40';
@@ -45,6 +48,12 @@ function Mesas() {
   const [modoPreparacion, setModoPreparacion] = useState('KDS');
   const [editandoPlano, setEditandoPlano] = useState(false);
   const [ocupado, setOcupado] = useState(false);
+  // Aviso al mesero cuando la cocina marca una ronda como lista (el mesero, solo de sus mesas).
+  const sonido = useAvisoSonoro('powerpos-sonido-mesas');
+  const soloMias = esPerfilMesero(usuario) ? usuario?.nombre : undefined;
+  const listas = useMemo(() => mesas?.flatMap((m) => m.cuenta && m.cuenta.listas > 0 && (!soloMias || m.cuenta.meseroNombre === soloMias)
+    ? Array.from({ length: m.cuenta.listas }, (_, i) => `${m.cuenta!.id}-${i}`) : []) ?? null, [mesas, soloMias]);
+  useAvisarNuevos(listas, useCallback(() => { if (sonido.activo) sonar('listo'); }, [sonido.activo]));
 
   const cargar = useCallback(async () => {
     try {
@@ -195,7 +204,14 @@ function Mesas() {
       <section aria-label="Plano de mesas" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl font-bold">Mesas</h1>
-          {supervisor && <button type="button" className={boton} onClick={() => setEditandoPlano(true)}>Configurar mesas</button>}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => void sonido.alternar()} aria-pressed={sonido.activo}
+              className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition active:scale-[0.97] ${sonido.activo ? 'border-green-500/50 bg-green-500/10 text-green-300' : sonido.pendiente ? 'animate-pulse border-yellow-500/40 text-yellow-300' : 'border-gray-600 text-gray-300 hover:border-gray-400'}`}>
+              {sonido.activo ? <Volume2 size={15} /> : <VolumeX size={15} />}
+              {sonido.activo ? 'Aviso de platos listos' : sonido.pendiente ? 'Toca para reactivar el aviso' : 'Avisarme cuando esté listo'}
+            </button>
+            {supervisor && <button type="button" className={boton} onClick={() => setEditandoPlano(true)}>Configurar mesas</button>}
+          </div>
         </div>
         {!mesas.length && <p className="rounded-xl border border-gray-800 p-6 text-gray-400">{supervisor ? 'Todavía no hay mesas. Usa "Configurar mesas" para crearlas.' : 'El administrador todavía no ha configurado las mesas.'}</p>}
         {agruparPorZona(mesas).map(([zona, lista]) => (

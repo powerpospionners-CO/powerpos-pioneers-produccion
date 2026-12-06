@@ -20,5 +20,5 @@ test('el cobro de la mesa reutiliza la clave al reintentar y la cocina ve las ro
  const pagina=fs.readFileSync('app/mesas/page.tsx','utf8');
  assert.match(pagina,/claveIdempotencia: cobro\.clave/);
  assert.match(pagina,/status >= 400 && e\?\.response\?\.status < 500\) setCobro/);
- assert.match(fs.readFileSync('app/cocina/page.tsx','utf8'),/<RondasMesas \/>/);
+ assert.match(fs.readFileSync('app/cocina/page.tsx','utf8'),/<RondasMesas avisar=\{avisar\} \/>/);
 });
