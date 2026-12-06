@@ -5,18 +5,19 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import type { ContactoSoporteService } from './contacto-soporte';
 // Textos e identidad del operador: no se heredan ni se publican datos laborales o de las tiendas.
 const CLAVE = { empresaId: 0, sucursalId: 0, clave: 'legal-plataforma' };
-const campos = ['responsable', 'identificacion', 'direccion', 'correo', 'telefono', 'privacidad', 'terminos', 'reembolsos', 'cookies'] as const;
+const campos = ['responsable', 'identificacion', 'direccion', 'correo', 'telefono', 'privacidad', 'terminos', 'reembolsos', 'cookies', 'encargo'] as const;
+const documentos = new Set<string>(['privacidad', 'terminos', 'reembolsos', 'cookies', 'encargo']);
 export function validarLegal(body: any) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Configuración inválida');
   const r: Record<string, any> = {};
   for (const k of campos) {
-    if (typeof body[k] !== 'string' || body[k].length > (['privacidad','terminos','reembolsos','cookies'].includes(k) ? 16000 : 300)) throw new BadRequestException(`Revise ${k}`);
+    if (typeof body[k] !== 'string' || body[k].length > (documentos.has(k) ? 16000 : 300)) throw new BadRequestException(`Revise ${k}`);
     r[k] = body[k].trim();
   }
   if (r.correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.correo)) throw new BadRequestException('Correo inválido');
   r.publicado = body.publicado === true;
   r.revisado = body.revisado === true;
-  if (r.publicado && (!r.revisado || campos.some(k => !r[k]))) throw new BadRequestException('Complete la identidad del operador, los cuatro documentos y su revisión antes de publicar');
+  if (r.publicado && (!r.revisado || campos.some(k => !r[k]))) throw new BadRequestException('Complete la identidad del operador, los cinco documentos y su revisión antes de publicar');
   return r;
 }
 @Injectable()

@@ -2,11 +2,18 @@ import { LegalPlataformaService, validarLegal } from './legal-plataforma';
 import { ContactoSoporteService, validarContacto } from './contacto-soporte';
 import { TiendaPublicaController } from '../tienda/tienda.controller';
 describe('Identidad y privacidad públicas', () => {
- const borrador = { responsable:'', identificacion:'', direccion:'', correo:'', telefono:'', privacidad:'', terminos:'', reembolsos:'', cookies:'', revisado:false, publicado:false };
+ const borrador = { responsable:'', identificacion:'', direccion:'', correo:'', telefono:'', privacidad:'', terminos:'', reembolsos:'', cookies:'', encargo:'', revisado:false, publicado:false };
  it('permite borradores sin inventar una persona jurídica y bloquea publicar incompletos',()=>{
   expect(validarLegal(borrador).publicado).toBe(false);
   expect(()=>validarLegal({...borrador,publicado:true,revisado:true})).toThrow('Complete');
   expect(()=>validarLegal({...borrador,correo:'mal'})).toThrow('Correo');
+ });
+ it('exige el acuerdo de tratamiento para publicar y acepta textos completos',()=>{
+  const completo={...borrador,responsable:'Operador',identificacion:'CC 1',direccion:'Calle 1',correo:'datos@operador.test',telefono:'300',privacidad:'p',terminos:'t',reembolsos:'r',cookies:'c',revisado:true,publicado:true};
+  expect(()=>validarLegal({...completo,encargo:''})).toThrow('cinco documentos');
+  expect(()=>validarLegal({...completo,encargo:undefined})).toThrow('encargo');
+  expect(validarLegal({...completo,encargo:'e'.repeat(16000)}).publicado).toBe(true);
+  expect(()=>validarLegal({...completo,encargo:'e'.repeat(16001)})).toThrow('encargo');
  });
  it('no revela borradores y solo el superadmin escribe en la base de control',async()=>{
   const control:any={ajusteRegistro:{findUnique:jest.fn().mockResolvedValue({datos:{...borrador,responsable:'Privado'}}),upsert:jest.fn()},$executeRawUnsafe:jest.fn()};
