@@ -5,10 +5,9 @@ import "./codigo-verificacion.css";
 export type EstadoCodigo = "escribiendo" | "verificando" | "correcto" | "error";
 const LARGO = 6;
 
-/** Espera para que la animación se vea completa; si el equipo pide menos movimiento no espera. */
+/** Espera para que la animación se vea completa antes de seguir. */
 export function pausaAnimacion(ms: number) {
-  const reducir = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  return new Promise<void>((r) => setTimeout(r, reducir ? 0 : ms));
+  return new Promise<void>((r) => setTimeout(r, ms));
 }
 
 type Props = {
