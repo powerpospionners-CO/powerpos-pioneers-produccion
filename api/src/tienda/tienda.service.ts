@@ -317,8 +317,11 @@ export class TiendaService {
   }
   async catalogo(slug: string) {
     const e = await this.empresaPublica(slug);
-    const config = await this.identidad(e);
-    const productos = await this.prisma.producto.findMany({
+    const restaurante = e.tipoNegocio === 'RESTAURANTE';
+    // Consultas independientes en paralelo: en secuencia sumaban cada ida y vuelta a la base.
+    const [config, productos, saldosReferencias, globales] = await Promise.all([
+      this.identidad(e),
+      this.prisma.producto.findMany({
       where: { empresaId: e.id, activo: true, categoria: { activo: true } },
       select: {
         id: true,
@@ -338,14 +341,18 @@ export class TiendaService {
         adicionales: { select: { adicional: { select: { id: true, nombre: true, precio: true, activo: true, disponible: true, empaqueParaLlevar: true } } } },
       },
       orderBy: { nombre: 'asc' },
-    });
-    const saldosReferencias = this.existenciasReferencias ? await this.existenciasReferencias.leer(e.id) : [];
-    const imagenesReferencias = this.referencias ? await this.referencias.imagenes(e.id, productos.flatMap(p => (p.codigosBarras || []).map(r => r.id))) : new Map<number, string | null>();
-    const restaurante = e.tipoNegocio === 'RESTAURANTE';
-    const globales = restaurante
-      ? await this.prisma.adicional.findMany({ where: { empresaId: e.id, activo: true, disponible: true, empaqueParaLlevar: false }, include: { ingrediente: true } })
-      : [];
-    const resenas = config.resenasHabilitadas && this.experiencia ? await this.experiencia.resenasPublicas(e.id) : [];
+      }),
+      this.existenciasReferencias ? this.existenciasReferencias.leer(e.id) : Promise.resolve([]),
+      restaurante
+        ? this.prisma.adicional.findMany({ where: { empresaId: e.id, activo: true, disponible: true, empaqueParaLlevar: false }, include: { ingrediente: true } })
+        : Promise.resolve([]),
+    ]);
+    const [imagenesReferencias, resenas, boldHabilitado] = await Promise.all([
+      this.referencias ? this.referencias.imagenes(e.id, productos.flatMap(p => (p.codigosBarras || []).map(r => r.id))) : Promise.resolve(new Map<number, string | null>()),
+      config.resenasHabilitadas && this.experiencia ? this.experiencia.resenasPublicas(e.id) : Promise.resolve([]),
+      this.bold.disponible({ empresaId: e.id, sucursalId: config.sucursalId }),
+    ]);
+    const ids = new Set(productos.map((p) => p.id));
     const vigentes = politicasVigentesTienda(config.politicas, identidadTienda(e, config));
     return {
       nombre: e.nombre,
@@ -363,14 +370,14 @@ export class TiendaService {
         politicas: { ...config.politicas, terminos: vigentes.terminos, privacidad: vigentes.privacidad },
         politicasBase: vigentes.base,
         testimonios: config.testimonios.filter(t=>t.autorizado),
-        fichasProductos: config.fichasProductos.filter(f=>productos.some(p=>p.id===f.productoId)),
-        destacadosIds: config.destacadosIds.filter(id=>productos.some(p=>p.id===id)),
-        novedadesIds: config.novedadesIds.filter(id=>productos.some(p=>p.id===id)),
-        promociones: config.promociones.filter(v=>!v.productoId||productos.some(p=>p.id===v.productoId)),
+        fichasProductos: config.fichasProductos.filter(f=>ids.has(f.productoId)),
+        destacadosIds: config.destacadosIds.filter(id=>ids.has(id)),
+        novedadesIds: config.novedadesIds.filter(id=>ids.has(id)),
+        promociones: config.promociones.filter(v=>!v.productoId||ids.has(v.productoId)),
       },
-      bold: { habilitado: await this.bold.disponible({ empresaId: e.id, sucursalId: config.sucursalId }) },
+      bold: { habilitado: boldHabilitado },
       avisos: config.avisosClientes && this.experiencia ? this.experiencia.canalesDisponibles() : { whatsapp: false, correo: false },
-      resenas: resenas.filter((x) => productos.some((p) => p.id === x.productoId)),
+      resenas: resenas.filter((x) => ids.has(x.productoId)),
       productos: productos.map(({ adicionales, aceptaAdicionales, categoria, presentaciones, codigosBarras, ...p }) => {
         const opciones = adicionalesDeProducto({ ...p, adicionales: adicionales || [], aceptaAdicionales, categoria }, globales, e.id, restaurante);
         // Solo se publican opciones existentes; un producto sin opciones conserva su forma anterior.

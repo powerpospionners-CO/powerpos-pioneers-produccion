@@ -5,7 +5,7 @@ const leer=(p)=>fs.readFileSync(p,'utf8');
 
 test('el título del navegador no pisa el título para buscadores',()=>{
  const c=leer('app/tienda/[slug]/TiendaCliente.tsx');
- assert.ok(c.includes('tituloSeo(data)'));
+ assert.ok(c.includes('tituloSeo(tienda)'));
  assert.ok(!c.includes('`${data.nombre} · Tienda en línea`'));
 });
 
@@ -61,4 +61,12 @@ test('formularios sin zoom en iPhone y con teclado adecuado',()=>{
  assert.match(leer('components/tienda/pulido-tienda.css'),/select, textarea\) \{ font-size: 16px; \}/);
  const p=leer('app/tienda/[slug]/PedidoTienda.tsx');
  assert.ok(p.includes('autoCapitalize="characters"')&&p.includes('inputMode="numeric"'));
+});
+
+test('el navegador no vuelve a descargar el catálogo en cada navegación',()=>{
+ const c=leer('app/tienda/[slug]/TiendaCliente.tsx');
+ assert.ok(c.includes('}, [slug, intento]);'),'la descarga no depende de la sección');
+ assert.ok(c.includes('if (intento > 0) void cargar();'),'no repite lo que el servidor ya entregó');
+ assert.ok(c.includes('document.visibilityState === "visible"'),'pestañas ocultas no consultan');
+ assert.ok(c.includes('const RENOVAR_MS = 60000;'));
 });

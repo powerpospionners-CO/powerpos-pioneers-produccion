@@ -24,6 +24,7 @@ import { TiendaExperienciaService } from './tienda-experiencia.service';
 import { LimitePublico, LimitePublicoGuard } from './limite-publico.guard';
 import { CampanasService } from './campanas.service';
 import { AceptacionesTienda, exigirAceptaciones, origenDe } from './aceptaciones';
+import { catalogoEnCache } from './catalogo-publico.cache';
 
 @Controller('tiendas')
 export class TiendaPublicaController {
@@ -57,7 +58,7 @@ export class TiendaPublicaController {
   }
   @Get('mapa') mapa() { return this.service.mapaPublico(); }
   @Get(':slug') catalogo(@Param('slug') slug: string) {
-    return this.service.catalogo(slug);
+    return catalogoEnCache(slug, () => this.service.catalogo(slug));
   }
   @Post(':slug/pedidos')
   @UseGuards(PedidosPublicosGuard)
