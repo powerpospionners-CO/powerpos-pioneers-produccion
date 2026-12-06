@@ -33,6 +33,7 @@ export class SedeInterceptor implements NestInterceptor {
         ruta.startsWith('/auth/') ||
         ruta === '/webhooks/whatsapp' ||
         ruta === '/tiendas/mapa' ||
+        (ruta === '/legal-plataforma' && ['GET', 'HEAD'].includes(req.method)) ||
         ruta.startsWith('/suscripciones/') ||
         ruta === '/sucursales' ||
         ruta.startsWith('/sucursales/')
