@@ -25,8 +25,10 @@ describe('ImpresionService', () => {
     const ticket = (await (service as any).formatearRecibo(pedido, 2)).toString('ascii');
     expect(ticket).toContain('='.repeat(48) + '\n');
     expect(ticket).toContain('$28.000'.padStart(48) + '\n');
-    expect(ticket).toContain('TOTAL' + ' '.repeat(36) + '$58.000');
-    expect(ticket).toContain('CHAMOY CHILERITO 355 ml');
+    expect(ticket).toContain('    $15.000 c/u' + ' '.repeat(26) + '$30.000');
+    expect(ticket).toContain('TOTAL' + ' '.repeat(12) + '$58.000');
+    expect(ticket).toContain('2 x CHAMOY CHILERITO 355 ml');
+    expect(ticket).toContain('3 articulos');
     const otro = (await (service as any).formatearRecibo(pedido, 7)).toString('ascii');
     expect(otro).toContain('='.repeat(32) + '\n');
     expect(otro).not.toContain('='.repeat(48));
@@ -120,7 +122,8 @@ describe('ImpresionService', () => {
       7,
     );
     const ticket = contenido.toString('ascii');
-    const direccionImpresora = ticket.match(/DIR: ([\s\S]*?)\n={10}/)?.[1];
+    const limpio = ticket.replace(/\x1b[Ea][\x00\x01]|\x1d![\x00\x11]/g, '');
+    const direccionImpresora = limpio.match(/TIENDA\n([\s\S]*?)\n={10}/)?.[1];
 
     expect(direccionImpresora).toBeDefined();
     expect(direccionImpresora!.replace(/\s+/g, ' ').trim()).toBe(direccion);

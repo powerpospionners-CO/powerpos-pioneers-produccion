@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Post, Request, Sse, UseGuards, Header } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Post, Request, Sse, UseGuards, Header } from '@nestjs/common';
+import { validarTicket } from './ticket-config';
 import { Observable, interval, map, merge } from 'rxjs';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ImpresionService } from './impresion.service';
@@ -23,6 +24,18 @@ export class ImpresionController {
   @Get('estado')
   @Header('Cache-Control', 'no-store, private')
   estado(@Request() req: any) { return this.eventos.estado(req.user.empresaId); }
+
+  @Get('ticket/configuracion')
+  @Roles('ADMIN_EMPRESA', 'GERENTE')
+  configuracionTicket(@Request() req: any) { return this.impresionService.configuracionTicket(req.user.empresaId); }
+
+  @Patch('ticket/configuracion')
+  @Roles('ADMIN_EMPRESA')
+  guardarTicket(@Request() req: any, @Body() body: any) { return this.impresionService.guardarTicket(req.user.empresaId, validarTicket(body)); }
+
+  @Post('ticket/vista-previa')
+  @Roles('ADMIN_EMPRESA', 'GERENTE')
+  vistaPrevia(@Request() req: any, @Body() body: any) { return this.impresionService.vistaPreviaRecibo(req.user.empresaId, validarTicket(body)); }
 
   @Post('comanda')
   imprimirComanda(@Body() pedido: any, @Request() req: any) {

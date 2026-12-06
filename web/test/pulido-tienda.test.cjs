@@ -70,3 +70,10 @@ test('el navegador no vuelve a descargar el catálogo en cada navegación',()=>{
  assert.ok(c.includes('document.visibilityState === "visible"'),'pestañas ocultas no consultan');
  assert.ok(c.includes('const RENOVAR_MS = 60000;'));
 });
+
+test('el recibo del cliente se configura con vista previa del mismo diseño que imprime',()=>{
+ const c=leer('components/ReciboClienteConfig.tsx');
+ assert.ok(c.includes("api.post('/impresion/ticket/vista-previa', ticket)"),'la vista previa la arma el servidor');
+ assert.ok(c.includes("api.patch('/impresion/ticket/configuracion', ticket)"));
+ assert.ok(leer('app/configuracion/page.tsx').includes("usuario?.rol === 'ADMIN_EMPRESA' && <ReciboClienteConfig />"));
+});
