@@ -17,6 +17,7 @@ import ProductoWeb from "../../../components/ProductoWeb";
 import InicioComercial from "../../../components/InicioComercial";
 import CartaInteractiva from "../../../components/tienda/CartaInteractiva";
 import PantallaCarga from "../../../components/tienda/PantallaCarga";
+import PulidoTienda from "../../../components/tienda/PulidoTienda";
 import AnaliticaTienda from "../../../components/AnaliticaTienda";
 import ReservaTienda from "../../../components/tienda/ReservaTienda";
 import CuentaTienda from "../../../components/tienda/CuentaTienda";
@@ -678,6 +679,7 @@ function App({
       <div ref={panelRef} className="figma-store app-shell" style={style}>
         <ExperienciaVisual />
         {t.pantallaCarga && <PantallaCarga clave={slug} logo={tienda.logo} nombre={tienda.nombre} />}
+        <PulidoTienda />
         <div className="announcement">
           {tienda.nombre} <span />{" "}
           <HorarioTienda
@@ -1663,6 +1665,19 @@ function App({
           </div>
         )}
 
+        {totalCount > 0 && !cartOpen && !selected && (
+          <button
+            type="button"
+            className="barra-carrito"
+            onClick={() => {
+              setCartOpen(true);
+              setCheckout(false);
+            }}
+          >
+            <span>Ver carrito · {totalCount}</span>
+            <b>{money(subtotal)}</b>
+          </button>
+        )}
         <div
           className={`drawer-backdrop ${cartOpen ? "visible" : ""}`}
           onClick={() => setCartOpen(false)}

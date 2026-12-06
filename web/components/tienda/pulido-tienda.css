@@ -1,0 +1,174 @@
+/* Pulido de la tienda: respuesta al tocar, legibilidad, encabezado translúcido, hojas táctiles. */
+
+/* ---------- Respuesta inmediata al presionar ---------- */
+.figma-store.app-shell :is(.button, .add-button, .cart-button, .filter-row button, .quantity button, .chat-fab, .mobile-menu-button, .close-button, .barra-carrito, .drawer-header button) {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.figma-store.app-shell :is(.button, .add-button, .cart-button, .filter-row button, .quantity button, .chat-fab, .mobile-menu-button, .close-button, .barra-carrito, .drawer-header button):active:not(:disabled) {
+  transform: scale(0.96);
+  transition: transform 80ms ease-out;
+}
+.figma-store.app-shell :is(.product-card, .category-card):active {
+  transform: scale(0.985);
+  transition: transform 120ms ease-out;
+}
+.figma-store.app-shell .carta-fila:active { opacity: 0.7; }
+
+/* ---------- Letra legible: nada por debajo de 11 px ---------- */
+.figma-store.app-shell .logo small { font-size: 9px; letter-spacing: 0.14em; }
+.figma-store.app-shell .product-meta span,
+.figma-store.app-shell .category-index,
+.figma-store.app-shell .hours-compact :is(small, a),
+.figma-store.app-shell .drawer-header small,
+.figma-store.app-shell .view-label { font-size: 11px; }
+.figma-store.app-shell .filter-row button { font-size: 13px; min-height: 38px; }
+.figma-store.app-shell .eyebrow { font-size: 12px; }
+.figma-store.app-shell .footer-bottom :is(p, small, span, a) { font-size: 12px; }
+@media (max-width: 760px) {
+  .figma-store.app-shell .announcement { font-size: 11px; height: auto; min-height: 30px; padding: 6px 12px; }
+  .figma-store.app-shell .logo small { font-size: 8px; }
+}
+
+/* ---------- Encabezado fijo y translúcido; se compacta al bajar ---------- */
+/* overflow: hidden convierte la página en contenedor de scroll y anula sticky; clip recorta igual sin eso. */
+.figma-store.app-shell { overflow-x: clip; }
+body:has(.figma-store.app-shell) { overflow-x: clip; }
+.figma-store.app-shell .site-header {
+  position: sticky;
+  top: 0;
+  background: color-mix(in srgb, var(--paper) 78%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border-bottom-color: transparent;
+  transition: border-color 0.3s, box-shadow 0.3s;
+}
+.figma-store.app-shell .site-header.compacta {
+  border-bottom-color: var(--line);
+  box-shadow: 0 8px 24px rgba(17, 17, 17, 0.05);
+}
+.figma-store.app-shell .site-header .nav-wrap { transition: min-height 0.35s cubic-bezier(.32,.72,0,1); }
+.figma-store.app-shell .site-header.compacta .nav-wrap { min-height: 84px; }
+.figma-store.app-shell .header-search { transition: opacity 0.2s, transform 0.35s cubic-bezier(.32,.72,0,1), height 0.35s cubic-bezier(.32,.72,0,1), margin 0.35s; }
+@media (max-width: 760px) {
+  .figma-store.app-shell .site-header { position: sticky; }
+  .figma-store.app-shell .site-header.compacta .nav-wrap { min-height: 0; }
+  .figma-store.app-shell .site-header .nav-wrap { transition: grid-template-rows 0.35s cubic-bezier(.32,.72,0,1); }
+  .figma-store.app-shell .site-header.sin-busqueda .nav-wrap { grid-template-rows: minmax(60px, auto) 0; padding-bottom: 0; }
+  .figma-store.app-shell .site-header.sin-busqueda .header-search { height: 0; opacity: 0; transform: translateY(-6px); border-width: 0; overflow: hidden; pointer-events: none; }
+}
+
+/* ---------- Catálogo: filtros siempre a mano ---------- */
+@media (min-width: 761px) { .figma-store.app-shell .catalog-toolbar { position: sticky; top: var(--alto-encabezado, 84px); z-index: 30; padding-block: 8px; background: color-mix(in srgb, var(--paper) 86%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); } }
+.figma-store.app-shell .filter-row { scroll-snap-type: x proximity; scrollbar-width: none; }
+.figma-store.app-shell .filter-row button { scroll-snap-align: start; }
+.figma-store.app-shell .product-photo, .figma-store.app-shell .detail-photo { background-color: color-mix(in srgb, var(--cream) 70%, white); }
+
+/* ---------- Aviso de cookies: una barra, no un tercio de pantalla ---------- */
+@media (max-width: 760px) {
+  .figma-store.app-shell .cookie-consent { left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); padding: 12px 12px 12px 16px; display: flex; align-items: center; gap: 12px; border-radius: 16px; }
+  .figma-store.app-shell .cookie-consent p { margin: 0; font-size: 12px; line-height: 1.4; }
+  .figma-store.app-shell .cookie-consent > div { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+  .figma-store.app-shell .cookie-consent .button { min-height: 40px; padding: 8px 14px; white-space: nowrap; }
+}
+
+/* ---------- Pantalla del celular: altura real y zonas seguras ---------- */
+@supports (height: 100dvh) {
+  .figma-store.app-shell { min-height: 100dvh; }
+  .figma-store.app-shell .product-modal { max-height: calc(100dvh - 50px); }
+}
+.figma-store.app-shell { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+.figma-store.app-shell .chat-fab { bottom: calc(22px + env(safe-area-inset-bottom)); }
+.figma-store.app-shell .cart-summary { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+
+/* ---------- Carrito y ficha como hojas que suben desde abajo (celular) ---------- */
+@media (max-width: 760px) {
+  .figma-store.app-shell .cart-drawer {
+    top: auto;
+    height: 94dvh;
+    width: 100%;
+    border-radius: 22px 22px 0 0;
+    transform: translateY(104%);
+    transition: transform 0.5s cubic-bezier(.32,.72,0,1) !important; /* se ve siempre, como el código de verificación */
+    box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.2);
+    overscroll-behavior: contain;
+  }
+  .figma-store.app-shell .cart-drawer.open { transform: translateY(0); }
+  .figma-store.app-shell .cart-drawer::before,
+  .figma-store.app-shell .product-modal::before {
+    content: "";
+    position: absolute;
+    z-index: 5;
+    top: 8px;
+    left: 50%;
+    width: 38px;
+    height: 5px;
+    margin-left: -19px;
+    border-radius: 3px;
+    background: rgba(17, 17, 17, 0.22);
+  }
+  .figma-store.app-shell .drawer-header { padding-top: 26px; }
+  .figma-store.app-shell .modal-backdrop { display: flex; align-items: flex-end; }
+  .figma-store.app-shell .product-modal {
+    position: relative;
+    width: 100%;
+    max-height: 94dvh;
+    margin: 0;
+    border-radius: 22px 22px 0 0;
+    overscroll-behavior: contain;
+    animation: hoja-sube 0.5s cubic-bezier(.32,.72,0,1);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+@keyframes hoja-sube { from { transform: translateY(100%); } }
+
+/* ---------- Barra fija del carrito (celular) ---------- */
+.figma-store.app-shell .barra-carrito { display: none; }
+@media (max-width: 760px) {
+  .figma-store.app-shell .barra-carrito {
+    position: fixed;
+    z-index: 55;
+    left: 12px;
+    right: 80px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    height: 52px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--black);
+    color: white;
+    font-weight: 800;
+    font-size: 15px;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
+    animation: barra-entra 0.45s cubic-bezier(.32,.72,0,1);
+  }
+  .figma-store.app-shell .barra-carrito b { color: var(--orange); font-variant-numeric: tabular-nums; }
+  .figma-store.app-shell .chat-fab { bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .figma-store.app-shell .toast { bottom: calc(78px + env(safe-area-inset-bottom)); }
+}
+@keyframes barra-entra { from { transform: translateY(120%); opacity: 0; } }
+
+/* ---------- Producto que vuela al carrito ---------- */
+.vuelo-carrito {
+  position: fixed;
+  z-index: 200;
+  pointer-events: none;
+  border-radius: 50%;
+  background: white center / cover no-repeat;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+  border: 3px solid white;
+}
+
+/* ---------- Accesibilidad ---------- */
+@media (prefers-reduced-transparency: reduce) {
+  .figma-store.app-shell :is(.site-header, .catalog-toolbar) { background: var(--paper); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .figma-store.app-shell :is(.modal-backdrop, .drawer-backdrop) { backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .figma-store.app-shell .product-modal { animation-duration: 0.5s !important; }
+  .figma-store.app-shell :is(.drawer-backdrop, .barra-carrito) { transition-duration: 0.25s !important; animation-duration: 0.45s !important; }
+}

@@ -141,9 +141,9 @@
   font-weight: 700;
   transition: color 0.2s;
 }
-.figma-store .nav-wrap nav a:hover {
+@media (hover: hover) { .figma-store .nav-wrap nav a:hover {
   color: var(--orange);
-}
+} }
 .figma-store .header-actions {
   display: flex;
   align-items: center;
@@ -301,18 +301,18 @@
     box-shadow 0.2s,
     background 0.2s;
 }
-.figma-store .button:hover {
+@media (hover: hover) { .figma-store .button:hover {
   transform: translateY(-2px);
-}
+} }
 .figma-store .button.primary {
   background: var(--orange);
   color: var(--black);
   box-shadow: 0 9px 24px color-mix(in srgb, var(--orange) 22%, transparent);
 }
-.figma-store .button.primary:hover {
+@media (hover: hover) { .figma-store .button.primary:hover {
   background: color-mix(in srgb, var(--orange) 88%, white);
   box-shadow: 0 12px 28px color-mix(in srgb, var(--orange) 30%, transparent);
-}
+} }
 .figma-store .button.secondary {
   color: var(--black);
   background: transparent;
@@ -469,9 +469,9 @@
     rgba(0, 0, 0, 0.03) 68%
   );
 }
-.figma-store .category-card:hover .category-image {
+@media (hover: hover) { .figma-store .category-card:hover .category-image {
   transform: scale(1.05);
-}
+} }
 .figma-store .category-card.orange {
   --accent: #ff6a00;
 }
@@ -538,9 +538,9 @@
   opacity: 0;
   transition: opacity 0.2s;
 }
-.figma-store .category-card:hover .round-arrow {
+@media (hover: hover) { .figma-store .category-card:hover .round-arrow {
   opacity: 1;
-}
+} }
 
 .figma-store .products-section {
   border-top: 1px solid var(--line);
@@ -631,10 +631,10 @@
     transform 0.25s,
     box-shadow 0.25s;
 }
-.figma-store .product-card:hover {
+@media (hover: hover) { .figma-store .product-card:hover {
   transform: translateY(-5px);
   box-shadow: var(--shadow);
-}
+} }
 .figma-store .image-button {
   position: relative;
   display: block;
@@ -688,9 +688,9 @@
   opacity: 0;
   transition: opacity 0.2s;
 }
-.figma-store .image-button:hover .view-label {
+@media (hover: hover) { .figma-store .image-button:hover .view-label {
   opacity: 1;
-}
+} }
 .figma-store .product-info {
   padding: 19px;
 }
@@ -721,9 +721,9 @@
   font-weight: 800;
   line-height: 1.2;
 }
-.figma-store .product-name:hover {
+@media (hover: hover) { .figma-store .product-name:hover {
   color: var(--orange-dark);
-}
+} }
 .figma-store .product-info p {
   min-height: 42px;
   margin: 8px 0 16px;
@@ -759,9 +759,9 @@
   border: 0;
   background: transparent;
 }
-.figma-store .quantity button:hover {
+@media (hover: hover) { .figma-store .quantity button:hover {
   background: var(--cream);
-}
+} }
 .figma-store .quantity span {
   min-width: 29px;
   text-align: center;
@@ -1545,9 +1545,9 @@
   box-shadow: 0 12px 36px color-mix(in srgb, var(--orange) 35%, transparent);
   transition: transform 0.2s;
 }
-.figma-store .chat-fab:hover {
+@media (hover: hover) { .figma-store .chat-fab:hover {
   transform: translateY(-3px);
-}
+} }
 .figma-store .chat-fab.hidden {
   display: none;
 }
