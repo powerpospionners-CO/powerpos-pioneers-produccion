@@ -50,8 +50,9 @@ function plantilla(datos: {
   enlace?: { url: string; texto: string };
   baja?: string;
   pie?: string;
+  etiqueta?: string;
 }): CorreoPowerpos {
-  const estilo = estilos[datos.estilo];
+  const estilo = { ...estilos[datos.estilo], ...(datos.etiqueta ? { etiqueta: datos.etiqueta } : {}) };
   const e = escaparHtml;
   const filas = datos.contexto
     .map(
@@ -281,4 +282,45 @@ export function correoNuevoAcceso(datos: { nombre: string; dispositivo: string; 
 
 export function correoCreditoCliente(empresa: string, mensaje: string): CorreoPowerpos {
   return plantilla({ estilo: 'atencion', titulo: 'Detalle de tu compra a crédito', introduccion: `Te escribimos de ${empresa}.`, mensaje, contexto: [['Empresa', empresa]], pie: 'Este aviso informa el crédito registrado por la empresa. No es un comprobante de pago ni una factura electrónica. Para aclaraciones comunícate con el negocio.' });
+}
+
+const pesos = (n: number) => `$${Math.round(n).toLocaleString('es-CO')}`;
+const cambio = (v: number | null | undefined) =>
+  v === null || v === undefined ? 'sin datos de la semana pasada' : `${v > 0 ? '+' : ''}${v.toLocaleString('es-CO')}% frente a la semana pasada`;
+
+// Resumen del día anterior para el dueño o el gerente: ventas por sede, comparación y alertas.
+export function correoResumenDiario(datos: {
+  empresa: string;
+  fecha: string;
+  alcance?: string;
+  totales: { ventas: number; cantidad: number; ticketPromedio: number; variacion: number | null; cajasAbiertas: number };
+  sedes: Array<{ nombre: string; ok: boolean; ventas?: number; cantidad?: number; semanaAnterior?: { variacion: number | null } }>;
+  alertas: Array<{ sede: string; texto: string }>;
+}): CorreoPowerpos {
+  const dia = new Date(`${datos.fecha}T12:00:00-05:00`).toLocaleDateString('es-CO', {
+    timeZone: 'America/Bogota', weekday: 'long', day: 'numeric', month: 'long',
+  });
+  const t = datos.totales;
+  const lineas = [
+    `Vendiste ${pesos(t.ventas)} en ${t.cantidad} ${t.cantidad === 1 ? 'venta' : 'ventas'} (${cambio(t.variacion)}).`,
+    t.cantidad ? `Ticket promedio: ${pesos(t.ticketPromedio)}.` : '',
+    t.cajasAbiertas ? `${t.cajasAbiertas} ${t.cajasAbiertas === 1 ? 'caja sigue abierta' : 'cajas siguen abiertas'} en este momento.` : '',
+    '',
+    datos.alertas.length ? 'Para revisar:' : 'No hubo diferencias de caja, anulaciones ni inventario en el mínimo.',
+    ...datos.alertas.slice(0, 12).map((a) => `• ${datos.sedes.length > 1 ? `${a.sede}: ` : ''}${a.texto}`),
+    datos.alertas.length > 12 ? `• Y ${datos.alertas.length - 12} alertas más en PowerPOS.` : '',
+  ].filter((l, i, todas) => l !== '' || (i > 0 && todas[i - 1] !== ''));
+  return plantilla({
+    estilo: datos.alertas.length ? 'atencion' : 'positivo',
+    etiqueta: 'RESUMEN DIARIO',
+    titulo: `Así le fue a ${datos.empresa} ayer`,
+    introduccion: `Resumen del ${dia}${datos.alcance ? ` · ${datos.alcance}` : ''}.`,
+    mensaje: lineas.join('\n').trim(),
+    contexto: datos.sedes.map((s) => [
+      s.nombre,
+      s.ok ? `${pesos(s.ventas || 0)} · ${s.cantidad || 0} ventas · ${cambio(s.semanaAnterior?.variacion)}` : 'No se pudieron leer los datos',
+    ]),
+    accion: true,
+    pie: 'Recibes este resumen cada mañana. Para dejar de recibirlo, entra a Configuración → Usuarios en PowerPOS y desmarca «Resumen diario del negocio».',
+  });
 }
