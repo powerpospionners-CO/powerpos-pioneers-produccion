@@ -16,6 +16,9 @@ export const tiendaDefaults = {
   portadaEtiqueta: '',
   portadaTexto: '',
   descripcion: '',
+  // Cómo aparece en buscadores; vacío = se arma con categorías y ciudad.
+  seoTitulo: '',
+  seoDescripcion: '',
   sobreNosotros: '',
   mision: '',
   vision: '',

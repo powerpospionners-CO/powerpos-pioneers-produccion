@@ -127,6 +127,8 @@ export class TiendaService {
       'portadaEtiqueta',
       'portadaTexto',
       'descripcion',
+      'seoTitulo',
+      'seoDescripcion',
       'sobreNosotros',
       'mision',
       'vision',
@@ -143,7 +145,7 @@ export class TiendaService {
       t[campo] = texto(
         t[campo],
         campo,
-        ['descripcion', 'sobreNosotros', 'mision', 'vision'].includes(campo) ? 2000 : 500,
+        ['descripcion', 'sobreNosotros', 'mision', 'vision'].includes(campo) ? 2000 : campo === 'seoTitulo' ? 70 : campo === 'seoDescripcion' ? 160 : 500,
       );
     if (!Array.isArray(t.galeria) || t.galeria.length > 12) throw new BadRequestException('Agregue hasta 12 fotos a la galería');
     t.galeria = t.galeria.map(f => {
@@ -249,6 +251,8 @@ export class TiendaService {
       portadaEtiqueta: t.portadaEtiqueta,
       portadaTexto: t.portadaTexto,
       descripcion: t.descripcion,
+      seoTitulo: t.seoTitulo,
+      seoDescripcion: t.seoDescripcion,
       sobreNosotros: t.sobreNosotros,
       mision: t.mision,
       vision: t.vision,

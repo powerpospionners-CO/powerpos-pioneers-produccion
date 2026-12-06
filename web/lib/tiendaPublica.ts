@@ -34,6 +34,8 @@ export type TiendaPublica = {
   config: {
     titulo: string;
     descripcion: string;
+    seoTitulo?: string;
+    seoDescripcion?: string;
     sobreNosotros: string;
     destacadosIds?: number[];
     novedadesIds?: number[];

@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { generateMetadata as metadataInicio } from "../page";
 import { urlPublicaTienda } from "../../../../lib/urlPublicaTienda";
+import { cargarTiendaPublica } from "../../../../lib/cargarTiendaPublica";
+import { preguntasSchema } from "../../../../lib/seoContenido";
+import { jsonSeguro } from "../../../../lib/seoTienda";
 import {
   seccionesTienda,
   etiquetasSeccion,
@@ -38,6 +41,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 export default async function SeccionPage({ params }: Props) {
-  validar((await params).seccion);
-  return null;
+  const { slug, seccion } = await params;
+  validar(seccion);
+  // Las preguntas frecuentes se ven en Contacto: solo allí se marcan para los buscadores.
+  if (seccion !== "contacto") return null;
+  const preguntas = preguntasSchema(await cargarTiendaPublica(slug));
+  return preguntas ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonSeguro(preguntas) }} /> : null;
 }
