@@ -118,7 +118,15 @@ export function validarFuncionesExperiencia(t: any) {
     mesasHabilitadas: t.mesasHabilitadas as boolean,
     mesasCantidad: t.mesasCantidad as number,
     resenasHabilitadas: t.resenasHabilitadas as boolean,
+    ...validarPresentacion(t),
   };
+}
+
+// Opcionales: una pantalla abierta antes de esta versión no los envía y se guardan apagados.
+function validarPresentacion(t: any) {
+  for (const campo of ['pantallaCarga', 'catalogoCarta'])
+    if (t[campo] !== undefined && typeof t[campo] !== 'boolean') fallo('Estado de presentación de la tienda inválido');
+  return { pantallaCarga: t.pantallaCarga === true, catalogoCarta: t.catalogoCarta === true };
 }
 
 export function validarResena(body: any) {

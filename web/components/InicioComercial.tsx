@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import PlatosEstrella from "./tienda/PlatosEstrella";
 import type { TiendaPublica } from "../lib/tiendaPublica";
 import {
   fechaColombia,
@@ -80,7 +81,11 @@ export default function InicioComercial({
           </div>
         </section>
       )}
-      {(["destacadosIds", "novedadesIds"] as const).map((campo) => {
+      <PlatosEstrella
+        productos={(t.destacadosIds || []).flatMap((id) => tienda.productos.filter((v) => v.id === id))}
+        productosHref={productosHref}
+      />
+      {(["novedadesIds"] as const).map((campo) => {
         const lista = (t[campo] || []).flatMap((id) => {
           const p = tienda.productos.find((v) => v.id === id);
           return p ? [p] : [];
@@ -89,9 +94,7 @@ export default function InicioComercial({
           <section key={campo} className="section home-products">
             <div className="section-heading">
               <h2>
-                {campo === "destacadosIds"
-                  ? "Nuestros destacados"
-                  : "Novedades"}
+                Novedades
                 <em> para descubrir.</em>
               </h2>
               <Link href={productosHref} prefetch={false} className="text-link">

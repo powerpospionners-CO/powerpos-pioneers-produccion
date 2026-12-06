@@ -1,4 +1,5 @@
 "use client";
+import RutaPedido from "../../../components/tienda/RutaPedido";
 import CodigoDistribuidor from "../../../components/CodigoDistribuidor";
 import CasillasLegales, { casillasVacias } from "../../../components/legal/CasillasLegales";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -290,6 +291,9 @@ export function PedidoTienda({
             } as Record<string, string>
           )[estado.estado] || estado.estado.replaceAll("_", " ")}
         </p>
+        {estado.estado !== "RECHAZADO" && (
+          <RutaPedido pasos={pasosPedido} actual={Math.max(0, pasosPedido.findIndex(([c]) => c === estado.estado))} />
+        )}
         {estado.estado !== "RECHAZADO" && (
           <ol className="web-order-steps" aria-label="Avance del pedido">
             {pasosPedido.map(([clave, texto], i) => {

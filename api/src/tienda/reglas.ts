@@ -39,6 +39,9 @@ export const tiendaDefaults = {
   mesasHabilitadas: false,
   mesasCantidad: 10,
   resenasHabilitadas: false,
+  // Presentación de la web: pantalla de carga con el logo y carta interactiva como vista inicial.
+  pantallaCarga: false,
+  catalogoCarta: false,
   fichasProductos: [] as {productoId:number;imagenes:string[]}[],
   galeria: [] as { imagen: string; descripcion: string }[],
   preguntasFrecuentes: [] as { pregunta: string; respuesta: string }[],
