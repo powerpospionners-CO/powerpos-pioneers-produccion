@@ -38,3 +38,27 @@ test('barra del carrito en celular y zonas seguras',()=>{
  assert.ok(t.includes('<PulidoTienda />'));
  assert.ok(leer('app/tienda/[slug]/layout.tsx').includes('viewportFit: "cover"'));
 });
+
+test('la vista cambia al instante con los datos que ya tiene el navegador',()=>{
+ const c=leer('app/tienda/[slug]/TiendaCliente.tsx');
+ assert.ok(c.includes('setOptimista({ ruta, seccion, productoId: id })'));
+ assert.ok(c.includes('useEffect(() => setOptimista(null), [pathname])'),'la ruta real reemplaza a la optimista');
+ assert.ok(c.includes('if (url.origin !== window.location.origin) return;'),'enlaces externos no se tocan');
+});
+
+test('modo oscuro solo si la empresa lo activa, y fotos con carga y crecimiento',()=>{
+ const t=leer('app/tienda/[slug]/TiendaFigma.tsx');
+ assert.ok(t.includes('t.modoOscuro ? " oscuro-auto" : ""'));
+ const css=leer('components/tienda/modo-oscuro.css');
+ assert.ok(css.includes('@media (prefers-color-scheme: dark)'));
+ assert.ok(css.includes('--paper: color-mix(in srgb, var(--orange) 3%, #14110e) !important'),'gana a los colores en línea de cada tienda');
+ const js=leer('components/tienda/PulidoTienda.tsx');
+ assert.ok(js.includes('useFotoQueCrece()')&&js.includes('useFotosConCarga()'));
+ assert.ok(leer('app/mi-tienda/ExperienciaTienda.tsx').includes('casilla("modoOscuro"'));
+});
+
+test('formularios sin zoom en iPhone y con teclado adecuado',()=>{
+ assert.match(leer('components/tienda/pulido-tienda.css'),/select, textarea\) \{ font-size: 16px; \}/);
+ const p=leer('app/tienda/[slug]/PedidoTienda.tsx');
+ assert.ok(p.includes('autoCapitalize="characters"')&&p.includes('inputMode="numeric"'));
+});

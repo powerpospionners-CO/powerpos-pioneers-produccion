@@ -1,0 +1,97 @@
+/* Modo oscuro automático: solo si la empresa lo activa y el teléfono del cliente está en oscuro.
+   Generado a partir de las superficies blancas y los textos oscuros de tienda.css. */
+@media (prefers-color-scheme: dark) {
+  .figma-store.app-shell.oscuro-auto {
+    --paper: color-mix(in srgb, var(--orange) 3%, #14110e) !important;
+    --cream: color-mix(in srgb, var(--orange) 7%, #221b15) !important;
+    --muted: #b8ad9f !important;
+    --line: rgba(255, 255, 255, 0.12) !important;
+    --superficie: #1f1a16 !important;
+    --tinta: #f3ede6 !important;
+    --shadow: 0 18px 50px rgba(0, 0, 0, 0.45) !important;
+    color-scheme: dark;
+    color: var(--tinta);
+    background: var(--paper);
+  }
+  .figma-store.app-shell.oscuro-auto .bot-message,
+  .figma-store.app-shell.oscuro-auto .cart-summary,
+  .figma-store.app-shell.oscuro-auto .chat-disclaimer,
+  .figma-store.app-shell.oscuro-auto .chat-recommendation,
+  .figma-store.app-shell.oscuro-auto .chat-window form,
+  .figma-store.app-shell.oscuro-auto .checkout-content input,
+  .figma-store.app-shell.oscuro-auto .checkout-content select,
+  .figma-store.app-shell.oscuro-auto .checkout-content textarea,
+  .figma-store.app-shell.oscuro-auto .close-button,
+  .figma-store.app-shell.oscuro-auto .consult-button,
+  .figma-store.app-shell.oscuro-auto .contact-links > *,
+  .figma-store.app-shell.oscuro-auto .drawer-header button,
+  .figma-store.app-shell.oscuro-auto .empty-results .empty-icon,
+  .figma-store.app-shell.oscuro-auto .filter-row button,
+  .figma-store.app-shell.oscuro-auto .floating-card,
+  .figma-store.app-shell.oscuro-auto .header-search,
+  .figma-store.app-shell.oscuro-auto .home-product-card,
+  .figma-store.app-shell.oscuro-auto .home-testimonials figure,
+  .figma-store.app-shell.oscuro-auto .hours-card,
+  .figma-store.app-shell.oscuro-auto .hours-card .hours-status,
+  .figma-store.app-shell.oscuro-auto .mobile-menu-button,
+  .figma-store.app-shell.oscuro-auto .product-card,
+  .figma-store.app-shell.oscuro-auto .product-option-extra,
+  .figma-store.app-shell.oscuro-auto .product-option-qty button,
+  .figma-store.app-shell.oscuro-auto .product-options fieldset > label,
+  .figma-store.app-shell.oscuro-auto .product-reviews li,
+  .figma-store.app-shell.oscuro-auto .product-thumbs button,
+  .figma-store.app-shell.oscuro-auto .quantity,
+  .figma-store.app-shell.oscuro-auto .radio-grid label,
+  .figma-store.app-shell.oscuro-auto .round-arrow,
+  .figma-store.app-shell.oscuro-auto .select-row select,
+  .figma-store.app-shell.oscuro-auto .store-account-favorites li,
+  .figma-store.app-shell.oscuro-auto .store-account-orders li,
+  .figma-store.app-shell.oscuro-auto .store-form input,
+  .figma-store.app-shell.oscuro-auto .store-form textarea,
+  .figma-store.app-shell.oscuro-auto .store-map,
+  .figma-store.app-shell.oscuro-auto .store-newsletter input,
+  .figma-store.app-shell.oscuro-auto .store-review-form,
+  .figma-store.app-shell.oscuro-auto .toast,
+  .figma-store.app-shell.oscuro-auto .typing,
+  .figma-store.app-shell.oscuro-auto .web-coupon input,
+  .figma-store.app-shell.oscuro-auto .web-delivery-choice label,
+  .figma-store.app-shell.oscuro-auto .web-order-confirmation {
+    background-color: var(--superficie);
+    color: var(--tinta);
+  }
+  .figma-store.app-shell.oscuro-auto,
+  .figma-store.app-shell.oscuro-auto .button.secondary,
+  .figma-store.app-shell.oscuro-auto .button.text,
+  .figma-store.app-shell.oscuro-auto .category-index,
+  .figma-store.app-shell.oscuro-auto .checkout-content form > label,
+  .figma-store.app-shell.oscuro-auto .contact-card .eyebrow,
+  .figma-store.app-shell.oscuro-auto .contact-links > *,
+  .figma-store.app-shell.oscuro-auto .home-products .text-link,
+  .figma-store.app-shell.oscuro-auto .home-story .text-link,
+  .figma-store.app-shell.oscuro-auto .logo,
+  .figma-store.app-shell.oscuro-auto .nav-wrap nav a,
+  .figma-store.app-shell.oscuro-auto .product-page > .text-link,
+  .figma-store.app-shell.oscuro-auto .store-form label,
+  .figma-store.app-shell.oscuro-auto .web-order-confirmation,
+  .figma-store.app-shell.oscuro-auto fieldset {
+    color: var(--tinta);
+  }
+  .figma-store.app-shell.oscuro-auto .button.secondary { border-color: var(--tinta); }
+  .figma-store.app-shell.oscuro-auto :is(.cart-button, .filter-row button.active, .view-label, .button.dark, .barra-carrito) {
+    background: var(--tinta);
+    color: #15110e;
+  }
+  .figma-store.app-shell.oscuro-auto .barra-carrito b { color: var(--orange-dark); }
+  .figma-store.app-shell.oscuro-auto .cart-button span { background: var(--orange); color: #15110e; border-color: var(--paper); }
+  .figma-store.app-shell.oscuro-auto :is(.announcement, footer, .about-section, .chat-window > header, .cookie-consent) { background: #0c0a08; }
+  .figma-store.app-shell.oscuro-auto :is(.product-card, .filter-row button, .quantity, .header-search, .home-product-card) { border-color: var(--line); }
+  .figma-store.app-shell.oscuro-auto :is(input, select, textarea)::placeholder { color: var(--muted); }
+  .figma-store.app-shell.oscuro-auto .category-index { color: #15110e; }
+  .figma-store.app-shell.oscuro-auto :is(.hours-card .is-closed, .store-map-consent, .chat-failed) { background: #2a211b; color: var(--tinta); }
+  .figma-store.app-shell.oscuro-auto .site-header { background: color-mix(in srgb, var(--paper) 80%, transparent); }
+  .figma-store.app-shell.oscuro-auto img { filter: brightness(0.92); }
+  .figma-store.app-shell.oscuro-auto :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { border-color: rgba(255, 255, 255, 0.22); }
+  .figma-store.app-shell.oscuro-auto :is(.hero-copy > p, .hero-notes span) { color: var(--muted); }
+  .figma-store.app-shell.oscuro-auto .ps-boton { background: var(--tinta); color: #15110e; }
+  .figma-store.app-shell.oscuro-auto .logo img, .figma-store.app-shell.oscuro-auto .pc-centro img { filter: none; }
+}

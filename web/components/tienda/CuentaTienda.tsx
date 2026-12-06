@@ -240,8 +240,8 @@ export default function CuentaTienda({
         <h2>Mis datos</h2>
         <form className="store-form" onSubmit={(e) => { e.preventDefault(); void ejecutar(async () => { await solicitarTienda(base, { method: "PATCH", body: JSON.stringify(edicion), headers: encabezadoCuenta(slug) }); await cargar(); setMensaje("Datos actualizados."); }); }}>
           <fieldset disabled={busy}>
-            <label>Nombre<input required maxLength={100} value={edicion.nombre} onChange={(e) => setEdicion({ ...edicion, nombre: e.target.value })} /></label>
-            <label>Teléfono (opcional)<input type="tel" maxLength={20} value={edicion.telefono} onChange={(e) => setEdicion({ ...edicion, telefono: e.target.value })} /></label>
+            <label>Nombre<input required maxLength={100} autoComplete="name" autoCapitalize="words" value={edicion.nombre} onChange={(e) => setEdicion({ ...edicion, nombre: e.target.value })} /></label>
+            <label>Teléfono (opcional)<input type="tel" maxLength={20} autoComplete="tel" value={edicion.telefono} onChange={(e) => setEdicion({ ...edicion, telefono: e.target.value })} /></label>
             <p className="store-form-help">Correo: {perfil.cliente.correo}</p>
             <button className="button primary">Guardar datos</button>
           </fieldset>

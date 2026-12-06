@@ -124,9 +124,9 @@ export function validarFuncionesExperiencia(t: any) {
 
 // Opcionales: una pantalla abierta antes de esta versión no los envía y se guardan apagados.
 function validarPresentacion(t: any) {
-  for (const campo of ['pantallaCarga', 'catalogoCarta'])
+  for (const campo of ['pantallaCarga', 'catalogoCarta', 'modoOscuro'])
     if (t[campo] !== undefined && typeof t[campo] !== 'boolean') fallo('Estado de presentación de la tienda inválido');
-  return { pantallaCarga: t.pantallaCarga === true, catalogoCarta: t.catalogoCarta === true };
+  return { pantallaCarga: t.pantallaCarga === true, catalogoCarta: t.catalogoCarta === true, modoOscuro: t.modoOscuro === true };
 }
 
 export function validarResena(body: any) {
