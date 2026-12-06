@@ -12,6 +12,13 @@ describe('Branch cutover barrier',()=>{
     expect(db.estadoAislamiento).not.toHaveBeenCalled();
   });
   const handler={handle:()=>of('ok')};
+  it('sirve las fotos reducidas sin sede ni base de datos, y solo para leer', async () => {
+    const db = { ...prisma(), aislamientoActivo: true };
+    const i = new SedeInterceptor(db as unknown as PrismaService);
+    await expect(firstValueFrom(i.intercept(contexto('/img/400/catalogo/catalogo-1-2.png'), handler))).resolves.toBe('ok');
+    expect(db.estadoAislamiento).not.toHaveBeenCalled();
+    await expect(firstValueFrom(i.intercept(contexto('/img/400/catalogo/x.png', false, 'POST'), handler))).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
   function contexto(url:string,sse=false,verbo='GET'){
     const method=()=>undefined;
     if(sse)Reflect.defineMetadata(SSE_METADATA,true,method);
