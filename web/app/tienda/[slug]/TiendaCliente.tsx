@@ -7,6 +7,7 @@ import {
   type SeccionTienda,
 } from "../../../lib/seccionesTienda";
 import TiendaFigma from "./TiendaFigma";
+import { tituloSeo } from "../../../lib/seoContenido";
 import {
   solicitarTienda,
   type TiendaPublica,
@@ -77,7 +78,7 @@ export default function TiendaCliente({
               : productoId && data.productos.find((p) => p.id === productoId)
               ? `${data.productos.find((p) => p.id === productoId)!.nombre} · ${data.nombre}`
               : seccion === "inicio"
-                ? `${data.nombre} · Tienda en línea`
+                ? tituloSeo(data) // el mismo del servidor: no pisar el título para buscadores
                 : `${etiquetasSeccion[seccion]} · ${data.nombre}`;
         }
       } catch (e) {

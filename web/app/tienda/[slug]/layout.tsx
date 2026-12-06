@@ -1,9 +1,13 @@
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
+import type { Viewport } from "next";
 import TiendaCliente from "./TiendaCliente";
 import { cargarTiendaPublica } from "../../../lib/cargarTiendaPublica";
 import { rutasTienda } from "../../../lib/seccionesTienda";
 import { slugDelHost } from "../../../lib/seoTienda";
+// Las zonas seguras (notch, barra de inicio) se respetan con env(safe-area-inset-*).
+export const viewport: Viewport = { viewportFit: "cover" };
+
 export default async function LayoutTienda({
   params,
   children,
