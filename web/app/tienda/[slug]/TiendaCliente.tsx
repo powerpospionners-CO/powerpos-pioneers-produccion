@@ -12,6 +12,7 @@ import {
   solicitarTienda,
   type TiendaPublica,
 } from "../../../lib/tiendaPublica";
+const RENOVAR_MS = 60000;
 export default function TiendaCliente({
   slug,
   inicial,
@@ -87,12 +88,16 @@ export default function TiendaCliente({
     if (destino) destino.scrollIntoView();
     else window.scrollTo(0, 0);
   }, [seccion, params.productoId, params.seccion]);
+  // El servidor ya entregó el catálogo: solo se renueva de vez en cuando y con la pestaña a la vista.
+  // Antes cada navegación, cada foco y cada 30 s volvían a pedir los cientos de productos completos.
   useEffect(() => {
     const controller = new AbortController();
     let sequence = 0;
+    let ultima = intento === 0 ? Date.now() : 0;
     setError("");
     const cargar = async () => {
       const current = ++sequence;
+      ultima = Date.now();
       try {
         const data = await solicitarTienda<TiendaPublica>(
           `/tiendas/${encodeURIComponent(slug)}`,
@@ -101,18 +106,6 @@ export default function TiendaCliente({
         if (!controller.signal.aborted && current === sequence) {
           setTienda(data);
           setError("");
-          const categoria = data.productos.find(
-            (p) => categoriaId && p.categoriaId === categoriaId,
-          )?.categoria.nombre;
-          document.title = noEncontrada
-            ? `Página no encontrada · ${data.nombre}`
-            : categoria
-              ? `${categoria} · ${data.nombre}`
-              : productoId && data.productos.find((p) => p.id === productoId)
-              ? `${data.productos.find((p) => p.id === productoId)!.nombre} · ${data.nombre}`
-              : seccion === "inicio"
-                ? tituloSeo(data) // el mismo del servidor: no pisar el título para buscadores
-                : `${etiquetasSeccion[seccion]} · ${data.nombre}`;
         }
       } catch (e) {
         if (!controller.signal.aborted && current === sequence)
@@ -121,16 +114,36 @@ export default function TiendaCliente({
           );
       }
     };
-    void cargar();
-    const timer = setInterval(() => void cargar(), 30000);
-    const focus = () => void cargar();
-    window.addEventListener("focus", focus);
+    const siHaceRato = () => {
+      if (document.visibilityState === "visible" && Date.now() - ultima >= RENOVAR_MS) void cargar();
+    };
+    if (intento > 0) void cargar();
+    const timer = setInterval(siHaceRato, RENOVAR_MS);
+    window.addEventListener("focus", siHaceRato);
+    document.addEventListener("visibilitychange", siHaceRato);
     return () => {
       controller.abort();
       clearInterval(timer);
-      window.removeEventListener("focus", focus);
+      window.removeEventListener("focus", siHaceRato);
+      document.removeEventListener("visibilitychange", siHaceRato);
     };
-  }, [slug, intento, seccion, productoId, categoriaId, noEncontrada]);
+  }, [slug, intento]);
+  useEffect(() => {
+    if (!tienda) return;
+    const categoria = tienda.productos.find(
+      (p) => categoriaId && p.categoriaId === categoriaId,
+    )?.categoria.nombre;
+    const producto = productoId ? tienda.productos.find((p) => p.id === productoId) : undefined;
+    document.title = noEncontrada
+      ? `Página no encontrada · ${tienda.nombre}`
+      : categoria
+        ? `${categoria} · ${tienda.nombre}`
+        : producto
+          ? `${producto.nombre} · ${tienda.nombre}`
+          : seccion === "inicio"
+            ? tituloSeo(tienda) // el mismo del servidor: no pisar el título para buscadores
+            : `${etiquetasSeccion[seccion]} · ${tienda.nombre}`;
+  }, [tienda, seccion, productoId, categoriaId, noEncontrada]);
   if (!tienda)
     return (
       <main className="figma-store app-shell" style={{ padding: "15vh 8%" }}>
