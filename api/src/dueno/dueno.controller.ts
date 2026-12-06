@@ -1,4 +1,4 @@
-import { Controller, Get, Query, Request, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Put, Query, Request, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -18,6 +18,22 @@ export class DuenoController {
   @Get('clientes-inactivos')
   clientesInactivos(@Request() req: any, @Query('dias') dias?: string) {
     return this.dueno.clientesInactivos(req.user, dias);
+  }
+
+  @Get('pronostico')
+  pronostico(@Request() req: any, @Query('dias') dias?: string) {
+    return this.dueno.pronostico(req.user, dias);
+  }
+
+  @Get('metas')
+  metas(@Request() req: any, @Query('mes') mes?: string) {
+    return this.dueno.metas(req.user, mes);
+  }
+
+  @Roles('ADMIN_EMPRESA')
+  @Put('metas')
+  guardarMetas(@Request() req: any, @Body() cuerpo: any) {
+    return this.dueno.guardarMetas(req.user, cuerpo);
   }
 
   @Get('control')
