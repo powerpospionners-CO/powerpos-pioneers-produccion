@@ -9,6 +9,7 @@ import Navbar from "@/components/Navbar";
 import { useNotificar } from "@/components/Notificaciones";
 import { useAuthStore } from "@/store/authStore";
 import EquipoSeguridad from "./EquipoSeguridad";
+import CodigoVerificacion from "@/components/seguridad/CodigoVerificacion";
 
 type Resumen = {
   correoPersonal?: string;
@@ -148,7 +149,7 @@ export default function Seguridad() {
                     <p className="text-sm text-gray-400">
                       ¿No puedes escanear? Escribe esta clave en la app: <code className="break-all text-white">{configurando.secreto}</code>
                     </p>
-                    <label className="block">Código de la app<input required inputMode="numeric" pattern="\d{6}" maxLength={6} autoComplete="one-time-code" className={input} value={codigo} onChange={(e) => setCodigo(e.target.value)} /></label>
+                    <CodigoVerificacion id="codigo-activar-2fa" etiqueta="Código de la app" valor={codigo} onChange={setCodigo} estado={busy ? "verificando" : "escribiendo"} />
                     <div className="flex gap-3">
                       <button className={primario} disabled={busy}>Activar</button>
                       <button type="button" className={boton} onClick={() => setConfigurando(null)}>Cancelar</button>

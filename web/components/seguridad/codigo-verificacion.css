@@ -1,0 +1,122 @@
+/* Código de verificación animado: fila → anillo que gira → verde → sello. */
+.otp {
+  --c: clamp(36px, 11vw, 46px);
+  --paso: calc(var(--c) + 8px);
+  --radio: calc(var(--c) * 1.45);
+  --fondo: #1f2937;
+  --borde: #374151;
+  --texto: #f9fafb;
+  --acento: #f97316;
+  --ok: #10b981;
+  --mal: #ef4444;
+  --suave: #9ca3af;
+}
+.otp-claro { --fondo: #fff; --borde: #d1d5db; --texto: #111827; --suave: #6b7280; }
+.otp-etiqueta { display: block; margin-bottom: .4rem; font-size: .875rem; font-weight: 500; color: var(--suave); }
+.otp-escenario {
+  position: relative;
+  height: calc(var(--radio) * 2 + var(--c) + 8px);
+  margin-top: calc(var(--radio) * -1 + var(--c) * .2);
+  margin-bottom: calc(var(--radio) * -1 + var(--c) * .2);
+  cursor: text;
+  transition: margin .45s cubic-bezier(.22, 1, .36, 1);
+}
+.otp-verificando .otp-escenario, .otp-correcto .otp-escenario { margin-top: 0; margin-bottom: 0; }
+
+/* El campo real cubre las cajas: recibe teclado, pegado y autollenado, pero no se ve. */
+.otp-campo {
+  position: absolute; left: 50%; top: 50%; z-index: 3;
+  width: calc(var(--paso) * 6); height: calc(var(--c) + 8px); transform: translate(-50%, -50%);
+  opacity: 0; border: 0; color: transparent; background: transparent; caret-color: transparent;
+  font-size: 16px; letter-spacing: 2em; cursor: text;
+}
+.otp-campo:focus { outline: none; }
+
+.otp-rueda { position: absolute; inset: 0; }
+.otp-caja {
+  --fila-x: calc((var(--i) - 2.5) * var(--paso));
+  --ang: calc(-90deg + var(--i) * 60deg);
+  position: absolute; left: 50%; top: 50%;
+  width: var(--c); height: var(--c);
+  display: grid; place-items: center;
+  border: 1.5px solid var(--borde); border-radius: calc(var(--c) * .26);
+  background: var(--fondo); color: var(--texto);
+  font-size: calc(var(--c) * .46); font-weight: 700; font-variant-numeric: tabular-nums;
+  transform: translate(calc(-50% + var(--fila-x)), -50%);
+  transition:
+    transform .6s cubic-bezier(.34, 1.4, .64, 1) calc(var(--i) * 35ms),
+    border-color .25s, background-color .3s, box-shadow .3s, opacity .35s;
+}
+.otp-llena { border-color: color-mix(in srgb, var(--acento) 55%, var(--borde)); }
+.otp-llena .otp-digito { animation: otp-entrar .28s cubic-bezier(.34, 1.56, .64, 1); }
+.otp-activa { border-color: var(--acento); box-shadow: 0 0 0 4px color-mix(in srgb, var(--acento) 22%, transparent); }
+.otp-cursor { display: block; width: 2px; height: 45%; background: var(--acento); animation: otp-parpadeo 1s steps(1) infinite; }
+
+/* Anillo: cada caja va a su vértice del hexágono. */
+.otp-verificando .otp-caja, .otp-correcto .otp-caja {
+  transform: translate(calc(-50% + cos(var(--ang)) * var(--radio)), calc(-50% + sin(var(--ang)) * var(--radio)));
+  border-color: var(--acento);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--acento) 30%, transparent);
+}
+.otp-verificando .otp-rueda, .otp-correcto .otp-rueda { animation: otp-girar 1.5s cubic-bezier(.65, 0, .35, 1) .45s infinite; }
+.otp-verificando .otp-digito, .otp-correcto .otp-digito { animation: otp-girar 1.5s cubic-bezier(.65, 0, .35, 1) .45s infinite reverse; }
+.otp-correcto .otp-rueda, .otp-correcto .otp-digito { animation-play-state: paused; }
+
+.otp-aro { position: absolute; left: 50%; top: 50%; width: calc(var(--radio) * 3.1); height: calc(var(--radio) * 3.1); transform: translate(-50%, -50%) scale(.6); opacity: 0; transition: opacity .4s, transform .6s cubic-bezier(.22, 1, .36, 1); pointer-events: none; }
+.otp-aro circle { fill: none; stroke: var(--acento); stroke-width: 1; stroke-dasharray: 3 5; opacity: .55; }
+.otp-centro { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--acento); opacity: 0; transition: opacity .3s .3s; }
+.otp-verificando .otp-aro { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.otp-verificando .otp-centro { opacity: 1; animation: otp-latido 1s ease-in-out infinite; }
+
+/* Correcto: verde, se juntan en el centro y aparece el sello. */
+.otp-correcto .otp-caja {
+  border-color: var(--ok); background: color-mix(in srgb, var(--ok) 18%, var(--fondo)); color: var(--ok);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--ok) 45%, transparent);
+  transform: translate(-50%, -50%) scale(.45); opacity: 0;
+  transition: border-color .2s, background-color .2s, color .2s, box-shadow .2s,
+    transform .45s cubic-bezier(.55, 0, .45, 1) calc(.4s + var(--i) * 25ms), opacity .25s calc(.6s + var(--i) * 25ms);
+}
+.otp-sello {
+  position: absolute; left: 50%; top: 50%; width: calc(var(--c) * 1.7); height: calc(var(--c) * 1.7);
+  display: grid; place-items: center; border-radius: calc(var(--c) * .45);
+  border: 2px solid var(--ok); background: color-mix(in srgb, var(--ok) 16%, var(--fondo));
+  box-shadow: 0 0 0 calc(var(--c) * .22) color-mix(in srgb, var(--ok) 10%, transparent), 0 0 38px color-mix(in srgb, var(--ok) 55%, transparent);
+  transform: translate(-50%, -50%) scale(0) rotate(-45deg); opacity: 0; pointer-events: none;
+}
+.otp-sello svg { width: 50%; height: 50%; fill: none; stroke: var(--ok); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; }
+.otp-correcto .otp-sello { animation: otp-sello .55s cubic-bezier(.34, 1.56, .64, 1) .85s forwards; }
+.otp-correcto .otp-sello svg { animation: otp-trazo .4s ease-out 1.15s forwards; }
+.otp-chispas { position: absolute; left: 50%; top: 50%; pointer-events: none; }
+.otp-chispas i { position: absolute; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: var(--ok); opacity: 0; --a: calc(var(--k) * 30deg); }
+.otp-correcto .otp-chispas i { animation: otp-chispa .75s ease-out calc(.95s + var(--k) * 12ms) forwards; }
+
+/* Error: vuelve a la fila y tiembla en rojo. */
+.otp-error .otp-caja { border-color: var(--mal); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mal) 18%, transparent); }
+.otp-error .otp-rueda { animation: otp-temblor .45s cubic-bezier(.36, .07, .19, .97); }
+
+.otp-estado { min-height: 1.25rem; margin-top: .35rem; text-align: center; font-size: .8rem; font-weight: 600; color: var(--acento); }
+.otp-correcto .otp-estado { color: var(--ok); }
+.otp-ayuda { margin-top: .25rem; font-size: .75rem; color: var(--suave); }
+
+@keyframes otp-entrar { from { transform: scale(.4) translateY(30%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes otp-parpadeo { 50% { opacity: 0; } }
+@keyframes otp-girar { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+@keyframes otp-latido { 50% { transform: scale(1.8); opacity: .5; } }
+@keyframes otp-sello { to { transform: translate(-50%, -50%) scale(1) rotate(0); opacity: 1; } }
+@keyframes otp-trazo { to { stroke-dashoffset: 0; } }
+@keyframes otp-chispa {
+  0% { opacity: 1; transform: rotate(var(--a)) translateX(calc(var(--c) * .9)); }
+  100% { opacity: 0; transform: rotate(var(--a)) translateX(calc(var(--c) * 2.1)) scale(.3); }
+}
+@keyframes otp-temblor { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+
+/* Con movimiento reducido no hay anillo ni giro: solo cambian los colores y aparece el sello. */
+@media (prefers-reduced-motion: reduce) {
+  .otp-verificando .otp-caja, .otp-correcto .otp-caja { transform: translate(calc(-50% + var(--fila-x)), -50%); }
+  .otp-verificando .otp-escenario, .otp-correcto .otp-escenario { margin-top: calc(var(--radio) * -1 + var(--c) * .2); margin-bottom: calc(var(--radio) * -1 + var(--c) * .2); }
+  .otp-correcto .otp-caja { opacity: 0; }
+  .otp-correcto .otp-sello { transform: translate(-50%, -50%); opacity: 1; animation: none; }
+  .otp-correcto .otp-sello svg { stroke-dashoffset: 0; animation: none; }
+  .otp-verificando .otp-rueda, .otp-verificando .otp-digito, .otp-correcto .otp-rueda, .otp-correcto .otp-digito, .otp-aro, .otp-chispas { animation: none; display: block; }
+  .otp-aro, .otp-chispas { opacity: 0 !important; }
+}

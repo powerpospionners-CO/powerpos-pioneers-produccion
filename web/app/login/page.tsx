@@ -1,4 +1,5 @@
 'use client';
+import CodigoVerificacion, { pausaAnimacion, type EstadoCodigo } from '@/components/seguridad/CodigoVerificacion';
 import { useEffect, useState } from 'react';
 import { esPerfilMesero } from '@/lib/mesero';
 import { portalSuperadmin } from '@/lib/portal';
@@ -47,8 +48,10 @@ export default function LoginPage() {
   // Segundo paso: el desafío vence en 5 minutos y no sirve como sesión.
   const [desafio, setDesafio] = useState('');
   const [codigo, setCodigo] = useState('');
+  const [estadoCodigo, setEstadoCodigo] = useState<EstadoCodigo>('escribiendo');
+  const [conRecuperacion, setConRecuperacion] = useState(false);
 
-  useEffect(() => { setSedes([]); setSucursalElegida(''); setDesafio(''); setCodigo(''); }, [email, password]);
+  useEffect(() => { setSedes([]); setSucursalElegida(''); setDesafio(''); setCodigo(''); setEstadoCodigo('escribiendo'); setConRecuperacion(false); }, [email, password]);
 
   const entrar = (data: any) => {
     const usuario = data.usuario;
@@ -66,30 +69,49 @@ export default function LoginPage() {
     router.push(usuario.dosPasosPendiente ? '/seguridad' : esPerfilMesero(usuario) ? '/mesas' : rutaPorRol(usuario.rol));
   };
 
+  // Segundo paso: el anillo gira mientras se consulta y el sello verde se ve antes de entrar.
+  const verificarCodigo = async (valor: string) => {
+    if (loading || !desafio) return;
+    setLoading(true);
+    setError('');
+    const animado = !conRecuperacion;
+    if (animado) setEstadoCodigo('verificando');
+    try {
+      const [{ data }] = await Promise.all([
+        api.post('/auth/login/2fa', { desafio, codigo: valor.trim().toUpperCase() }),
+        animado ? pausaAnimacion(1200) : Promise.resolve(),
+      ]);
+      if (animado) { setEstadoCodigo('correcto'); await pausaAnimacion(1700); }
+      entrar(data);
+    } catch (e: any) {
+      if (e?.response?.status === 429) setError('Demasiados códigos incorrectos. Espera 15 minutos.');
+      else if (/venció/.test(e?.response?.data?.message || '')) { setDesafio(''); setError('El código venció. Ingresa tu contraseña de nuevo.'); }
+      else setError('Código incorrecto. Revisa la app de autenticación o usa un código de recuperación.');
+      if (animado) { setEstadoCodigo('error'); setCodigo(''); await pausaAnimacion(500); setEstadoCodigo('escribiendo'); }
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
       if (desafio) {
-        const { data } = await api.post('/auth/login/2fa', { desafio, codigo: codigo.trim().toUpperCase() });
-        entrar(data);
+        await verificarCodigo(codigo);
         return;
       }
       const { data } = await api.post('/auth/login', { email, password, ...(sucursalElegida ? { sucursalId:Number(sucursalElegida) } : {}) });
       if (data.requiere2fa) {
         setDesafio(data.desafio);
         setCodigo('');
+        setEstadoCodigo('escribiendo');
         return;
       }
       entrar(data);
     } catch (e: any) {
-      if (desafio) {
-        if (e?.response?.status === 429) setError('Demasiados códigos incorrectos. Espera 15 minutos.');
-        else if (/venció/.test(e?.response?.data?.message || '')) { setDesafio(''); setError('El código venció. Ingresa tu contraseña de nuevo.'); }
-        else setError('Código incorrecto. Revisa la app de autenticación o usa un código de recuperación.');
-      }
-      else if (e?.response?.data?.error==='SEDE_REQUERIDA') { setSedes(e.response.data.sedes); setError('Selecciona la sede con la que vas a trabajar.'); }
+      if (e?.response?.data?.error==='SEDE_REQUERIDA') { setSedes(e.response.data.sedes); setError('Selecciona la sede con la que vas a trabajar.'); }
       else if (e?.response?.data?.error==='SUBSCRIPTION_EXPIRED') setError('La suscripción venció y terminaron los cinco días de plazo. Renueva el pago o contacta a PowerPOS para recuperar el acceso.');
       else setError(e?.response?.status===503 ? 'No se pudo consultar la sede. Intenta nuevamente.' : 'Credenciales inválidas. Verifica tu email y contraseña.');
     } finally {
@@ -230,24 +252,38 @@ export default function LoginPage() {
                 </div>
               </div>
 
-              {desafio && (
+              {desafio && (conRecuperacion ? (
                 <div>
-                  <label htmlFor="codigo-2fa" className={`block text-sm font-medium mb-1.5 ${claro ? 'text-gray-700' : 'text-gray-400'}`}>Código de verificación</label>
+                  <label htmlFor="codigo-2fa" className={`block text-sm font-medium mb-1.5 ${claro ? 'text-gray-700' : 'text-gray-400'}`}>Código de recuperación</label>
                   <input
                     id="codigo-2fa"
                     autoFocus
                     inputMode="text"
-                    autoComplete="one-time-code"
+                    autoComplete="off"
                     maxLength={11}
                     value={codigo}
                     onChange={(e) => setCodigo(e.target.value)}
                     className={`w-full rounded-lg px-4 py-3 border tracking-widest focus:outline-none focus:border-orange-500 ${claro ? 'bg-white border-gray-300 text-gray-900' : 'bg-gray-800 border-gray-700 text-white'}`}
-                    placeholder="123456"
+                    placeholder="ABCDE-12345"
                     required
                   />
-                  <p className={`mt-2 text-xs ${claro ? 'text-gray-500' : 'text-gray-500'}`}>Escribe los 6 dígitos de tu app de autenticación o uno de tus códigos de recuperación.</p>
+                  <button type="button" className="mt-2 text-xs text-orange-500 underline" onClick={() => { setConRecuperacion(false); setCodigo(''); setError(''); }}>Usar el código de la app de autenticación</button>
                 </div>
-              )}
+              ) : (
+                <div>
+                  <CodigoVerificacion
+                    id="codigo-2fa"
+                    autoFocus
+                    claro={claro}
+                    valor={codigo}
+                    onChange={(v) => { setCodigo(v); if (error) setError(''); }}
+                    onCompleto={verificarCodigo}
+                    estado={estadoCodigo}
+                    ayuda="Escribe o pega los 6 dígitos de tu app de autenticación. Se verifica solo."
+                  />
+                  <button type="button" className="mt-1 text-xs text-orange-500 underline" disabled={loading} onClick={() => { setConRecuperacion(true); setCodigo(''); setError(''); setEstadoCodigo('escribiendo'); }}>Usar un código de recuperación</button>
+                </div>
+              ))}
               {sedes.length > 0 && <label className="block text-sm">Sede<select required value={sucursalElegida} onChange={e=>setSucursalElegida(e.target.value)} className="mt-2 w-full rounded-lg border border-gray-500 bg-transparent p-3"><option value="">Selecciona una sede</option>{sedes.map(s=><option key={s.id} value={s.id}>{s.empresa} · {s.nombre}</option>)}</select></label>}
               <button
                 type="submit"
