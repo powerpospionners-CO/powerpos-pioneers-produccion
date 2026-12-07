@@ -357,3 +357,27 @@ describe('Hora feliz en la venta', () => {
     }
   });
 });
+
+describe('Venta pagada con tarjeta de regalo', () => {
+  const venta = { sucursalId: 2, items: [{ productoId: 5, cantidad: 2 }] };
+  function conTarjetas() {
+    const base = escenario('RESTAURANTE');
+    const tarjetas = { redimir: jest.fn().mockResolvedValue(undefined) };
+    const service = new PedidosService({} as any, { emitir: jest.fn() } as any, { enviarAlerta: jest.fn().mockResolvedValue(undefined) } as any, undefined, undefined, undefined, undefined, tarjetas as any);
+    return { db: base.db, service, tarjetas };
+  }
+  it('descuenta de la tarjeta la parte pagada con ella', async () => {
+    const { db, service, tarjetas } = conTarjetas();
+    await service.crearEnTransaccion({ ...venta, pagos: [{ metodoPago: 'TARJETA_REGALO', monto: 15000 }, { metodoPago: 'EFECTIVO', monto: 5000 }], tarjetaRegalo: 'abcd-efgh' }, 3, 1, db, 0, undefined, { ventaMostrador: true });
+    expect(db.pedido.create.mock.calls[0][0].data.metodoPago).toBe('MIXTO');
+    expect(tarjetas.redimir).toHaveBeenCalledWith(db, 1, expect.objectContaining({ id: 8 }), 'abcd-efgh', 15000, 3);
+  });
+  it('exige el código, no da cambio y no se acepta fuera de caja', async () => {
+    const { db, service, tarjetas } = conTarjetas();
+    await expect(service.crearEnTransaccion({ ...venta, metodoPago: 'TARJETA_REGALO' }, 3, 1, db, 0, undefined, { ventaMostrador: true })).rejects.toThrow('código');
+    await expect(service.crearEnTransaccion({ ...venta, metodoPago: 'TARJETA_REGALO', tarjetaRegalo: 'ABCD-EFGH', cambio: 1000 }, 3, 1, db, 0, undefined, { ventaMostrador: true })).rejects.toThrow('no da cambio');
+    await expect(service.crearEnTransaccion({ ...venta, metodoPago: 'TARJETA_REGALO', tarjetaRegalo: 'ABCD-EFGH' }, 3, 1, db)).rejects.toThrow('Medio de pago no válido');
+    expect(tarjetas.redimir).not.toHaveBeenCalled();
+    expect(db.pedido.create).not.toHaveBeenCalled();
+  });
+});

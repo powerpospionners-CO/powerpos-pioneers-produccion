@@ -14,6 +14,8 @@ import { NotificacionesService } from '../notificaciones/notificaciones.service'
 import { ImpresionService } from '../impresion/impresion.service';
 import { bloquearCajaSucursal } from './caja-lock';
 import { PropinasService, ResumenPropinas } from '../propinas/propinas.service';
+import { TarjetasRegaloService } from '../tarjetas-regalo/tarjetas-regalo.service';
+import { SIN_TARJETAS } from '../tarjetas-regalo/tarjetas-regalo.reglas';
 import { AjustesService } from '../ajustes/ajustes.service';
 import { desgloseCobros } from '../pedidos/operaciones-venta.reglas';
 import { impresionEnEscritorio } from '../impresion/transporte-escritorio';
@@ -28,7 +30,13 @@ export class CajaService {
     private impresion: ImpresionService,
     @Optional() private readonly propinas?: PropinasService,
     @Optional() private readonly ajustes?: AjustesService,
+    @Optional() private readonly tarjetas?: TarjetasRegaloService,
   ) {}
+
+  // Tarjetas de regalo vendidas en la caja: no son ventas, pero su efectivo queda en el cajón.
+  private async tarjetasCaja(empresaId: number, cajaId: number, tx?: any) {
+    return this.tarjetas ? this.tarjetas.deCaja(empresaId, cajaId, tx) : { ...SIN_TARJETAS, porMetodo: [] };
+  }
 
   // Arqueo ciego: el cajero cuenta sin ver lo esperado. No aplica con recaudo semanal, que necesita las ventas en efectivo.
   async arqueoCiego(empresaId: number, sucursalId: number) {
@@ -289,6 +297,7 @@ export class CajaService {
     )
       throw new NotFoundException('Caja no encontrada');
     const conPropinas = await this.propinasListas();
+    if (this.tarjetas) await this.tarjetas.lista();
     const resultado = await this.prisma.$transaction(async (tx) => {
       await bloquearCajaSucursal(tx, referencia.sucursalId);
       const caja = await tx.caja.findUnique({
@@ -342,8 +351,9 @@ export class CajaService {
           'El retiro debe ser un valor válido y no puede superar las ventas en efectivo del turno',
         );
       }
+      const tarjetas = await this.tarjetasCaja(caja.sucursal.empresaId, caja.id, tx);
       const montoEsperado =
-        Number(caja.montoInicial) + totalEfectivo + propinas.efectivo - montoRetirado;
+        Number(caja.montoInicial) + totalEfectivo + propinas.efectivo + tarjetas.efectivo - montoRetirado;
       const montoFinal =
         datos?.montoFinal !== undefined &&
         datos.montoFinal !== null &&
@@ -412,6 +422,7 @@ export class CajaService {
         productosVendidos,
         cantidadVentas: pedidosValidos.length,
         propinas,
+        tarjetas,
       };
     }, { timeout: 15000, maxWait: 5000 });
     const {
@@ -428,6 +439,7 @@ export class CajaService {
       productosVendidos,
       cantidadVentas,
       propinas,
+      tarjetas,
     } = resultado;
     if (Math.abs(diferencia) > 1000) {
       void this.notificaciones
@@ -475,6 +487,7 @@ export class CajaService {
             ventasPorMetodoPago,
             productosVendidos,
             propinas,
+            tarjetasRegalo: tarjetas,
           },
           empresaId!,
         )
@@ -492,6 +505,7 @@ export class CajaService {
       productosVendidos,
       cantidadVentas,
       propinas,
+      tarjetasRegalo: tarjetas,
       automatico,
     };
   }
@@ -529,7 +543,8 @@ export class CajaService {
     const operaciones = await this.prisma.operacionVentaCaja.findMany({ where: { cajaId: caja.id } });
     const totalEfectivo = this.sumarEfectivo(pedidosValidos, operaciones);
     const propinas = await this.propinasCaja(empresaId, caja.id, pedidosValidos);
-    const totalEsperado = Number(caja.montoInicial) + totalEfectivo + propinas.efectivo;
+    const tarjetas = await this.tarjetasCaja(empresaId, caja.id);
+    const totalEsperado = Number(caja.montoInicial) + totalEfectivo + propinas.efectivo + tarjetas.efectivo;
 
     const recaudoActivo = caja.sucursal.empresa.recaudoEfectivoHabilitado && caja.sucursal.baseEfectivoCaja !== null;
     if (rol === 'CAJERO' && !recaudoActivo && (await this.arqueoCiego(empresaId, sucursalId)).activo) {
@@ -543,6 +558,7 @@ export class CajaService {
       totalEsperado,
       // Para el reparto: quienes registraron ventas en el turno y el cajero.
       propinas: { ...propinas, sugeridos: [...new Set([caja.usuarioId, ...pedidosValidos.map((p) => p.usuarioId)])] },
+      tarjetasRegalo: tarjetas,
       recaudoEfectivoHabilitado:
         caja.sucursal.empresa.recaudoEfectivoHabilitado &&
         caja.sucursal.baseEfectivoCaja !== null,
@@ -623,10 +639,12 @@ export class CajaService {
     const totalEfectivo = ventasPorMetodoPago.find((d) => d.metodo === 'EFECTIVO')?.total || 0;
     const retiro = caja.retiroEfectivo;
     const propinas = await this.propinasCaja(empresaId, caja.id, caja.pedidos);
+    const tarjetas = await this.tarjetasCaja(empresaId, caja.id);
     const montoEsperado =
       Number(caja.montoInicial) +
       totalEfectivo +
-      propinas.efectivo -
+      propinas.efectivo +
+      tarjetas.efectivo -
       (retiro ? Number(retiro.montoRetirado) : 0);
 
     return {
@@ -645,6 +663,7 @@ export class CajaService {
       ventasPorMetodoPago,
       productosVendidos: this.productosVendidos(caja.pedidos),
       propinas,
+      tarjetasRegalo: tarjetas,
       retiroEfectivo: retiro
         ? {
             montoEsperado: Number(retiro.montoEsperado),
@@ -722,10 +741,12 @@ export class CajaService {
     const operaciones = await this.prisma.operacionVentaCaja.findMany({ where: { cajaId: caja.id } });
     const totalEfectivo = this.sumarEfectivo(pedidosValidos, operaciones);
     const propinas = await this.propinasCaja(empresaId, caja.id, pedidosValidos);
+    const tarjetas = await this.tarjetasCaja(empresaId, caja.id);
     const montoEsperado =
       Number(caja.montoInicial) +
       totalEfectivo +
-      propinas.efectivo -
+      propinas.efectivo +
+      tarjetas.efectivo -
       (caja.retiroEfectivo ? Number(caja.retiroEfectivo.montoRetirado) : 0);
     const montoAnterior = caja.montoFinal !== null ? Number(caja.montoFinal) : null;
     const diferencia = monto - montoEsperado;
@@ -916,9 +937,10 @@ export class CajaService {
     if (!Number.isSafeInteger(id) || id < 1 || !['string', 'number'].includes(typeof datos?.montoRetirado) || datos?.montoRetirado === '' || datos?.montoRetirado == null || !Number.isFinite(monto) || monto < 0 || monto > 99999999.99 || Math.abs(monto * 100 - Math.round(monto * 100)) > 0.000001 || motivo.length < 5 || motivo.length > 250)
       throw new BadRequestException('Indica el retiro real y un motivo de 5 a 250 caracteres');
     // Las propinas en efectivo también quedan en el cajón; se leen fuera de la transacción.
-    const previo = !this.propinas ? null : await this.prisma.retiroEfectivoCaja.findFirst({ where: { id, sucursalId, empresaId }, select: { cajaId: true } });
+    const previo = !this.propinas && !this.tarjetas ? null : await this.prisma.retiroEfectivoCaja.findFirst({ where: { id, sucursalId, empresaId }, select: { cajaId: true } });
     const pedidosCaja = previo ? await this.prisma.pedido.findMany({ where: { cajaId: previo.cajaId }, select: { id: true, estado: true } }) : [];
-    const propinasEfectivo = previo ? (await this.propinasCaja(empresaId, previo.cajaId, pedidosCaja)).efectivo : 0;
+    // También el efectivo de tarjetas de regalo vendidas en ese turno.
+    const propinasEfectivo = previo ? (await this.propinasCaja(empresaId, previo.cajaId, pedidosCaja)).efectivo + (await this.tarjetasCaja(empresaId, previo.cajaId)).efectivo : 0;
     return this.prisma.$transaction(async tx => {
       await bloquearCajaSucursal(tx, sucursalId);
       const retiro = await tx.retiroEfectivoCaja.findFirst({ where: { id, sucursalId, empresaId }, include: { caja: true } });

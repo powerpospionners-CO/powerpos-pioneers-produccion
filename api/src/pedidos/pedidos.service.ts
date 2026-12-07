@@ -2,6 +2,8 @@ import { ENTIDAD_TIEMPO_COCINA, registraTiempoCocina } from '../dueno/tiempos-co
 import { validarCodigoReferido, registrarVentaReferida } from '../distribuidores/referidos';
 import { ExistenciasReferenciasService } from '../productos/existencias-referencias.service';
 import { AjustesService } from '../ajustes/ajustes.service';
+import { TarjetasRegaloService } from '../tarjetas-regalo/tarjetas-regalo.service';
+import { montoConTarjeta } from '../tarjetas-regalo/tarjetas-regalo.reglas';
 import { CLAVE_HORA_FELIZ, leerHoraFeliz, precioHoraFeliz, reglaParaProducto, SIN_HORA_FELIZ, validarHoraFeliz } from './hora-feliz';
 import { claveCupo, CUPO_LIBRE, validarCupoEnTransaccion } from '../financiero/cupos-credito.service';
 import { normalizarPagos, normalizarAbonosIniciales, calcularCostoVenta } from './calculos-venta';
@@ -40,6 +42,7 @@ export class PedidosService {
     @Optional() private readonly iva?: IvaService,
     @Optional() private readonly ajustes?: AjustesService,
     @Optional() private readonly existenciasReferencias?: ExistenciasReferenciasService,
+    @Optional() private readonly tarjetas?: TarjetasRegaloService,
   ) {}
 
   async inventarioPendiente(empresaId: number, sucursalId: number) {
@@ -398,7 +401,15 @@ export class PedidosService {
       if (politica.configurado) await validarCupoEnTransaccion(db, empresaId, sucursalId, clienteId, Math.round((total - abonosIniciales.reduce((s,p) => s + p.monto, 0)) * 100) / 100, Math.round((vencimientoCredito!.getTime() - fechaDia(hoyCredito).getTime()) / 86400000));
     }
     if (credito && (total <= 0 || (cambio > 0 && !abonosIniciales.some(p=>p.metodoPago==='EFECTIVO')))) throw new BadRequestException('El crédito requiere un saldo pendiente; el cambio solo aplica a un abono en efectivo');
-    const { metodoPago, pagos } = credito ? { metodoPago: 'CREDITO', pagos: [] } : normalizarPagos(datos, Math.round(total * 100) / 100);
+    // Tarjeta de regalo: solo en ventas de caja y mesas, una tarjeta por venta y sin cambio en efectivo.
+    const permiteTarjeta = !!this.tarjetas && opciones.ventaMostrador === true && !contextoDistribuidor;
+    const { metodoPago, pagos } = credito ? { metodoPago: 'CREDITO', pagos: [] } : normalizarPagos(datos, Math.round(total * 100) / 100, { tarjetaRegalo: permiteTarjeta });
+    const pagadoConTarjeta = montoConTarjeta(pagos);
+    if (pagadoConTarjeta > 0) {
+      if (typeof datos.tarjetaRegalo !== 'string' || !datos.tarjetaRegalo.trim()) throw new BadRequestException('Escribe el código de la tarjeta de regalo');
+      if (puntosCanjeados) throw new BadRequestException('Una venta pagada con tarjeta de regalo no admite canje de puntos');
+      if (cambio > 0 && !pagos.some((p) => p.metodoPago === 'EFECTIVO')) throw new BadRequestException('La tarjeta de regalo no da cambio: el saldo que sobre queda en la tarjeta');
+    }
 
     const consumoInventario: { tipo: 'PRODUCTO' | 'INGREDIENTE' | 'REFERENCIA'; id: number; cantidad: number }[] = [];
     const permitirPendiente = !esRestaurante && opciones.ventaMostrador === true && !contextoDistribuidor
@@ -539,6 +550,7 @@ export class PedidosService {
         cliente: { select: { nombre: true, telefono: true } },
       },
     });
+    if (pagadoConTarjeta > 0) await this.tarjetas!.redimir(db, empresaId, pedido, datos.tarjetaRegalo, pagadoConTarjeta, usuarioId);
 
     await registrarVentaReferida(db, empresaId, usuarioId, pedido, referido);
 
@@ -745,6 +757,7 @@ export class PedidosService {
       if (pedido.estado === 'ANULADO') throw new BadRequestException('Una venta anulada no puede modificarse');
       if (await db.operacionVentaCaja.count({ where: { pedidoId: id, tipo: 'DEVOLUCION' } })) throw new BadRequestException('Una venta con devoluciones no admite cambios de pago');
       if (pedido.metodoPago === 'CREDITO') throw new BadRequestException('Use el flujo de cobros de crédito para esta venta');
+      if (pedido.metodoPago === 'TARJETA_REGALO' || pedido.pagos.some((p) => p.metodoPago === 'TARJETA_REGALO')) throw new BadRequestException('Una venta pagada con tarjeta de regalo no permite cambiar el pago; anúlala y regístrala de nuevo');
       const caja = pedido.cajaId ? await db.caja.findFirst({ where: { id: pedido.cajaId, sucursalId: pedido.sucursalId, sucursal: { empresaId } }, include: { retiroEfectivo: true } }) : null;
       if (pedido.cajaId && !caja) throw new BadRequestException('No se encontró la caja de esta venta en la empresa');
       const cerrada = caja?.estado === 'CERRADA';
@@ -891,6 +904,12 @@ export class PedidosService {
             pedidoId: id, tipo: 'INGRESO', categoria: 'COSTO_VENTA', monto: costo.monto,
             descripcion: `Reversión de costo de venta ${pedido.numero}`,
           } });
+        }
+        // El saldo usado vuelve a la tarjeta de regalo.
+        const pagosVenta = await tx.pagoPedido.findMany({ where: { pedidoId: id } });
+        if (pedido.metodoPago === 'TARJETA_REGALO' || pagosVenta.some((p) => p.metodoPago === 'TARJETA_REGALO')) {
+          if (!this.tarjetas) throw new BadRequestException('No se puede devolver el saldo a la tarjeta de regalo');
+          await this.tarjetas.reintegrar(tx, empresaId, pedido, usuarioId ?? pedido.usuarioId);
         }
         await tx.eventoCaja.create({
           data: {

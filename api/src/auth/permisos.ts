@@ -30,6 +30,7 @@ export const RUTAS_MODULO: Array<[string, string]> = [
   ['/catalogo', 'catalogo'],
   ['/consumo-empleados', 'pos'],
   ['/mesas', 'pos'],
+  ['/tarjetas-regalo', 'pos'],
 ];
 
 export function moduloRuta(ruta: string) {
@@ -60,7 +61,7 @@ export function esMesero(permisos: unknown) {
   return !!permisos && typeof permisos === 'object' && !Array.isArray(permisos) && (permisos as Record<string, unknown>).perfil === 'MESERO';
 }
 
-const PREFIJOS_SIN_MESERO = ['/caja', '/tienda-admin', '/consumo-empleados', '/pedidos-distribuidor', '/propinas/reporte'];
+const PREFIJOS_SIN_MESERO = ['/caja', '/tarjetas-regalo', '/tienda-admin', '/consumo-empleados', '/pedidos-distribuidor', '/propinas/reporte'];
 export function rutaBloqueadaMesero(ruta: string, metodo: string) {
   const escritura = !['GET', 'HEAD', 'OPTIONS'].includes(metodo);
   if (PREFIJOS_SIN_MESERO.some((p) => ruta === p || ruta.startsWith(p + '/'))) return true;

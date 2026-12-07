@@ -79,6 +79,28 @@ model PropinaRegistro {
   @@index([empresaId, tipo, creadoEn])
   @@map("propina_registros")
 }
+// Tabla aditiva tarjeta_regalo_registros (se crea al vender la primera tarjeta):
+// TARJETA (saldo en monto), VENTA (cobro de la emisión en caja), REDENCION y REINTEGRO.
+model TarjetaRegaloRegistro {
+  id String @id @db.VarChar(36)
+  empresaId Int
+  sucursalId Int
+  tipo String @db.VarChar(16)
+  clave String @db.VarChar(64)
+  cajaId Int?
+  pedidoId Int?
+  usuarioId Int
+  metodoPago String? @db.VarChar(16)
+  monto Decimal @default(0) @db.Decimal(12, 2)
+  estado String @db.VarChar(16)
+  datos Json
+  creadoEn DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+  @@unique([empresaId, tipo, clave])
+  @@index([empresaId, cajaId])
+  @@index([empresaId, tipo, creadoEn])
+  @@map("tarjeta_regalo_registros")
+}
 model MesaRegistro {
   id String @id @db.VarChar(36)
   empresaId Int
@@ -792,6 +814,7 @@ enum MetodoPago {
   NEQUI
   DAVIPLATA
   MIXTO
+  TARJETA_REGALO
 }
 
 model Cliente {
