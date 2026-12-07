@@ -757,7 +757,7 @@ export class PedidosService {
       if (pedido.estado === 'ANULADO') throw new BadRequestException('Una venta anulada no puede modificarse');
       if (await db.operacionVentaCaja.count({ where: { pedidoId: id, tipo: 'DEVOLUCION' } })) throw new BadRequestException('Una venta con devoluciones no admite cambios de pago');
       if (pedido.metodoPago === 'CREDITO') throw new BadRequestException('Use el flujo de cobros de crédito para esta venta');
-      if (pedido.metodoPago === 'TARJETA_REGALO' || pedido.pagos.some((p) => p.metodoPago === 'TARJETA_REGALO')) throw new BadRequestException('Una venta pagada con tarjeta de regalo no permite cambiar el pago; anúlala y regístrala de nuevo');
+      if (pedido.metodoPago === 'TARJETA_REGALO' || (pedido.pagos ?? []).some((p) => p.metodoPago === 'TARJETA_REGALO')) throw new BadRequestException('Una venta pagada con tarjeta de regalo no permite cambiar el pago; anúlala y regístrala de nuevo');
       const caja = pedido.cajaId ? await db.caja.findFirst({ where: { id: pedido.cajaId, sucursalId: pedido.sucursalId, sucursal: { empresaId } }, include: { retiroEfectivo: true } }) : null;
       if (pedido.cajaId && !caja) throw new BadRequestException('No se encontró la caja de esta venta en la empresa');
       const cerrada = caja?.estado === 'CERRADA';
@@ -906,7 +906,7 @@ export class PedidosService {
           } });
         }
         // El saldo usado vuelve a la tarjeta de regalo.
-        const pagosVenta = await tx.pagoPedido.findMany({ where: { pedidoId: id } });
+        const pagosVenta = pedido.metodoPago === 'MIXTO' ? await tx.pagoPedido.findMany({ where: { pedidoId: id } }) : [];
         if (pedido.metodoPago === 'TARJETA_REGALO' || pagosVenta.some((p) => p.metodoPago === 'TARJETA_REGALO')) {
           if (!this.tarjetas) throw new BadRequestException('No se puede devolver el saldo a la tarjeta de regalo');
           await this.tarjetas.reintegrar(tx, empresaId, pedido, usuarioId ?? pedido.usuarioId);

@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Image from 'next/image';
-import { Plus, Trash2, X, Banknote, CreditCard, ArrowLeftRight, Smartphone } from 'lucide-react';
+import { Plus, Trash2, X, Banknote, CreditCard, ArrowLeftRight, Smartphone, Gift } from 'lucide-react';
+import api from '@/lib/api';
 import { moneda } from '@/lib/formato';
 import MontoRecibido from './MontoRecibido';
 
@@ -13,16 +14,17 @@ const METODOS = [
   { value: 'NEQUI', label: 'Nequi', icono: Smartphone },
   { value: 'DAVIPLATA', label: 'Daviplata', icono: Smartphone },
 ];
+const TARJETA_REGALO = { value: 'TARJETA_REGALO', label: 'Tarjeta de regalo', icono: Gift };
 
 function MarcaPago({ metodo, grande = false }: { metodo: string; grande?: boolean }) {
   const logo = ({ EFECTIVO: '/efectivo/billete-50000.png', TRANSFERENCIA: '/pagos/transferencia.svg', NEQUI: '/pagos/nequi.svg', DAVIPLATA: '/pagos/daviplata.png', DAVIVIENDA: '/pagos/davivienda.svg' } as Record<string, string>)[metodo];
-  const Icono = METODOS.find((m) => m.value === metodo)?.icono || ArrowLeftRight;
+  const Icono = [...METODOS, TARJETA_REGALO].find((m) => m.value === metodo)?.icono || ArrowLeftRight;
   return <span className={`flex shrink-0 items-center justify-center rounded-xl ${metodo === 'DAVIPLATA' || metodo === 'DAVIVIENDA' ? 'bg-[#ed1c24] p-2' : logo ? 'bg-white p-2' : 'bg-white/10 text-orange-300'} ${grande ? 'h-20 w-48' : 'h-11 w-20'}`}>
     {logo ? <Image src={logo} alt="" width={180} height={60} unoptimized className="h-full w-full object-contain" /> : <Icono size={grande ? 36 : 24} />}
   </span>;
 }
 
-export type PagoConfirmado = { metodoPago: string; pagos: { metodoPago: string; monto: number }[]; cambio: number; condicionPago?: "CREDITO"; vencimientoCredito?: string; motivo?: string; propina?: { monto: number; metodoPago: string } };
+export type PagoConfirmado = { metodoPago: string; pagos: { metodoPago: string; monto: number }[]; cambio: number; condicionPago?: "CREDITO"; vencimientoCredito?: string; motivo?: string; propina?: { monto: number; metodoPago: string }; tarjetaRegalo?: string };
 
 // Propina sugerida en pesos enteros (misma regla que el API).
 export const montoPropina = (base: number, porcentaje: number) => Math.max(0, Math.round((base * porcentaje) / 100));
@@ -31,7 +33,9 @@ export type BorradorCobro = { credito: boolean; abonoInicial?: boolean; vencimie
 
 type Linea = { metodoPago: string; monto: string };
 
-export default function ModalCobro({ total, procesando, onConfirmar, onCancelar, titulo = 'Cobrar venta', textoConfirmar = 'Confirmar cobro', textoCancelar = 'Cancelar', metodoInicial = 'EFECTIVO', pagosIniciales, permitirCredito = false, opcionesImpresion, borradorInicial, onBorradorChange, responsable = 'cliente', edicionPago = false, cajaCerrada = false, propina: configPropina = null, basePropina }: {
+export default function ModalCobro({ total, procesando, onConfirmar, onCancelar, titulo = 'Cobrar venta', textoConfirmar = 'Confirmar cobro', textoCancelar = 'Cancelar', metodoInicial = 'EFECTIVO', pagosIniciales, permitirCredito = false, opcionesImpresion, borradorInicial, onBorradorChange, responsable = 'cliente', edicionPago = false, cajaCerrada = false, propina: configPropina = null, basePropina, permitirTarjetaRegalo = false }: {
+  // Acepta pago con tarjeta de regalo (solo ventas de mostrador y mesas).
+  permitirTarjetaRegalo?: boolean;
   // Porcentaje sugerido de propina voluntaria; null = la empresa no usa propinas.
   propina?: { porcentaje: number } | null;
   basePropina?: number;
@@ -72,6 +76,10 @@ export default function ModalCobro({ total, procesando, onConfirmar, onCancelar,
   const [eleccionPropina, setEleccionPropina] = useState<'' | 'NO' | 'SUGERIDA' | 'OTRA'>('');
   const [otraPropina, setOtraPropina] = useState('');
   const [metodoPropina, setMetodoPropina] = useState('');
+  const [codigoTarjeta, setCodigoTarjeta] = useState('');
+  const [saldoTarjeta, setSaldoTarjeta] = useState<{ codigo: string; saldo: number; estado: string; vence: string; vencida: boolean } | null>(null);
+  const [errorTarjeta, setErrorTarjeta] = useState('');
+  const metodos = permitirTarjetaRegalo && !edicionPago ? [...METODOS, TARJETA_REGALO] : METODOS;
 
   useEffect(() => {
     onBorradorChange?.({ credito, abonoInicial, vencimiento, mixto, metodoUnico, recibidoUnico, bancoTransferencia, lineas, recibidosMixto });
@@ -87,7 +95,7 @@ export default function ModalCobro({ total, procesando, onConfirmar, onCancelar,
   const sumaLineas = lineas.reduce((acc, l) => acc + (Number(l.monto) || 0), 0);
   const resta = Math.round((total - sumaLineas) * 100) / 100;
 
-  const metodosDisponibles = (indiceActual: number) => METODOS.filter((m) => !lineas.some((l, i) => i !== indiceActual && l.metodoPago === m.value));
+  const metodosDisponibles = (indiceActual: number) => metodos.filter((m) => !lineas.some((l, i) => i !== indiceActual && l.metodoPago === m.value));
 
   const actualizarLinea = (indice: number, cambios: Partial<Linea>) => {
     setLineas((prev) => prev.map((l, i) => (i === indice ? { ...l, ...cambios } : l)));
@@ -95,7 +103,7 @@ export default function ModalCobro({ total, procesando, onConfirmar, onCancelar,
   const agregarLinea = () => {
     if (lineas.length >= 3) return;
     const usados = new Set(lineas.map((l) => l.metodoPago));
-    const libre = METODOS.find((m) => !usados.has(m.value));
+    const libre = metodos.find((m) => !usados.has(m.value));
     if (!libre) return;
     setLineas((prev) => [...prev, { metodoPago: libre.value, monto: String(Math.max(0, resta)) }]);
   };
@@ -105,9 +113,18 @@ export default function ModalCobro({ total, procesando, onConfirmar, onCancelar,
   const montoEfectivoMixto = indiceEfectivoMixto >= 0 ? Number(lineas[indiceEfectivoMixto].monto) || 0 : 0;
   const recibidoMixtoEfectivo = recibidosMixto[indiceEfectivoMixto] || 0;
 
+  const usaTarjeta = !credito && (mixto ? lineas.some((l) => l.metodoPago === 'TARJETA_REGALO' && Number(l.monto) > 0) : metodoUnico === 'TARJETA_REGALO');
+  const montoTarjeta = !usaTarjeta ? 0 : mixto ? Number(lineas.find((l) => l.metodoPago === 'TARJETA_REGALO')?.monto) || 0 : total;
+  const codigoLimpio = codigoTarjeta.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const tarjetaValida = !usaTarjeta || codigoLimpio.length === 8;
+  const consultarTarjeta = async () => {
+    setErrorTarjeta(''); setSaldoTarjeta(null);
+    try { const { data } = await api.get(`/tarjetas-regalo/${codigoLimpio}`); setSaldoTarjeta(data); }
+    catch (e: any) { setErrorTarjeta(e?.response?.data?.message || 'No se encontró la tarjeta'); }
+  };
   const puedeConfirmar = useMemo(() => {
     if (procesando) return false;
-    if (!propinaValida) return false;
+    if (!propinaValida || !tarjetaValida) return false;
     if (edicionPago && cajaCerrada && motivo.trim().length < 5) return false;
     if (credito) {
       if (!permitirCredito || total <= 0 || vencimiento < hoy) return false;
@@ -122,20 +139,21 @@ export default function ModalCobro({ total, procesando, onConfirmar, onCancelar,
     if (lineas.some((l) => !Number(l.monto) || Number(l.monto) <= 0)) return false;
     if (!edicionPago && indiceEfectivoMixto >= 0 && recibidoMixtoEfectivo < montoEfectivoMixto + propinaEfectivo) return false;
     return true;
-  }, [propinaValida, propinaEfectivo, credito, abonoInicial, sumaLineas, permitirCredito, vencimiento, hoy, procesando, mixto, metodoUnico, recibidoUnico, total, resta, lineas, indiceEfectivoMixto, recibidoMixtoEfectivo, montoEfectivoMixto, edicionPago, cajaCerrada, motivo]);
+  }, [propinaValida, propinaEfectivo, credito, abonoInicial, sumaLineas, permitirCredito, vencimiento, hoy, procesando, mixto, metodoUnico, recibidoUnico, total, resta, lineas, indiceEfectivoMixto, recibidoMixtoEfectivo, montoEfectivoMixto, edicionPago, cajaCerrada, motivo, tarjetaValida]);
 
   const confirmar = () => {
     if (!puedeConfirmar) return;
+    const datosTarjeta = usaTarjeta ? { tarjetaRegalo: codigoLimpio } : {};
     if (credito) { onConfirmar({ metodoPago: 'CREDITO', pagos: abonoInicial ? lineas.map(l=>({metodoPago:l.metodoPago,monto:Math.round(Number(l.monto)*100)/100})) : [], cambio: abonoInicial && indiceEfectivoMixto>=0 ? Math.max(0,recibidoMixtoEfectivo-montoEfectivoMixto) : 0, condicionPago: 'CREDITO', vencimientoCredito: vencimiento }); return; }
     if (!mixto) {
       const cambio = !edicionPago && metodoUnico === 'EFECTIVO' ? Math.max(0, recibidoUnico - total - propinaEfectivo) : 0;
-      onConfirmar({ metodoPago: metodoUnico, pagos: [{ metodoPago: metodoUnico, monto: total }], cambio, ...datosPropina, ...(edicionPago ? { motivo: motivo.trim() } : {}) });
+      onConfirmar({ metodoPago: metodoUnico, pagos: [{ metodoPago: metodoUnico, monto: total }], cambio, ...datosPropina, ...datosTarjeta, ...(edicionPago ? { motivo: motivo.trim() } : {}) });
       return;
     }
     const pagos = lineas.map((l) => ({ metodoPago: l.metodoPago, monto: Math.round((Number(l.monto) || 0) * 100) / 100 }));
     const metodoPago = pagos.length > 1 ? 'MIXTO' : pagos[0].metodoPago;
     const cambio = !edicionPago && indiceEfectivoMixto >= 0 ? Math.max(0, recibidoMixtoEfectivo - montoEfectivoMixto - propinaEfectivo) : 0;
-    onConfirmar({ metodoPago, pagos, cambio, ...datosPropina, ...(edicionPago ? { motivo: motivo.trim() } : {}) });
+    onConfirmar({ metodoPago, pagos, cambio, ...datosPropina, ...datosTarjeta, ...(edicionPago ? { motivo: motivo.trim() } : {}) });
   };
 
   return (
@@ -185,6 +203,22 @@ export default function ModalCobro({ total, procesando, onConfirmar, onCancelar,
             )}
           </section>
         )}
+        {usaTarjeta && (
+          <section aria-label="Tarjeta de regalo" className="mb-4 space-y-2 rounded-xl border border-fuchsia-500/40 bg-fuchsia-950/20 p-3">
+            <p className="text-sm font-semibold text-fuchsia-200">Tarjeta de regalo · se descuentan {moneda(montoTarjeta)} del saldo</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <input aria-label="Código de la tarjeta de regalo" placeholder="XXXX-XXXX" maxLength={9} autoComplete="off" disabled={procesando} value={codigoTarjeta}
+                onChange={(e) => { setCodigoTarjeta(e.target.value.toUpperCase()); setSaldoTarjeta(null); setErrorTarjeta(''); }}
+                className="w-40 rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 font-mono tracking-widest text-white" />
+              <button type="button" disabled={procesando || codigoLimpio.length !== 8} onClick={() => void consultarTarjeta()} className="rounded-lg border border-fuchsia-400/60 px-3 py-2 text-sm text-fuchsia-100 disabled:opacity-40">Consultar saldo</button>
+              {saldoTarjeta && <span className={`text-sm ${saldoTarjeta.estado !== 'ACTIVA' || saldoTarjeta.vencida || saldoTarjeta.saldo < montoTarjeta ? 'font-semibold text-red-300' : 'text-emerald-300'}`}>
+                {saldoTarjeta.vencida ? 'Tarjeta vencida' : saldoTarjeta.estado !== 'ACTIVA' ? `Tarjeta ${saldoTarjeta.estado.toLowerCase()}` : `Saldo ${moneda(saldoTarjeta.saldo)}${saldoTarjeta.saldo < montoTarjeta ? ' · no alcanza: divide el pago' : ''}`}
+              </span>}
+              {errorTarjeta && <span className="text-sm text-red-300">{errorTarjeta}</span>}
+            </div>
+            <p className="text-xs text-gray-400">La tarjeta no da cambio en efectivo. Si el saldo no alcanza, usa «Dividir el pago» y completa con otro medio.</p>
+          </section>
+        )}
         <div hidden={credito && !abonoInicial}>
         <button
           type="button"
@@ -201,7 +235,7 @@ export default function ModalCobro({ total, procesando, onConfirmar, onCancelar,
             <div>
               <p className="mb-2 text-sm font-semibold text-gray-300">¿Cómo va a pagar?</p>
               <div role="group" aria-label="Medio de pago" className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-1">
-                {METODOS.map((m) => (
+                {metodos.map((m) => (
                   <button key={m.value} type="button" aria-pressed={metodoUnico === m.value} disabled={procesando}
                     onClick={() => { if (metodoUnico !== m.value) { setMetodoUnico(m.value); setRecibidoUnico(0); } }}
                     className={`flex min-h-16 touch-manipulation flex-col items-center justify-center gap-2 rounded-xl border px-2 py-2 text-left text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-orange-400 md:flex-row md:justify-start ${metodoUnico === m.value ? 'border-orange-500 bg-orange-500/15 text-orange-300 ring-1 ring-orange-500/30' : 'border-gray-700 bg-gray-800 text-gray-200 hover:border-gray-500'}`}>
@@ -216,7 +250,7 @@ export default function ModalCobro({ total, procesando, onConfirmar, onCancelar,
               ) : (
                 <div className="flex min-h-96 flex-col items-center justify-center rounded-2xl border border-gray-700 bg-gray-950 p-5 text-center sm:p-8">
                   <MarcaPago metodo={metodoUnico === 'TRANSFERENCIA' ? bancoTransferencia : metodoUnico} grande />
-                  <p className="mt-5 text-xl font-semibold text-white">Pago con {metodoUnico === 'TRANSFERENCIA' && bancoTransferencia === 'DAVIVIENDA' ? 'Davivienda' : METODOS.find((m) => m.value === metodoUnico)?.label}</p>
+                  <p className="mt-5 text-xl font-semibold text-white">Pago con {metodoUnico === 'TRANSFERENCIA' && bancoTransferencia === 'DAVIVIENDA' ? 'Davivienda' : metodos.find((m) => m.value === metodoUnico)?.label}</p>
                   {metodoUnico === 'TRANSFERENCIA' && <div className="mt-4 w-full max-w-sm">
                     <p className="mb-2 text-sm text-gray-400">Banco de la transferencia</p>
                     <div role="group" aria-label="Banco de la transferencia" className="grid grid-cols-2 gap-2">

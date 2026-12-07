@@ -966,6 +966,7 @@ function RestaurantePOS() {
         puntosCanjeados: canjeAplicado,
         cambio: pago.cambio,
         ...(pago.propina ? { propina: pago.propina } : {}),
+        ...(pago.tarjetaRegalo ? { tarjetaRegalo: pago.tarjetaRegalo } : {}),
         items: carrito.map((item) => ({
           productoId: item.producto.id,
           cantidad: item.cantidad,
@@ -1549,7 +1550,7 @@ function RestaurantePOS() {
     <VentasTurno cajaId={cajaAbierta?.id ?? null} sucursalId={usuario?.sucursalId} puedeGestionar={!cajaBloqueadaPorUsuario} />
 
         {modalCobroAbierto && (
-          <ModalCobro borradorInicial={cobroGuardado} onBorradorChange={setCobroGuardado} opcionesImpresion={esTrailer ? <OpcionesImpresionTrailer comandas={imprimirComanda} recibo={imprimirReciboCliente} onComandas={setImprimirComanda} onRecibo={setImprimirReciboCliente} disabled={loading} /> : undefined} permitirCredito={!!clienteSeleccionado && !canjeAplicado} propina={configPropinas?.habilitado ? { porcentaje: configPropinas.porcentaje } : null} total={total} procesando={loading} onConfirmar={confirmarPedido} textoCancelar="Volver a productos" onCancelar={() => setModalCobroAbierto(false)} />
+          <ModalCobro borradorInicial={cobroGuardado} onBorradorChange={setCobroGuardado} opcionesImpresion={esTrailer ? <OpcionesImpresionTrailer comandas={imprimirComanda} recibo={imprimirReciboCliente} onComandas={setImprimirComanda} onRecibo={setImprimirReciboCliente} disabled={loading} /> : undefined} permitirCredito={!!clienteSeleccionado && !canjeAplicado} permitirTarjetaRegalo={!canjeAplicado} propina={configPropinas?.habilitado ? { porcentaje: configPropinas.porcentaje } : null} total={total} procesando={loading} onConfirmar={confirmarPedido} textoCancelar="Volver a productos" onCancelar={() => setModalCobroAbierto(false)} />
         )}
         {cambioAMostrar !== null && (
           <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4">

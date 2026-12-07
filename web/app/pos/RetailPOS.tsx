@@ -377,6 +377,7 @@ export default function RetailPOS() {
       codigoDistribuidor: codigoDistribuidor.trim() || undefined,
       metodoPago: pago.metodoPago,
       pagos: pago.pagos,
+      ...(pago.tarjetaRegalo ? { tarjetaRegalo: pago.tarjetaRegalo } : {}),
       clienteId: clienteCreditoId,
       condicionPago: pago.condicionPago,
       vencimientoCredito: pago.vencimientoCredito,
@@ -654,7 +655,7 @@ export default function RetailPOS() {
     <OperacionesVenta onCambio={()=>{ void cargar(); }} />
     <VentasTurno cajaId={caja?.id ?? null} sucursalId={usuario?.sucursalId} puedeGestionar={!cajaDeOtro} />
     {modalCobroAbierto && (
-      <ModalCobro borradorInicial={cobroGuardado} onBorradorChange={setCobroGuardado} permitirCredito={!!clienteCreditoId} total={total} procesando={procesando} onConfirmar={vender} textoCancelar="Volver a productos" onCancelar={() => setModalCobroAbierto(false)} />
+      <ModalCobro borradorInicial={cobroGuardado} onBorradorChange={setCobroGuardado} permitirCredito={!!clienteCreditoId} permitirTarjetaRegalo total={total} procesando={procesando} onConfirmar={vender} textoCancelar="Volver a productos" onCancelar={() => setModalCobroAbierto(false)} />
     )}
     {cambioAMostrar !== null && (
       <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4">

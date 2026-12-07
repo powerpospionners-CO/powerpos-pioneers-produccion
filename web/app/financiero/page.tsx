@@ -18,7 +18,7 @@ import { useAuthStore } from '@/store/authStore';
 type Periodo = 'hoy' | 'semana' | 'mes' | 'anio' | 'personalizado';
 
 const ETIQUETAS_METODO: Record<string, string> = {
-  EFECTIVO: 'Efectivo', TARJETA: 'Tarjeta', TRANSFERENCIA: 'Transferencia', NEQUI: 'Nequi', DAVIPLATA: 'Daviplata',
+  EFECTIVO: 'Efectivo', TARJETA: 'Tarjeta', TRANSFERENCIA: 'Transferencia', NEQUI: 'Nequi', DAVIPLATA: 'Daviplata', TARJETA_REGALO: 'Tarjeta de regalo',
 };
 const ICONOS_METODO: Record<string, any> = {
   EFECTIVO: Wallet, TARJETA: CreditCard, TRANSFERENCIA: Smartphone, NEQUI: Smartphone, DAVIPLATA: Smartphone,

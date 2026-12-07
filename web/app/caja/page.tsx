@@ -39,7 +39,7 @@ type Resumen = {
 };
 
 const ETIQUETAS_METODO: Record<string, string> = {
-  EFECTIVO: 'Efectivo', TARJETA: 'Tarjeta', TRANSFERENCIA: 'Transferencia', NEQUI: 'Nequi', DAVIPLATA: 'Daviplata', MIXTO: 'Mixto',
+  EFECTIVO: 'Efectivo', TARJETA: 'Tarjeta', TRANSFERENCIA: 'Transferencia', NEQUI: 'Nequi', DAVIPLATA: 'Daviplata', TARJETA_REGALO: 'Tarjeta de regalo', MIXTO: 'Mixto',
 };
 
 export default function CajaHistorialPage() {
