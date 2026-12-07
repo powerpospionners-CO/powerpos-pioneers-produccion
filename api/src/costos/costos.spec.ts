@@ -1,4 +1,4 @@
-import { armarKardex, costoReceta, leerConsumos, margen, periodo, sugerirCompra } from './costos.reglas';
+import { armarKardex, clasificarMenu, costoReceta, leerConsumos, margen, periodo, sugerirCompra } from './costos.reglas';
 import { CostosService } from './costos.service';
 import { moduloRuta } from '../auth/permisos';
 
@@ -17,6 +17,20 @@ describe('Reglas de costos', () => {
     expect(k.filas.map((x) => x.saldo)).toEqual([20, 17]);
     const vacio = armarKardex(eventos, 15, ...Object.values(periodo('2026-11-03', '2026-11-04')) as [Date, Date]);
     expect(vacio).toMatchObject({ saldoInicial: 17, saldoFinal: 17, filas: [] });
+  });
+  it('clasifica el menú en estrella, popular, enigma y perro', () => {
+    const r = clasificarMenu([
+      { id: 1, vendidos: 100, utilidadUnidad: 10000 },
+      { id: 2, vendidos: 90, utilidadUnidad: 2000 },
+      { id: 3, vendidos: 5, utilidadUnidad: 15000 },
+      { id: 4, vendidos: 5, utilidadUnidad: 1000 },
+      { id: 5, vendidos: 50, utilidadUnidad: null },
+    ]);
+    // Total 200 entre 4 con costo → promedio 50, umbral 35; utilidad ponderada 1.260.000 / 200 = 6300.
+    expect(r.umbralPopularidad).toBe(35);
+    expect(r.utilidadPromedio).toBe(6300);
+    expect([1, 2, 3, 4, 5].map((id) => r.clases.get(id) ?? null)).toEqual(['ESTRELLA', 'POPULAR', 'ENIGMA', 'PERRO', null]);
+    expect(clasificarMenu([{ id: 1, vendidos: 3, utilidadUnidad: 5 }]).clases.size).toBe(0);
   });
   it('valida el periodo y lee consumos válidos', () => {
     expect(() => periodo('2026-01-01', '2026-12-31')).toThrow('92 días');

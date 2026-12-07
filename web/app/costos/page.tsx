@@ -3,14 +3,15 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, ArrowDownCircle, ArrowUpCircle, Boxes, DollarSign, Package, ShoppingCart, TrendingUp } from 'lucide-react';
 import AuthGuard from '@/components/AuthGuard';
+import IngenieriaMenu from '@/components/costos/IngenieriaMenu';
 import Navbar from '@/components/Navbar';
 import api from '@/lib/api';
 import { moneda } from '@/lib/formato';
 import { exportarCsv } from '@/lib/csv';
 import { Aviso, Indicador, Pagina, Pestanas, Tarjeta, Vacio, ui } from '@/components/ui/Panel';
 
-type Pestana = 'platos' | 'kardex' | 'compra' | 'vencimientos';
-const PESTANAS = [['platos', 'Costo por plato'], ['kardex', 'Kardex'], ['compra', 'Compra sugerida'], ['vencimientos', 'Vencimientos y mermas']] as const;
+type Pestana = 'platos' | 'menu' | 'kardex' | 'compra' | 'vencimientos';
+const PESTANAS = [['platos', 'Costo por plato'], ['menu', 'Ingeniería de menú'], ['kardex', 'Kardex'], ['compra', 'Compra sugerida'], ['vencimientos', 'Vencimientos y mermas']] as const;
 const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
 const haceDias = (n: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date(Date.now() - n * 86400000));
 const error = (e: any) => e?.response?.data?.message || 'No se pudo consultar';
@@ -28,6 +29,7 @@ export default function CostosPage() {
         <Pagina titulo="Costos e inventario" descripcion="Cuánto te cuesta cada plato, por dónde se mueve cada producto y qué comprar.">
           <Pestanas opciones={PESTANAS} valor={pestana} onCambio={setPestana} />
           {pestana === 'platos' && <Platos />}
+          {pestana === 'menu' && <IngenieriaMenu />}
           {pestana === 'kardex' && <Kardex />}
           {pestana === 'compra' && <Compra />}
           {pestana === 'vencimientos' && <Vencimientos />}

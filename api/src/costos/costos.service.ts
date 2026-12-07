@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { armarKardex, costoReceta, EventoKardex, leerConsumos, margen, periodo, sugerirCompra, TipoItem } from './costos.reglas';
+import { ACCION_MENU, armarKardex, clasificarMenu, costoReceta, EventoKardex, leerConsumos, margen, periodo, sugerirCompra, TipoItem } from './costos.reglas';
 
 const DIA = 86400000;
 const CONCEPTOS: Record<string, string> = { ENTRADA: 'Entrada', SALIDA: 'Salida', AJUSTE: 'Ajuste de conteo' };
@@ -116,7 +116,12 @@ export class CostosService {
       };
     });
     filas.sort((a, b) => b.ventas - a.ventas || a.nombre.localeCompare(b.nombre));
-    return { dias: d, umbral: minimo, productos: filas };
+    const menu = clasificarMenu(filas.filter((p) => !p.costoIncompleto));
+    const conClase = filas.map((p) => {
+      const clase = menu.clases.get(p.id) || null;
+      return { ...p, clase, accion: clase ? ACCION_MENU[clase] : null };
+    });
+    return { dias: d, umbral: minimo, productos: conClase, menu: { umbralPopularidad: menu.umbralPopularidad, utilidadPromedio: menu.utilidadPromedio } };
   }
 
   // Compra sugerida según el consumo promedio de los últimos días.
