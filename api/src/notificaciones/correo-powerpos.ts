@@ -228,6 +228,17 @@ export function correoCampana(datos: { empresa: string; asunto: string; mensaje:
   });
 }
 
+export function correoPedidoProveedor(datos: { empresa: string; sede: string; direccion: string; telefono: string; proveedor: string; lineas: string[]; nota: string }): CorreoPowerpos {
+  return plantilla({
+    estilo: 'positivo',
+    titulo: `Pedido de ${datos.empresa}`,
+    introduccion: `Hola, ${datos.proveedor}. ${datos.empresa} te hace el siguiente pedido:`,
+    mensaje: [...datos.lineas, ...(datos.nota ? ['', `Nota: ${datos.nota}`] : [])].join('\n'),
+    contexto: [['Cliente', datos.empresa], ...(datos.sede ? [['Sede', datos.sede] as [string, string]] : []), ...(datos.direccion ? [['Dirección', datos.direccion] as [string, string]] : []), ...(datos.telefono ? [['Teléfono', datos.telefono] as [string, string]] : [])],
+    pie: `Para confirmar el pedido, la entrega o el precio, comunícate directamente con ${datos.empresa}. Este correo lo envió PowerPOS a nombre de ese cliente.`,
+  });
+}
+
 export function correoAvisoCliente(empresa: string, titulo: string, mensaje: string): CorreoPowerpos {
   return plantilla({
     estilo: 'positivo',

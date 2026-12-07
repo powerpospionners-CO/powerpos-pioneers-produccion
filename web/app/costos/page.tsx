@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, ArrowDownCircle, ArrowUpCircle, Boxes, DollarSign, Package, ShoppingCart, TrendingUp } from 'lucide-react';
 import AuthGuard from '@/components/AuthGuard';
 import IngenieriaMenu from '@/components/costos/IngenieriaMenu';
+import PedidosProveedor, { SelectorProveedor } from '@/components/costos/PedidosProveedor';
 import Navbar from '@/components/Navbar';
 import api from '@/lib/api';
 import { moneda } from '@/lib/formato';
@@ -181,6 +182,13 @@ function Compra() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void consultar(); }, []);
   const urgentes = (datos?.items || []).filter((x: any) => x.diasCobertura !== null && x.diasCobertura < 3).length;
+  const cambiarProveedor = async (x: any, proveedorId: number | null) => {
+    const antes = x.proveedorId;
+    setDatos((d: any) => ({ ...d, items: d.items.map((i: any) => (i.tipo === x.tipo && i.id === x.id ? { ...i, proveedorId } : i)) }));
+    try { await api.post('/costos/proveedor-habitual', { tipo: x.tipo, id: x.id, proveedorId }); }
+    catch (e) { setFalla(error(e)); setDatos((d: any) => ({ ...d, items: d.items.map((i: any) => (i.tipo === x.tipo && i.id === x.id ? { ...i, proveedorId: antes } : i)) })); }
+  };
+  const conProveedores = (datos?.proveedores || []).length > 0;
   return (
     <div className="space-y-6">
       {datos && (
@@ -202,7 +210,7 @@ function Compra() {
         <p className="border-b border-gray-800 px-4 py-3 text-xs text-gray-500">Sugerencia = consumo diario promedio × días a cubrir + mínimo − existencia. Revísala antes de pedir: no conoce promociones ni temporadas.</p>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px]">
-            <thead><tr><th className={ui.th}>Nombre</th><th className={ui.thNum}>Existencia</th><th className={ui.thNum}>Consumo diario</th><th className={ui.thNum}>Alcanza</th><th className={ui.thNum}>Comprar</th><th className={ui.thNum}>Costo</th></tr></thead>
+            <thead><tr><th className={ui.th}>Nombre</th><th className={ui.thNum}>Existencia</th><th className={ui.thNum}>Consumo diario</th><th className={ui.thNum}>Alcanza</th><th className={ui.thNum}>Comprar</th><th className={ui.thNum}>Costo</th>{conProveedores && <th className={ui.th}>Proveedor</th>}</tr></thead>
             <tbody>
               {(datos?.items || []).map((x: any) => (
                 <tr key={`${x.tipo}-${x.id}`} className={ui.fila}>
@@ -212,6 +220,7 @@ function Compra() {
                   <td className={`${ui.tdNum} ${x.diasCobertura !== null && x.diasCobertura < 3 ? 'text-red-400' : ''}`}>{x.diasCobertura === null ? '—' : `${x.diasCobertura} días`}</td>
                   <td className={`${ui.tdNum} font-semibold text-white`}>{num(x.sugerido)} {x.unidad}{x.enUnidadCompra ? <div className="text-xs font-normal text-gray-500">≈ {x.enUnidadCompra} {x.unidadCompra}</div> : null}</td>
                   <td className={ui.tdNum}>{moneda(x.costoEstimado)}</td>
+                  {conProveedores && <td className={ui.td}><SelectorProveedor item={x} proveedores={datos.proveedores} onCambio={(id) => void cambiarProveedor(x, id)} /></td>}
                 </tr>
               ))}
             </tbody>
@@ -220,6 +229,7 @@ function Compra() {
           {!datos && !falla && <Vacio>Calculando…</Vacio>}
         </div>
       </Tarjeta>
+      {datos?.items.length > 0 && <PedidosProveedor items={datos.items} proveedores={datos.proveedores || []} />}
     </div>
   );
 }
