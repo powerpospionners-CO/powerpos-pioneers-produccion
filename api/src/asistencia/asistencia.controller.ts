@@ -56,6 +56,18 @@ export class AsistenciaController {
   @Roles('ADMIN_EMPRESA', 'GERENTE')
   reporte(@Request() r: any, @Query('desde') desde: string, @Query('hasta') hasta: string) { return this.asistencia.reporte(r.user, desde, hasta); }
 
+  @Get('productividad')
+  @Roles('ADMIN_EMPRESA', 'GERENTE')
+  productividad(@Request() r: any, @Query('desde') desde: string, @Query('hasta') hasta: string) { return this.asistencia.productividad(r.user, desde, hasta); }
+
+  @Get('sugerencia')
+  @Roles('ADMIN_EMPRESA', 'GERENTE')
+  sugerencia(@Request() r: any, @Query('semana') semana: string) { return this.asistencia.sugerencia(r.user, semana); }
+
+  @Post('costos')
+  @Roles('ADMIN_EMPRESA', 'GERENTE')
+  costos(@Request() r: any, @Body() b: any) { return this.asistencia.configurarCostos(r.user, b); }
+
   @Get('qr')
   @Roles('ADMIN_EMPRESA', 'GERENTE')
   qr(@Request() r: any) { return this.asistencia.qr(r.user); }

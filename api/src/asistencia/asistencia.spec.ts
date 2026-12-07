@@ -1,5 +1,5 @@
 import { AsistenciaService } from './asistencia.service';
-import { aInstante, codigoQr, codigoQrValido, clasificar, estadoHoy, huellaPin, local, lunes, resumir, validarPin, validarTurno } from './asistencia.reglas';
+import { aInstante, codigoQr, codigoQrValido, clasificar, estadoHoy, huellaPin, local, lunes, minutosPorHora, productividadHistorica, resumir, sugerirPersonal, validarPin, validarTurno } from './asistencia.reglas';
 
 jest.mock('../prisma/mysql-adapter', () => ({ ...jest.requireActual('../prisma/mysql-adapter'), motorBase: () => 'mysql' }));
 
@@ -183,5 +183,40 @@ describe('Marcación con QR desde el celular', () => {
     const nuevo = (await s.qr(admin)).codigo;
     await expect(s.marcarConQr(publico, { codigo: nuevo, pin: '4821' })).rejects.toThrow('no está activa');
     await expect(s.configurarQr(cajero, { modo: 'DINAMICO' })).rejects.toThrow('administrador o el gerente');
+  });
+});
+
+describe('Personal frente a las ventas', () => {
+  it('reparte minutos por hora y calcula la productividad de referencia', () => {
+    const m = minutosPorHora([{ inicio: en('2026-12-07', '08:30'), fin: en('2026-12-07', '10:00') }]);
+    expect(Object.fromEntries(m)).toEqual({ '2026-12-07|8': 30, '2026-12-07|9': 60 });
+    const ventas = new Map([['2026-12-07|8', 50000], ['2026-12-07|9', 300000]]);
+    expect(productividadHistorica(ventas, m)).toBe(200000);
+  });
+
+  it('sugiere personas por día y hora con el promedio de las semanas', () => {
+    const ventas = new Map([['2026-12-07|12', 400000], ['2026-12-14|12', 200000], ['2026-12-08|9', 10000]]);
+    expect(sugerirPersonal(ventas, 2, 100000)).toEqual([
+      { dia: 1, hora: 12, ventasEsperadas: 300000, personas: 3 },
+      { dia: 2, hora: 9, ventasEsperadas: 5000, personas: 1 },
+    ]);
+  });
+
+  it('cruza el costo de las horas trabajadas con las ventas del día', async () => {
+    const db = baseFalsa();
+    db.pedido = { findMany: jest.fn(async () => [{ total: 300000, creadoEn: en('2026-12-07', '12:20') }, { total: 100000, creadoEn: en('2026-12-07', '13:10') }]) };
+    const s = new AsistenciaService(db);
+    const ana = await s.agregarPersona(admin, { nombre: 'Ana' });
+    await s.agregarPersona(admin, { nombre: 'Beto' });
+    await s.configurarCostos(admin, { empleadoId: ana.id, valorHora: 10000 });
+    await s.asignarPin(admin, ana.id, { pin: '4821' });
+    await s.marcar(cajero, { pin: '4821' }, en('2026-12-07', '12:00'));
+    await s.marcar(cajero, { pin: '4821' }, en('2026-12-07', '14:00'));
+    const r = await s.productividad(admin, '2026-12-07', '2026-12-07');
+    expect(r.dias).toEqual([{ fecha: '2026-12-07', ventas: 400000, horas: 2, costo: 20000, porcentaje: 5, ventasPorHora: 200000 }]);
+    expect(r.referencia).toBe(200000);
+    expect(r.sinValorHora).toEqual([]);
+    await expect(s.configurarCostos(admin, { ventasPorPersona: 5 })).rejects.toThrow('no son válidas');
+    await expect(s.productividad(cajero, '2026-12-07', '2026-12-07')).rejects.toThrow();
   });
 });

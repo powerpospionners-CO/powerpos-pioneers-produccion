@@ -6,7 +6,7 @@ import QRCode from 'qrcode';
 import api from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
 
-type Persona = { id: string; nombre: string; cargo: string; origen: 'PERSONAL' | 'HORARIOS'; tienePin: boolean };
+type Persona = { id: string; nombre: string; cargo: string; origen: 'PERSONAL' | 'HORARIOS'; tienePin: boolean; valorHora?: number | null; valorHoraManual?: boolean };
 type Turno = { id: string; empleadoId: string; fecha: string; inicio: string; fin: string; nota: string };
 type FilaHoy = { persona: Persona; estado: 'TRABAJANDO' | 'TERMINO' | 'TARDE' | 'PENDIENTE' | 'AUSENTE'; desde?: string; turno?: { inicio: string; fin: string }; tarde?: number };
 type Minutos = { total: number; diurnas: number; nocturnas: number; descanso: number; extraDiurna: number; extraNocturna: number };
@@ -216,6 +216,7 @@ export function Personas({ fallar, avisar }: { fallar: (e: any, d: string) => vo
   const [personas, setPersonas] = useState<Persona[] | null>(null);
   const [form, setForm] = useState({ nombre: '', cargo: '' });
   const [pines, setPines] = useState<Record<string, string>>({});
+  const [valores, setValores] = useState<Record<string, string>>({});
   const cargar = useCallback(() => api.get('/asistencia/personas').then((r) => setPersonas(r.data)).catch((e) => fallar(e, 'No se pudieron cargar las personas')), [fallar]);
   useEffect(() => { void cargar(); }, [cargar]);
   const agregar = async (e: React.FormEvent) => {
@@ -224,6 +225,10 @@ export function Personas({ fallar, avisar }: { fallar: (e: any, d: string) => vo
   };
   const guardarPin = async (p: Persona) => {
     try { await api.post(`/asistencia/personas/${p.id}/pin`, { pin: pines[p.id] }); setPines({ ...pines, [p.id]: '' }); avisar(`PIN de ${p.nombre} guardado. Díselo solo a esa persona.`); await cargar(); } catch (err) { fallar(err, 'No se pudo guardar el PIN'); }
+  };
+  const guardarValor = async (p: Persona) => {
+    const v = valores[p.id] ?? '';
+    try { await api.post('/asistencia/costos', { empleadoId: p.id, valorHora: v === '' ? null : Number(v) }); const resto = { ...valores }; delete resto[p.id]; setValores(resto); avisar(v === '' ? `Valor hora de ${p.nombre} vuelve al calculado` : `Valor hora de ${p.nombre} guardado`); await cargar(); } catch (err) { fallar(err, 'No se pudo guardar el valor hora'); }
   };
   const retirar = async (p: Persona) => {
     if (!window.confirm(`¿Retirar a ${p.nombre} de los horarios? Sus horas pasadas se conservan.`)) return;
@@ -243,6 +248,8 @@ export function Personas({ fallar, avisar }: { fallar: (e: any, d: string) => vo
         <KeyRound size={16} className="text-gray-500" />
         <input aria-label={`Nuevo PIN de ${p.nombre}`} placeholder={p.tienePin ? 'Cambiar PIN' : 'PIN de 4 a 6 números'} inputMode="numeric" autoComplete="off" maxLength={6} value={pines[p.id] ?? ''} onChange={(e) => setPines({ ...pines, [p.id]: e.target.value.replace(/\D/g, '') })} className={`${campo} w-44`} />
         <button type="button" disabled={(pines[p.id] ?? '').length < 4} onClick={() => void guardarPin(p)} className="rounded-lg bg-orange-500 px-3 py-2 text-xs font-bold disabled:opacity-40">Guardar PIN</button>
+        <input aria-label={`Valor hora de ${p.nombre}`} title="Valor hora para calcular el costo de personal" placeholder={p.valorHora ? `$${p.valorHora.toLocaleString('es-CO')}/h${p.valorHoraManual ? '' : ' (salario)'}` : 'Valor hora'} inputMode="numeric" value={valores[p.id] ?? ''} onChange={(e) => setValores({ ...valores, [p.id]: e.target.value.replace(/[^0-9]/g, '') })} className={`${campo} w-36`} />
+        <button type="button" disabled={valores[p.id] === undefined || (valores[p.id] === '' && !p.valorHoraManual)} onClick={() => void guardarValor(p)} className="rounded-lg border border-gray-600 px-3 py-2 text-xs text-gray-200 disabled:opacity-40">{valores[p.id] === '' && p.valorHoraManual ? 'Quitar valor' : 'Guardar valor'}</button>
         {p.origen === 'HORARIOS' && <button type="button" onClick={() => void retirar(p)} className="rounded-lg border border-gray-600 px-3 py-2 text-xs text-gray-300">Retirar</button>}
       </li>)}</ul>}
   </section>;
