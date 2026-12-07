@@ -295,7 +295,12 @@ export default function LoginPage() {
             </form>
           </div>
 
-          <p className={`text-center text-xs mt-6 ${claro ? 'text-gray-400' : 'text-gray-600'}`}>
+          <address className={`not-italic text-center text-sm mt-6 space-y-1 ${claro ? 'text-gray-600' : 'text-gray-400'}`}>
+            <p>¿Quieres PowerPOS en tu negocio? <a className="font-medium text-orange-500 underline-offset-2 hover:underline" href="mailto:ventas@correo.powerpospioneers.com">ventas@correo.powerpospioneers.com</a></p>
+            <p>Otras consultas: <a className="font-medium text-orange-500 underline-offset-2 hover:underline" href="mailto:hola@correo.powerpospioneers.com">hola@correo.powerpospioneers.com</a></p>
+          </address>
+
+          <p className={`text-center text-xs mt-4 ${claro ? 'text-gray-400' : 'text-gray-600'}`}>
             © {new Date().getFullYear()} PowerPOS Pioneers · Colombia
           </p>
         </div>
