@@ -15,7 +15,7 @@ const GRUPOS = [
   { nombre: 'Clientes', icon: Users, rutas: ['/clientes', '/fidelizacion', '/distribuidores'] },
   { nombre: 'Mi tienda', icon: Store, rutas: ['/mi-tienda', '/catalogo'] },
   { nombre: 'Finanzas', icon: Wallet, rutas: ['/financiero', '/creditos', '/contabilidad', '/gastos', '/administracion'] },
-  { nombre: 'Personal', icon: ContactRound, rutas: ['/personal'] },
+  { nombre: 'Personal', icon: ContactRound, rutas: ['/personal', '/horarios', '/marcar'] },
   { nombre: 'Gestión', icon: Settings2, rutas: ['/dueno', '/dashboard', '/reportes', '/estadisticas', '/auditoria', '/configuracion', '/suscripcion', '/superadmin'] },
 ];
 const ROLES: Record<string, string> = { ADMIN_EMPRESA: 'Administrador', SUPERADMIN: 'Superadministrador', GERENTE: 'Gerente', CAJERO: 'Caja', DISTRIBUIDOR: 'Distribuidor', DOMICILIARIO: 'Domiciliario' };

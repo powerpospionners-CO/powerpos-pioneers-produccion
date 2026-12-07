@@ -31,6 +31,7 @@ export const RUTAS_MODULO: Array<[string, string]> = [
   ['/consumo-empleados', 'pos'],
   ['/mesas', 'pos'],
   ['/tarjetas-regalo', 'pos'],
+  ['/asistencia', 'pos'],
 ];
 
 export function moduloRuta(ruta: string) {

@@ -42,6 +42,7 @@ import { AccesoGastosModule } from './acceso-gastos/acceso-gastos.module';
 import { PersonalModule } from './personal/personal.module';
 import { PropinasModule } from './propinas/propinas.module';
 import { TarjetasRegaloModule } from './tarjetas-regalo/tarjetas-regalo.module';
+import { AsistenciaModule } from './asistencia/asistencia.module';
 import { MesasModule } from './mesas/mesas.module';
 import { CostosModule } from './costos/costos.module';
 import { DuenoModule } from './dueno/dueno.module';
@@ -56,6 +57,7 @@ import { ContactoSoporteModule } from './ayuda/contacto-soporte';
     PersonalModule,
     PropinasModule,
     TarjetasRegaloModule,
+    AsistenciaModule,
     MesasModule,
     CostosModule,
     DuenoModule,
