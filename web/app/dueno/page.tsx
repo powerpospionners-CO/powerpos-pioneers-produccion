@@ -12,6 +12,8 @@ import PreguntaNegocio from '@/components/asistente/PreguntaNegocio';
 import ClientesInactivos from '@/components/dueno/ClientesInactivos';
 import Pronostico from '@/components/dueno/Pronostico';
 import Metas from '@/components/dueno/Metas';
+import TiemposCocina from '@/components/dueno/TiemposCocina';
+import Ranking from '@/components/dueno/Ranking';
 import Opiniones from '@/components/dueno/Opiniones';
 
 const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
@@ -23,7 +25,7 @@ const ICONO_ALERTA: Record<string, { icono: typeof AlertTriangle; color: string 
   STOCK_BAJO: { icono: Boxes, color: 'text-orange-400 bg-orange-500/10' },
   SEDE_SIN_DATOS: { icono: AlertTriangle, color: 'text-gray-400 bg-gray-800' },
 };
-const PESTANAS = [['hoy', 'Ventas y alertas'], ['pronostico', 'Pronóstico'], ['metas', 'Metas'], ['opiniones', 'Opiniones'], ['control', 'Control por usuario'], ['clientes', 'Clientes que no volvieron'], ['asistente', 'Pregúntale a tu negocio']] as const;
+const PESTANAS = [['hoy', 'Ventas y alertas'], ['pronostico', 'Pronóstico'], ['metas', 'Metas'], ['ranking', 'Ranking'], ['opiniones', 'Opiniones'], ['cocina', 'Tiempos de cocina'], ['control', 'Control por usuario'], ['clientes', 'Clientes que no volvieron'], ['asistente', 'Pregúntale a tu negocio']] as const;
 
 export default function DuenoPage() {
   const [pestana, setPestana] = useState<(typeof PESTANAS)[number][0]>('hoy');
@@ -32,7 +34,7 @@ export default function DuenoPage() {
       <div className="min-h-screen bg-gray-950 flex flex-col text-white">
         <Navbar />
         <Pagina titulo="Mi negocio" descripcion="Ventas del día, pronóstico, metas, alertas y control del personal en todas tus sedes." acciones={<Pestanas opciones={PESTANAS} valor={pestana} onCambio={setPestana} />}>
-          {pestana === 'hoy' ? <Resumen /> : pestana === 'pronostico' ? <Pronostico /> : pestana === 'metas' ? <Metas /> : pestana === 'opiniones' ? <Opiniones /> : pestana === 'control' ? <Control /> : pestana === 'clientes' ? <ClientesInactivos /> : <PreguntaNegocio />}
+          {pestana === 'hoy' ? <Resumen /> : pestana === 'pronostico' ? <Pronostico /> : pestana === 'metas' ? <Metas /> : pestana === 'ranking' ? <Ranking /> : pestana === 'opiniones' ? <Opiniones /> : pestana === 'cocina' ? <TiemposCocina /> : pestana === 'control' ? <Control /> : pestana === 'clientes' ? <ClientesInactivos /> : <PreguntaNegocio />}
         </Pagina>
       </div>
     </AuthGuard>

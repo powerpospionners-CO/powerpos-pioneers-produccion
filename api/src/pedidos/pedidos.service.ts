@@ -1,3 +1,4 @@
+import { ENTIDAD_TIEMPO_COCINA, registraTiempoCocina } from '../dueno/tiempos-cocina';
 import { validarCodigoReferido, registrarVentaReferida } from '../distribuidores/referidos';
 import { ExistenciasReferenciasService } from '../productos/existencias-referencias.service';
 import { AjustesService } from '../ajustes/ajustes.service';
@@ -772,6 +773,7 @@ export class PedidosService {
     if (!['PENDIENTE','EN_COCINA','LISTO','ENTREGADO','ANULADO'].includes(estado)) throw new BadRequestException('Estado no válido');
     const referencia = await this.prisma.pedido.findFirst({ where: { id, sucursal: { empresaId } }, select: { sucursalId: true } });
     if (!referencia) throw new NotFoundException('Pedido no encontrado');
+    let estadoPrevio: string | null = null;
     const actualizado = await this.prisma.$transaction(async tx => {
       await bloquearCajaSucursal(tx, referencia.sucursalId);
       const empresa = await tx.empresa.findUnique({ where: { id: empresaId }, select: { tipoNegocio: true } });
@@ -791,6 +793,7 @@ export class PedidosService {
         } : undefined,
       });
       if (!pedido) throw new NotFoundException('Pedido no encontrado');
+      estadoPrevio = pedido.estado;
       if (pedido.estado === 'ANULADO') throw new BadRequestException('Un pedido anulado no puede reabrirse');
       if (await tx.operacionVentaCaja.count({ where: { pedidoId: id, tipo: 'DEVOLUCION' } })) throw new BadRequestException('Una venta con devoluciones no admite cambios de estado');
       if (estado === 'ANULADO' && pedido.metodoPago === 'CREDITO') throw new BadRequestException('Use el flujo de devolución y conciliación de crédito');
@@ -880,6 +883,11 @@ export class PedidosService {
       pedidoId: id,
       estado: actualizado.estado,
     });
+    // Tiempos de cocina: cuánto tardó el pedido desde que se tomó. No frena la operación si falla.
+    if (registraTiempoCocina(estadoPrevio, actualizado.estado)) {
+      const segundos = Math.max(0, Math.round((Date.now() - new Date(actualizado.creadoEn).getTime()) / 1000));
+      void Promise.resolve(this.prisma.auditoria.create({ data: { empresaId, usuarioId: usuarioId ?? null, accion: actualizado.estado, entidad: ENTIDAD_TIEMPO_COCINA, entidadId: id, detalle: { sucursalId: actualizado.sucursalId, segundos } } })).catch(() => undefined);
+    }
     if (actualizado.estado === 'ANULADO') {
       void Promise.resolve().then(() => this.notificaciones.enviarAlerta({ empresaId, tipo: 'ANULACIÓN DE VENTA', empresa: 'PowerPOS', sucursal: String(actualizado.sucursalId), mensaje: `Se anuló la venta ${actualizado.numero}, por $${Number(actualizado.total).toLocaleString('es-CO')}. Usuario responsable: ${usuarioId ?? actualizado.usuarioId}.` })).catch(() => undefined);
     }

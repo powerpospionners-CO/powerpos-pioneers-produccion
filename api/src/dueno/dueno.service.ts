@@ -4,6 +4,7 @@ import { clientesInactivos, CompraSede, diasInactivo } from './clientes-inactivo
 import { alertasControl, ControlUsuario, diaBogota, horaBogota, nuevoControl, rango, semanaAntes, variacion } from './dueno.reglas';
 import { fechaBogota, historia, pronosticar, productosEsperados, sumarDias } from './pronostico';
 import { avanceMeta, diasDelMes, limpiarMetas, mesMeta, type MetasMes } from './metas';
+import { ENTIDAD_TIEMPO_COCINA, resumirTiempos, type TiempoListo } from './tiempos-cocina';
 
 type Actor = { id: number; rol: string; empresaId: number; sucursalId: number };
 type Sede = { sucursalId: number; nombre: string; db: any };
@@ -272,5 +273,79 @@ export class DuenoService {
     await this.prisma.conEscritura('METAS_VENTAS', () =>
       control.auditoria.create({ data: { empresaId: a.empresaId, usuarioId: this.prisma.aislamientoActivo ? null : a.id, entidad: 'MetaVentas', accion: `CONFIGURAR:${mes}`, detalle: { mes, ...metas } } }));
     return this.metas(a, mes);
+  }
+
+  // Tiempos de cocina: desde que se toma el pedido hasta que queda listo.
+  async tiemposCocina(a: Actor, dias?: unknown, limite?: unknown) {
+    const d = [1, 7, 30].includes(Number(dias)) ? Number(dias) : 7;
+    const lim = Number.isInteger(Number(limite)) && Number(limite) >= 3 && Number(limite) <= 120 ? Number(limite) : 15;
+    const desde = new Date(Date.now() - d * 86400000);
+    const sedes = await this.sedes(a);
+    const todos: TiempoListo[] = [];
+    const filas = await this.porSede(sedes, async ({ db }) => {
+      const eventos: any[] = await db.auditoria.findMany({ where: { empresaId: a.empresaId, entidad: ENTIDAD_TIEMPO_COCINA, accion: 'LISTO', creadoEn: { gte: desde } }, select: { entidadId: true, usuarioId: true, creadoEn: true, detalle: true }, orderBy: { id: 'asc' }, take: 20000 });
+      const ids = [...new Set(eventos.map((e) => e.entidadId).filter((x) => Number.isInteger(x)))];
+      const [usuarios, detalles] = await Promise.all([
+        db.usuario.findMany({ where: { empresaId: a.empresaId }, select: { id: true, nombre: true } }),
+        ids.length ? db.detallePedido.findMany({ where: { pedidoId: { in: ids } }, select: { pedidoId: true, producto: { select: { nombre: true } } }, take: 100000 }) : [],
+      ]);
+      const nombre = new Map<number, string>(usuarios.map((u: any) => [u.id, u.nombre]));
+      const productos = new Map<number, string[]>();
+      for (const x of detalles as any[]) productos.set(x.pedidoId, [...(productos.get(x.pedidoId) || []), x.producto?.nombre || 'Producto']);
+      // Si un pedido se marcó listo varias veces, cuenta la primera.
+      const vistos = new Set<number>();
+      const lista: TiempoListo[] = [];
+      for (const e of eventos) {
+        const segundos = Number((e.detalle as any)?.segundos);
+        if (vistos.has(e.entidadId) || !Number.isFinite(segundos)) continue;
+        vistos.add(e.entidadId);
+        lista.push({ pedidoId: e.entidadId, minutos: segundos / 60, hora: horaBogota(new Date(e.creadoEn)), cocinero: nombre.get(e.usuarioId) || 'Sin usuario', productos: productos.get(e.entidadId) || [] });
+      }
+      todos.push(...lista);
+      return { resumen: resumirTiempos(lista, lim) };
+    });
+    return {
+      dias: d,
+      ...resumirTiempos(todos, lim),
+      sedes: filas.map((f) => (f.ok ? { sucursalId: f.sucursalId, nombre: f.nombre, ok: true, total: f.resumen.total, promedio: f.resumen.promedio, porcentajeAtrasados: f.resumen.porcentajeAtrasados } : f)),
+    };
+  }
+
+  // Ranking de sedes y personas por ventas, comparado con el periodo anterior de igual largo.
+  async ranking(a: Actor, dias?: unknown) {
+    const d = [7, 30].includes(Number(dias)) ? Number(dias) : 7;
+    const fin = new Date();
+    const inicio = new Date(fin.getTime() - d * 86400000);
+    const previo = new Date(inicio.getTime() - d * 86400000);
+    const sedes = await this.sedes(a);
+    const personas = new Map<string, { clave: string; nombre: string; rol: string; sedes: string[]; ventas: number; vendido: number; anterior: number }>();
+    const filas = await this.porSede(sedes, async ({ sucursalId, nombre: sede, db }) => {
+      const where = { sucursalId, sucursal: { empresaId: a.empresaId }, estado: { not: 'ANULADO' } };
+      const [usuarios, ventas, antes] = await Promise.all([
+        db.usuario.findMany({ where: { empresaId: a.empresaId }, select: { id: true, nombre: true, email: true, rol: true } }),
+        db.pedido.findMany({ where: { ...where, creadoEn: { gte: inicio, lte: fin } }, select: { usuarioId: true, total: true }, take: 200000 }),
+        db.pedido.findMany({ where: { ...where, creadoEn: { gte: previo, lt: inicio } }, select: { usuarioId: true, total: true }, take: 200000 }),
+      ]);
+      const porId = new Map<number, any>(usuarios.map((u: any) => [u.id, u]));
+      const de = (id: number) => {
+        const u = porId.get(id);
+        const clave = u?.email ? String(u.email).toLowerCase() : `id:${id}`;
+        let p = personas.get(clave);
+        if (!p) personas.set(clave, (p = { clave, nombre: u?.nombre || `Usuario ${id}`, rol: u?.rol || '', sedes: [], ventas: 0, vendido: 0, anterior: 0 }));
+        if (!p.sedes.includes(sede)) p.sedes.push(sede);
+        return p;
+      };
+      for (const v of ventas) { const p = de(v.usuarioId); p.ventas++; p.vendido += Number(v.total); }
+      for (const v of antes) de(v.usuarioId).anterior += Number(v.total);
+      const vendido = ventas.reduce((s: number, v: any) => s + Number(v.total), 0);
+      const anterior = antes.reduce((s: number, v: any) => s + Number(v.total), 0);
+      return { ventas: ventas.length, vendido: dinero(vendido), ticket: ventas.length ? dinero(vendido / ventas.length) : 0, variacion: variacion(vendido, anterior) };
+    });
+    const lista = [...personas.values()].filter((p) => p.ventas > 0).map((p) => ({
+      clave: p.clave, nombre: p.nombre, rol: p.rol, sedes: p.sedes, ventas: p.ventas, vendido: dinero(p.vendido),
+      ticket: dinero(p.vendido / p.ventas), variacion: variacion(p.vendido, p.anterior),
+    })).sort((x, y) => y.vendido - x.vendido);
+    const ok = filas.filter((f): f is Extract<typeof f, { ok: true }> => f.ok).sort((x, y) => y.vendido - x.vendido);
+    return { dias: d, sedes: ok, personas: lista, sedesSinDatos: filas.filter((f) => !f.ok).map((f) => f.nombre) };
   }
 }

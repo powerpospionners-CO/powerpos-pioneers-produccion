@@ -34,6 +34,25 @@ export default function CocinaPage() {
   useAvisarNuevos(useMemo(() => (cargado ? pedidos.map((p) => p.id) : null), [cargado, pedidos]), avisar);
   usePantallaEncendida();
   const canalLlamado = useRef<BroadcastChannel | null>(null);
+  // Límite de atraso por pantalla (cada cocina decide el suyo) y un reloj para refrescar los minutos.
+  const [limite, setLimite] = useState(15);
+  const [ahora, setAhora] = useState(() => Date.now());
+  useEffect(() => {
+    const guardado = Number(window.localStorage.getItem('powerpos-limite-cocina'));
+    if ([10, 15, 20, 25, 30, 45].includes(guardado)) setLimite(guardado);
+    const reloj = setInterval(() => setAhora(Date.now()), 20000);
+    return () => clearInterval(reloj);
+  }, []);
+  const cambiarLimite = (m: number) => { setLimite(m); window.localStorage.setItem('powerpos-limite-cocina', String(m)); };
+  const minutosDe = (fecha: string) => Math.floor((ahora - new Date(fecha).getTime()) / 60000);
+  const atrasados = pedidos.filter((p) => minutosDe(p.creadoEn) >= limite);
+  // Suena una sola vez por pedido, cuando pasa el límite.
+  const yaAvisados = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    const nuevos = atrasados.filter((p) => !yaAvisados.current.has(p.id));
+    nuevos.forEach((p) => yaAvisados.current.add(p.id));
+    if (nuevos.length && sonido.activo) sonar('atraso');
+  }, [atrasados, sonido.activo]);
 
   useEffect(() => {
     canalLlamado.current = new BroadcastChannel('powerpos-llamado-cliente');
@@ -100,16 +119,16 @@ export default function CocinaPage() {
   };
 
   const tiempoTranscurrido = (fecha: string) => {
-    const minutos = Math.floor((Date.now() - new Date(fecha).getTime()) / 60000);
+    const minutos = minutosDe(fecha);
     if (minutos < 1) return 'Ahora';
     if (minutos === 1) return '1 min';
     return `${minutos} min`;
   };
 
   const colorTiempo = (fecha: string) => {
-    const minutos = Math.floor((Date.now() - new Date(fecha).getTime()) / 60000);
-    if (minutos < 5) return 'text-green-400';
-    if (minutos < 10) return 'text-yellow-400';
+    const minutos = minutosDe(fecha);
+    if (minutos < limite / 2) return 'text-green-400';
+    if (minutos < limite) return 'text-yellow-400';
     return 'text-red-400';
   };
 
@@ -141,6 +160,17 @@ export default function CocinaPage() {
           <div className="bg-green-500/10 border border-green-500/20 text-green-400 text-sm px-3 py-1 rounded-full">
             ● En vivo — actualiza cada 5s
           </div>
+          <label className="flex items-center gap-2 text-sm text-gray-400">
+            Atrasado a los
+            <select value={limite} onChange={(e) => cambiarLimite(Number(e.target.value))} className="rounded-lg border border-gray-700 bg-gray-800 px-2 py-1 text-white">
+              {[10, 15, 20, 25, 30, 45].map((m) => <option key={m} value={m}>{m} min</option>)}
+            </select>
+          </label>
+          {atrasados.length > 0 && (
+            <span role="status" className="animate-pulse rounded-full border border-red-500/40 bg-red-500/15 px-3 py-1 text-sm font-semibold text-red-300">
+              ⚠ {atrasados.length} atrasado{atrasados.length === 1 ? '' : 's'}
+            </span>
+          )}
           <span className="text-gray-400 text-sm">{pedidos.length} pedidos activos</span>
         </div>
       </header>
@@ -161,7 +191,9 @@ export default function CocinaPage() {
               <div
                 key={pedido.id}
                 className={`rounded-xl border-2 overflow-hidden ${
-                  pedido.estado === 'EN_COCINA'
+                  minutosDe(pedido.creadoEn) >= limite
+                    ? 'border-red-500 bg-red-500/10 shadow-[0_0_0_3px_rgba(239,68,68,0.25)] motion-safe:animate-pulse'
+                    : pedido.estado === 'EN_COCINA'
                     ? 'border-blue-500/50 bg-blue-500/5'
                     : 'border-yellow-500/50 bg-yellow-500/5'
                 }`}
