@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, Patch, UseGuards, Request, Query, Sse } from '@nestjs/common';
+import { Controller, Get, Post, Put, Body, Param, Patch, UseGuards, Request, Query, Sse } from '@nestjs/common';
 import { Observable, map } from 'rxjs';
 import { PedidosService } from './pedidos.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -21,6 +21,16 @@ export class PedidosController {
   @Roles('ADMIN_EMPRESA')
   configurarInventarioPendiente(@Request() req: any, @Body() body: { activo: boolean }) {
     return this.pedidosService.configurarInventarioPendiente(req.user.empresaId, req.user.sucursalId, body.activo, req.user.id);
+  }
+
+  @Get('hora-feliz')
+  @Roles('CAJERO', 'ADMIN_EMPRESA', 'GERENTE')
+  horaFeliz(@Request() req: any) { return this.pedidosService.horaFeliz(req.user.empresaId, req.user.sucursalId); }
+
+  @Put('hora-feliz')
+  @Roles('ADMIN_EMPRESA', 'GERENTE')
+  configurarHoraFeliz(@Request() req: any, @Body() body: unknown) {
+    return this.pedidosService.configurarHoraFeliz(req.user.empresaId, req.user.sucursalId, body, req.user.id);
   }
 
   @Get('creditos')

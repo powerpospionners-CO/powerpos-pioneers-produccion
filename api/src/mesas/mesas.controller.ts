@@ -53,6 +53,14 @@ export class MesasController {
   @Roles('ADMIN_EMPRESA', 'GERENTE', 'CAJERO')
   mover(@Request() req: any, @Param('id') id: string, @Body() body: any) { return this.mesas.moverLineas(req.user, id, body?.lineas, body?.mesa); }
 
+  @Post('cuentas/:id/asignar')
+  @Roles('ADMIN_EMPRESA', 'GERENTE', 'CAJERO')
+  asignar(@Request() req: any, @Param('id') id: string, @Body() body: any) { return this.mesas.asignar(req.user, id, body?.asignaciones); }
+
+  @Post('cuentas/:id/items/:linea/separar')
+  @Roles('ADMIN_EMPRESA', 'GERENTE', 'CAJERO')
+  separar(@Request() req: any, @Param('id') id: string, @Param('linea') linea: string) { return this.mesas.separar(req.user, id, linea); }
+
   @Post('cuentas/:id/anular')
   @Roles('ADMIN_EMPRESA', 'GERENTE')
   anular(@Request() req: any, @Param('id') id: string, @Body() body: any) { return this.mesas.anular(req.user, id, body?.motivo); }

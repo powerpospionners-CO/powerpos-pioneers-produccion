@@ -329,3 +329,31 @@ describe('Stock de sabores en caja',()=>{
   expect(db.pedido.create).not.toHaveBeenCalled();
  });
 });
+
+describe('Hora feliz en la venta', () => {
+  const venta = { sucursalId: 2, metodoPago: 'EFECTIVO', items: [{ productoId: 5, cantidad: 2 }] };
+  // Regla de un minuto justo en el momento enviado por el POS (hora de Bogotá).
+  const momento = new Date(Date.now() - 60000);
+  const hhmm = (f: Date) => new Date(f.getTime() - 5 * 3600000).toISOString().slice(11, 16);
+  const reglas = [{ id: 'r', nombre: 'Tarde', activa: true, dias: [0, 1, 2, 3, 4, 5, 6], desde: hhmm(momento), hasta: hhmm(new Date(momento.getTime() + 60000)), porcentaje: 25, categorias: [] }];
+  const ajustes = { leer: jest.fn().mockResolvedValue({ reglas }) };
+  const total = (db: any) => Number(db.pedido.create.mock.calls[0][0].data.total);
+
+  it('cobra el precio rebajado en caja de restaurante con la hora enviada por el POS', async () => {
+    const { db, service } = escenario('RESTAURANTE', 1, ajustes);
+    await service.crearEnTransaccion({ ...venta, momentoVenta: momento.toISOString() }, 3, 1, db, 0, undefined, { ventaMostrador: true });
+    expect(total(db)).toBe(15000);
+    expect(db.pedido.create.mock.calls[0][0].data.detalles.create[0].precioUnitario).toBe(7500);
+  });
+  it('no la aplica fuera de caja, en comercios ni con una hora de más de 24 h', async () => {
+    for (const [tipo, datos, opciones] of [
+      ['RESTAURANTE', { ...venta, momentoVenta: momento.toISOString() }, {}],
+      ['SUPERMERCADO', { ...venta, momentoVenta: momento.toISOString() }, { ventaMostrador: true }],
+      ['RESTAURANTE', { ...venta, momentoVenta: new Date(momento.getTime() - 2 * 86400000).toISOString() }, { ventaMostrador: true }],
+    ] as const) {
+      const { db, service } = escenario(tipo, 1, ajustes);
+      await service.crearEnTransaccion(datos, 3, 1, db, 0, undefined, opciones);
+      expect(total(db)).toBe(20000);
+    }
+  });
+});

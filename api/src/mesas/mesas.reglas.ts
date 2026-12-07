@@ -14,6 +14,11 @@ export type Linea = {
   ronda: number | null;
   pagada: number | null;
   anulada?: { por: number; motivo: string; en: string } | null;
+  // Persona de la mesa que paga el producto (1..personas); null = sin asignar.
+  persona?: number | null;
+  agregadaEn?: string;
+  precioLista?: number;
+  horaFeliz?: string;
 };
 export type Ronda = { n: number; enviadaEn: string; enviadaPor: string; estado: EstadoRonda };
 export type DatosCuenta = {

@@ -41,10 +41,10 @@ const admin = { id: 1, nombre: 'Admin', rol: 'ADMIN_EMPRESA', empresaId: 4, sucu
 const mesero = { id: 5, nombre: 'Ana', rol: 'CAJERO', empresaId: 4, sucursalId: 2, permisosUsuario: { perfil: 'MESERO', pos: { ver: true, editar: true } } };
 const cajero = { id: 6, nombre: 'Caja', rol: 'CAJERO', empresaId: 4, sucursalId: 2 };
 
-function escenario() {
+function escenario(horaFeliz: any = { reglas: [] }) {
   const db = baseFalsa();
   let n = 0;
-  const pedidos = { crearPedido: jest.fn(async (datos: any, _u: number, _e: number, opciones: any) => db.$transaction(async (tx) => {
+  const pedidos = { horaFeliz: jest.fn(async () => horaFeliz), crearPedido: jest.fn(async (datos: any, _u: number, _e: number, opciones: any) => db.$transaction(async (tx) => {
     const pedido = { id: 100 + ++n, numero: `P-${n}`, total: datos.items.reduce((s: number, i: any) => s + i.cantidad * (i.productoId === 1 ? 25000 : 6000), 0) };
     if (opciones?.confirmar) await opciones.confirmar(tx, pedido);
     return pedido;
@@ -158,5 +158,41 @@ describe('Integridad de cambios entre mesas', () => {
     await expect(s.moverLineas(mesero, a.id, [a.lineas[0].id], 2)).rejects.toThrow('cambió');
     expect((await s.ver(mesero, a.id)).total).toBe(25000);
     expect((await s.ver(mesero, b.id)).total).toBe(0);
+  });
+});
+
+describe('Dividir la cuenta y hora feliz en mesas', () => {
+  const todoElDia = { reglas: [{ id: 'r1', nombre: 'Feliz', activa: true, dias: [0, 1, 2, 3, 4, 5, 6], desde: '00:00', hasta: '23:59', porcentaje: 20, categorias: [] }] };
+  async function cuentaCon(s: MesasService, items: any[]) {
+    await s.guardarPlano(admin, { mesas: [{ numero: 1 }] });
+    const c = await s.abrir(admin, 1, 3);
+    return s.agregar(admin, c.id, items);
+  }
+  it('fija el precio de hora feliz al pedir y envía la hora del pedido al cobrar', async () => {
+    const { s, pedidos } = escenario(todoElDia);
+    const c: any = await cuentaCon(s, [{ productoId: 1, cantidad: 1 }]);
+    expect(c.lineas[0]).toMatchObject({ precioUnitario: 20000, precioLista: 25000, horaFeliz: 'Feliz' });
+    expect(c.total).toBe(20000);
+    await s.cobrar(cajero, c.id, { claveIdempotencia: 'clave-feliz-1', metodoPago: 'EFECTIVO' });
+    const momentos = pedidos.crearPedido.mock.calls[0][3].momentos;
+    expect(momentos[0]).toBeInstanceOf(Date);
+    expect(momentos[0].toISOString()).toBe(c.lineas[0].agregadaEn);
+  });
+  it('separa unidades, las asigna por persona y cobra solo las de una persona', async () => {
+    const { s, pedidos } = escenario();
+    const c: any = await cuentaCon(s, [{ productoId: 2, cantidad: 3 }, { productoId: 1, cantidad: 1 }]);
+    const separada: any = await s.separar(admin, c.id, c.lineas[0].id);
+    const limonadas = separada.lineas.filter((l: any) => l.productoId === 2);
+    expect(limonadas.map((l: any) => l.cantidad)).toEqual([1, 1, 1]);
+    await expect(s.separar(admin, c.id, limonadas[0].id)).rejects.toThrow('una sola unidad');
+    const bandeja = separada.lineas.find((l: any) => l.productoId === 1);
+    const asignada: any = await s.asignar(admin, c.id, { [limonadas[0].id]: 1, [bandeja.id]: 1, [limonadas[1].id]: 2, [limonadas[2].id]: 3 });
+    expect(asignada.lineas.filter((l: any) => l.persona === 1)).toHaveLength(2);
+    await expect(s.asignar(admin, c.id, { [bandeja.id]: 4 })).rejects.toThrow('entre 1 y 3');
+    const persona1 = asignada.lineas.filter((l: any) => l.persona === 1).map((l: any) => l.id);
+    const r: any = await s.cobrar(cajero, c.id, { claveIdempotencia: 'clave-persona-1', lineas: persona1, metodoPago: 'EFECTIVO' });
+    expect(pedidos.crearPedido.mock.calls[0][0].items).toEqual([{ productoId: 2, cantidad: 1 }, { productoId: 1, cantidad: 1 }]);
+    expect(r.cuenta.estado).toBe('ABIERTA');
+    await expect(s.asignar(admin, c.id, { [bandeja.id]: 2 })).rejects.toThrow('ya se cobró');
   });
 });
