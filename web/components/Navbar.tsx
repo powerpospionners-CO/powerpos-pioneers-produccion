@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
-import { ShoppingCart, LayoutDashboard, Package, Boxes, Users, DollarSign, BarChart3, Settings, UtensilsCrossed, BookOpen, Wallet, Truck, CalendarDays, Gift } from 'lucide-react';
+import { ShoppingCart, LayoutDashboard, Package, Boxes, Users, DollarSign, BarChart3, Settings, UtensilsCrossed, BookOpen, Wallet, Truck, CalendarDays, Gift, CalendarClock, Clock } from 'lucide-react';
 import { useTema } from '@/components/ThemeProvider';
 import { irALoginGenerico } from '@/lib/navegacion';
 import { esPerfilMesero } from '@/lib/mesero';
@@ -34,6 +34,8 @@ const ITEMS = [
   { href: '/costos', label: 'Costos', icon: BarChart3 },
   { href: '/clientes', label: 'Clientes', icon: Users },
   { href: '/personal', label: 'Personal y pagos', icon: Users },
+  { href: '/horarios', label: 'Horarios', icon: CalendarClock },
+  { href: '/marcar', label: 'Marcar entrada', icon: Clock },
   { href: '/financiero', label: 'Financiero', icon: DollarSign },
   { href: '/creditos', label: 'Créditos', icon: Wallet },
   { href: '/contabilidad', label: 'Contabilidad', icon: BookOpen },
@@ -58,6 +60,8 @@ const MODULO_POR_RUTA: Record<string, string> = {
   '/domicilios': 'pos',
   '/reservas': 'pos',
   '/tarjetas-regalo': 'pos',
+  '/marcar': 'pos',
+  '/horarios': 'pos',
   '/caja': 'pos',
   '/caja/recaudo': 'pos',
   '/dashboard': 'dashboard',
@@ -128,7 +132,7 @@ export default function Navbar() {
   const itemsVisibles = usuario?.rol === 'SUPERADMIN'
     ? [{ href: '/superadmin', label: 'Panel superadmin', icon: LayoutDashboard }]
     : ITEMS.filter((item) => {
-    if (esMesero) return item.href === '/mesas';
+    if (esMesero) return item.href === '/mesas' || item.href === '/marcar';
     if (item.href === '/inicio') return esAdminOGerente;
     if (item.href === '/mesas') return esRestaurante && ['ADMIN_EMPRESA','GERENTE','CAJERO'].includes(usuario?.rol || '');
     if (item.href === '/auditoria') return usuario?.rol === 'ADMIN_EMPRESA';
@@ -148,6 +152,8 @@ export default function Navbar() {
     if (['/mi-tienda','/fidelizacion'].includes(item.href)) return usuario?.rol === 'ADMIN_EMPRESA';
     if (item.href === '/domicilios') return ['ADMIN_EMPRESA','GERENTE','CAJERO','DOMICILIARIO'].includes(usuario?.rol || '');
     if (item.href === '/reservas') return reservasWeb.habilitadas && ['ADMIN_EMPRESA','GERENTE','CAJERO'].includes(usuario?.rol || '');
+    if (item.href === '/marcar') return ['ADMIN_EMPRESA','GERENTE','CAJERO'].includes(usuario?.rol || '');
+    if (item.href === '/horarios') return esAdminOGerente;
     if (item.href === '/tarjetas-regalo') return ['ADMIN_EMPRESA','GERENTE','CAJERO'].includes(usuario?.rol || '');
     if (item.href === '/personal' && usuario?.rol !== 'ADMIN_EMPRESA') return false;
     if (item.href === '/suscripcion') return usuario?.rol === 'ADMIN_EMPRESA';

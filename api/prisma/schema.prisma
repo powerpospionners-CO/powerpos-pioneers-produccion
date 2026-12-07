@@ -98,6 +98,26 @@ model TarjetaRegaloRegistro {
   @@index([empresaId, tipo, creadoEn])
   @@map("tarjeta_regalo_registros")
 }
+model AsistenciaRegistro {
+  id String @id @db.VarChar(36)
+  empresaId Int
+  sucursalId Int
+  tipo String @db.VarChar(12)
+  clave String @db.VarChar(64)
+  empleadoId String @db.VarChar(36)
+  fecha String @db.VarChar(10)
+  inicio DateTime?
+  fin DateTime?
+  estado String @db.VarChar(16)
+  datos Json
+  usuarioId Int
+  creadoEn DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+  @@unique([empresaId, sucursalId, tipo, clave])
+  @@index([empresaId, sucursalId, tipo, fecha])
+  @@index([empresaId, sucursalId, tipo, empleadoId])
+  @@map("asistencia_registros")
+}
 model MesaRegistro {
   id String @id @db.VarChar(36)
   empresaId Int
