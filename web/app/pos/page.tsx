@@ -22,6 +22,7 @@ import { prepararComandas } from '@/lib/comandas';
 import { crearColaImpresion } from '@/lib/colaImpresion';
 import { adicionalesParaTrailer } from '@/lib/adicionalesTrailer';
 import OpcionesImpresionTrailer from '@/components/OpcionesImpresionTrailer';
+import { precioHoraFeliz, reglaParaProducto, reglasEnCurso, type ConfigHoraFeliz } from '@/lib/horaFeliz';
 
 interface AdicionalProducto {
   id: number;
@@ -68,10 +69,32 @@ interface ItemCarrito {
   tipoConsumo?: 'AQUI' | 'PARA_LLEVAR';
 }
 
+// Precio con la rebaja de hora feliz: el de lista tachado al lado.
+function PrecioFeliz({ precio, final }: { precio: number; final: number }) {
+  if (final >= precio) return <span className="text-orange-500 font-bold">${precio.toLocaleString()}</span>;
+  return <span className="flex flex-wrap items-baseline gap-x-2">
+    <span className="font-bold text-fuchsia-300">${final.toLocaleString()}</span>
+    <span className="text-xs text-gray-500 line-through">${precio.toLocaleString()}</span>
+  </span>;
+}
+
 function RestaurantePOS() {
   const { usuario } = useAuthStore();
-  const borrador = useBorradorVenta('restaurante', { codigoDistribuidor: '', carrito: [] as ItemCarrito[], borradorCantidad: {} as Record<number, string>, modalCobroAbierto: false, clienteSeleccionado: null as any, puntosCanjeados: 0, busquedaCliente: '', modalProducto: null as Producto | null, exclusionesTemp: [] as string[], adicionalesTemp: [] as AdicionalSeleccionado[], observacionTemp: '', cantidadTemp: 1, tipoConsumoTemp: null as 'AQUI' | 'PARA_LLEVAR' | null, intento: null as { firma: string; clave: string } | null, cobro: null as import('@/components/ModalCobro').BorradorCobro | null });
+  const borrador = useBorradorVenta('restaurante', { codigoDistribuidor: '', carrito: [] as ItemCarrito[], borradorCantidad: {} as Record<number, string>, modalCobroAbierto: false, clienteSeleccionado: null as any, puntosCanjeados: 0, busquedaCliente: '', modalProducto: null as Producto | null, exclusionesTemp: [] as string[], adicionalesTemp: [] as AdicionalSeleccionado[], observacionTemp: '', cantidadTemp: 1, tipoConsumoTemp: null as 'AQUI' | 'PARA_LLEVAR' | null, intento: null as { firma: string; clave: string; momento?: string } | null, cobro: null as import('@/components/ModalCobro').BorradorCobro | null });
   const [productos, setProductos] = useState<Producto[]>([]);
+  // Hora feliz: el reloj avanza cada 30 s y la misma hora se envía con la venta.
+  const [horaFeliz, setHoraFeliz] = useState<ConfigHoraFeliz | null>(null);
+  const [momentoPrecios, setMomentoPrecios] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setMomentoPrecios(new Date()), 30000);
+    return () => clearInterval(t);
+  }, []);
+  const reglaDe = (p: Producto) => reglaParaProducto(horaFeliz, momentoPrecios, [p.categoria?.id, p.categoria?.parentId]);
+  const precioBase = (p: Producto) => {
+    const regla = reglaDe(p);
+    return regla ? precioHoraFeliz(Number(p.precio), regla.porcentaje) : Number(p.precio);
+  };
+  const felicesAhora = reglasEnCurso(horaFeliz, momentoPrecios);
   const [buscarProducto, setBuscarProducto] = useState('');
   const buscarProductoRef = useRef<HTMLInputElement>(null);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
@@ -89,7 +112,7 @@ function RestaurantePOS() {
   const [observacionTemp, setObservacionTemp] = useCampoBorrador(borrador, 'observacionTemp');
   const [cantidadTemp, setCantidadTemp] = useCampoBorrador(borrador, 'cantidadTemp');
   const [tipoConsumoTemp, setTipoConsumoTemp] = useCampoBorrador(borrador, 'tipoConsumoTemp');
-  const intentoVenta = { get current() { return borrador.almacen.getSnapshot().datos.intento; }, set current(valor: { firma: string; clave: string } | null) { borrador.almacen.set('intento', valor); } };
+  const intentoVenta = { get current() { return borrador.almacen.getSnapshot().datos.intento; }, set current(valor: { firma: string; clave: string; momento?: string } | null) { borrador.almacen.set('intento', valor); } };
   const [cobroGuardado, setCobroGuardado] = useCampoBorrador(borrador, 'cobro');
   const [modalCobroAbierto, setModalCobroAbierto] = useCampoBorrador(borrador, 'modalCobroAbierto');
   const [cambioAMostrar, setCambioAMostrar] = useState<number | null>(null);
@@ -141,7 +164,7 @@ function RestaurantePOS() {
   const extrasPorUnidad = (item: ItemCarrito) =>
     item.adicionales.reduce((acc, a) => acc + a.precio * a.cantidad, 0);
   const precioLinea = (item: ItemCarrito) =>
-    (Number(item.producto.precio) + extrasPorUnidad(item)) * item.cantidad;
+    (precioBase(item.producto) + extrasPorUnidad(item)) * item.cantidad;
 
   // Adicionales a mostrar para el producto abierto:
   //  - si el producto tiene adicionales marcados, se muestran esos (aunque no acepte el catálogo general);
@@ -209,7 +232,7 @@ function RestaurantePOS() {
       items: carrito.map((item) => ({
         nombre: item.producto.nombre,
         cantidad: item.cantidad,
-        precio: Number(item.producto.precio) + extrasPorUnidad(item),
+        precio: precioBase(item.producto) + extrasPorUnidad(item),
         adicionales: item.adicionales.map((a) => ({ nombre: a.nombre, cantidad: a.cantidad })),
       })),
       total,
@@ -267,6 +290,7 @@ function RestaurantePOS() {
     if (catsResult.status === 'fulfilled') setCategorias(catsResult.value.data);
     if (prodsResult.status === 'fulfilled') setProductos(prodsResult.value.data);
     if (adicionalesResult.status === 'fulfilled') setAdicionalesCatalogo(adicionalesResult.value.data);
+    void api.get('/pedidos/hora-feliz').then(({ data }) => setHoraFeliz({ reglas: Array.isArray(data?.reglas) ? data.reglas : [] })).catch(() => setHoraFeliz(null));
 
     if (empresaResult.status === 'fulfilled') {
       const empresa = empresaResult.value.data;
@@ -953,9 +977,10 @@ function RestaurantePOS() {
       };
       const firma = JSON.stringify(payload);
       if (intentoVenta.current && intentoVenta.current.firma !== firma) throw new Error('Hay una venta pendiente de confirmar. Reintenta con los mismos datos antes de cambiarla.');
-      intentoVenta.current ??= { firma, clave: generarClaveVenta() };
+      intentoVenta.current ??= { firma, clave: generarClaveVenta(), momento: momentoPrecios.toISOString() };
       if (borrador.almacen.getSnapshot().error) throw new Error(borrador.almacen.getSnapshot().error);
-      const { data } = await api.post('/pedidos', { ...payload, claveIdempotencia: intentoVenta.current.clave });
+      // Los precios se calcularon con esta hora; el servidor aplica la hora feliz con la misma.
+      const { data } = await api.post('/pedidos', { ...payload, momentoVenta: intentoVenta.current.momento || momentoPrecios.toISOString(), claveIdempotencia: intentoVenta.current.clave });
       setCodigoDistribuidor('');
       borrador.almacen.reiniciar();
       setModalCobroAbierto(false);
@@ -1108,10 +1133,16 @@ function RestaurantePOS() {
           </div>
         )}
 
+        {felicesAhora.length > 0 && (
+          <div role="status" className="border-b border-fuchsia-500/30 bg-fuchsia-500/10 px-4 py-2 text-center text-sm font-semibold text-fuchsia-200">
+            🎉 Hora feliz: {felicesAhora.map((r) => `${r.nombre} −${r.porcentaje}% hasta las ${r.hasta}`).join(' · ')}
+          </div>
+        )}
+
         <div className="flex flex-1 overflow-hidden">
           <div className={`flex-1 flex flex-col overflow-hidden ${(!cajaAbierta || cajaBloqueadaPorUsuario) ? 'pointer-events-none opacity-50' : ''}`}>
             <div className="p-3">
-              <AccesosRapidosPOS items={productos.map(p => ({ key: `restaurante:${p.id}`, nombre: p.nombre, precio: Number(p.precio), producto: p }))} agregar={i => abrirModal(i.producto)} buscar={nombre => { setCategoriaActiva(null); setBuscarProducto(nombre); buscarProductoRef.current?.focus(); }} bloqueado={loading || !cajaAbierta || cajaBloqueadaPorUsuario}/>
+              <AccesosRapidosPOS items={productos.map(p => ({ key: `restaurante:${p.id}`, nombre: p.nombre, precio: precioBase(p), producto: p }))} agregar={i => abrirModal(i.producto)} buscar={nombre => { setCategoriaActiva(null); setBuscarProducto(nombre); buscarProductoRef.current?.focus(); }} bloqueado={loading || !cajaAbierta || cajaBloqueadaPorUsuario}/>
               <label className="flex items-center gap-2 rounded-xl border border-gray-700 bg-gray-900 p-3 text-gray-300"><Search size={18}/><input ref={buscarProductoRef} aria-label="Buscar producto del restaurante" placeholder="Buscar producto" className="w-full bg-transparent outline-none" value={buscarProducto} onChange={e => setBuscarProducto(e.target.value)}/></label>
             </div>
             <div className="border-b border-gray-800 bg-gray-950">
@@ -1192,7 +1223,7 @@ function RestaurantePOS() {
                 >
                   <div className="text-2xl mb-2">{producto.categoria?.icono || '🍽️'}</div>
                   <div className="text-white font-medium text-sm mb-1">{producto.nombre}</div>
-                  <div className="text-orange-500 font-bold">${Number(producto.precio).toLocaleString()}</div>
+                  <PrecioFeliz precio={Number(producto.precio)} final={precioBase(producto)} />
                 </button>
               ))}
             </div>
@@ -1353,7 +1384,7 @@ function RestaurantePOS() {
           <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
             <div className="bg-gray-900 rounded-2xl p-6 w-full max-w-md border border-gray-800">
               <h3 className="text-white font-bold text-lg mb-1">{modalProducto.nombre}</h3>
-              <p className="text-orange-500 font-bold mb-4">${Number(modalProducto.precio).toLocaleString()}</p>
+              <p className="mb-4"><PrecioFeliz precio={Number(modalProducto.precio)} final={precioBase(modalProducto)} /></p>
               {empaquesDelModal.length > 0 && <div className="mb-4">
                 <p className="text-gray-300 text-sm mb-2">¿Dónde lo va a consumir? Selecciona una opción.</p>
                 <div className="flex gap-2">
@@ -1487,7 +1518,7 @@ function RestaurantePOS() {
                   className="flex-1 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-lg py-3 transition-colors"
                 >
                   Agregar {cantidadTemp} · ${((
-                    Number(modalProducto.precio) +
+                    precioBase(modalProducto) +
                     adicionalesTemp.reduce((acc, a) => acc + a.precio * a.cantidad, 0)
                   ) * cantidadTemp).toLocaleString()}
                 </button>

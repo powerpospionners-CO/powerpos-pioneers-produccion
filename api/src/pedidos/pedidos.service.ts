@@ -2,6 +2,7 @@ import { ENTIDAD_TIEMPO_COCINA, registraTiempoCocina } from '../dueno/tiempos-co
 import { validarCodigoReferido, registrarVentaReferida } from '../distribuidores/referidos';
 import { ExistenciasReferenciasService } from '../productos/existencias-referencias.service';
 import { AjustesService } from '../ajustes/ajustes.service';
+import { CLAVE_HORA_FELIZ, leerHoraFeliz, precioHoraFeliz, reglaParaProducto, SIN_HORA_FELIZ, validarHoraFeliz } from './hora-feliz';
 import { claveCupo, CUPO_LIBRE, validarCupoEnTransaccion } from '../financiero/cupos-credito.service';
 import { normalizarPagos, normalizarAbonosIniciales, calcularCostoVenta } from './calculos-venta';
 import { createHash } from 'node:crypto';
@@ -48,6 +49,19 @@ export class PedidosService {
     return { activo: r.activo === true };
   }
 
+  async horaFeliz(empresaId: number, sucursalId: number) {
+    if (!Number.isSafeInteger(sucursalId) || sucursalId < 1 || !this.ajustes) return { ...SIN_HORA_FELIZ, ahora: new Date().toISOString() };
+    return { ...leerHoraFeliz(await this.ajustes.leer(empresaId, sucursalId, CLAVE_HORA_FELIZ, SIN_HORA_FELIZ)), ahora: new Date().toISOString() };
+  }
+
+  async configurarHoraFeliz(empresaId: number, sucursalId: number, body: unknown, usuarioId: number) {
+    const config = validarHoraFeliz(body);
+    if (!Number.isSafeInteger(sucursalId) || sucursalId < 1 || !this.ajustes) throw new BadRequestException('Selecciona una sede');
+    const sucursal = await this.prisma.sucursal.findFirst({ where: { id: sucursalId, empresaId, activo: true }, select: { id: true } });
+    if (!sucursal) throw new BadRequestException('La sede no pertenece a esta empresa');
+    return this.ajustes.guardar(empresaId, sucursalId, CLAVE_HORA_FELIZ, config, usuarioId);
+  }
+
   async configurarInventarioPendiente(empresaId: number, sucursalId: number, activo: unknown, usuarioId: number) {
     if (typeof activo !== 'boolean') throw new BadRequestException('Indica si se permiten existencias pendientes');
     if (!Number.isSafeInteger(sucursalId) || sucursalId < 1 || !this.ajustes) throw new BadRequestException('Selecciona una sede');
@@ -70,7 +84,7 @@ export class PedidosService {
   }
 
   // opciones.entregado: la venta de una mesa ya pasó por cocina; no vuelve a la pantalla de preparación.
-  async crearPedido(datos: any, usuarioId: number, empresaId: number, opciones: { entregado?: boolean; confirmar?: (tx: Prisma.TransactionClient, pedido: any) => Promise<void> } = {}) {
+  async crearPedido(datos: any, usuarioId: number, empresaId: number, opciones: { entregado?: boolean; momentos?: (Date | undefined)[]; confirmar?: (tx: Prisma.TransactionClient, pedido: any) => Promise<void> } = {}) {
     // La propina viaja con la venta para que un reintento sin conexión no la pierda ni la duplique.
     const propina = leerPropina(datos?.propina, Number.MAX_SAFE_INTEGER);
     if (propina) {
@@ -102,7 +116,7 @@ export class PedidosService {
     return pedido;
   }
 
-  async crearEnTransaccion(datos: any, usuarioId: number, empresaId: number, db: Prisma.TransactionClient, costoDomicilio = 0, contextoDistribuidor?: { precios: Record<string, number>; factores: Record<string, number> }, opciones: { entregado?: boolean; ventaMostrador?: boolean } = {}) {
+  async crearEnTransaccion(datos: any, usuarioId: number, empresaId: number, db: Prisma.TransactionClient, costoDomicilio = 0, contextoDistribuidor?: { precios: Record<string, number>; factores: Record<string, number> }, opciones: { entregado?: boolean; ventaMostrador?: boolean; momentos?: (Date | undefined)[] } = {}) {
     const { items, clienteId, observacion, sucursalId, cajaId } =
       datos;
 
@@ -192,8 +206,18 @@ export class PedidosService {
 
     let subtotal = 0;
     const itemsValidados = [];
+    // Hora feliz solo en caja y mesas de restaurantes; la tienda web y los distribuidores conservan su precio.
+    const horaFeliz = esRestaurante && !contextoDistribuidor && opciones.ventaMostrador && this.ajustes
+      ? leerHoraFeliz(await this.ajustes.leer(empresaId, sucursalId, CLAVE_HORA_FELIZ, SIN_HORA_FELIZ))
+      : SIN_HORA_FELIZ;
+    const ahora = Date.now();
+    const valido = (f: unknown): f is Date => f instanceof Date && !Number.isNaN(f.getTime()) && f.getTime() <= ahora + 300000 && ahora - f.getTime() < 86400000;
+    // El POS envía la hora con la que calculó los precios: así una venta guardada sin conexión
+    // conserva su precio al sincronizar. Solo se acepta dentro de las últimas 24 horas.
+    const momentoCliente = typeof datos.momentoVenta === 'string' ? new Date(datos.momentoVenta) : null;
+    const ahoraVenta = valido(momentoCliente) ? momentoCliente : new Date(ahora);
 
-    for (const item of items) {
+    for (const [indice, item] of items.entries()) {
       const producto = await db.producto.findFirst({
         where: { id: item.productoId, empresaId, activo: true },
         include: {
@@ -251,7 +275,12 @@ export class PedidosService {
         });
         if (!presentacion) throw new NotFoundException('La presentación seleccionada no está disponible');
       }
-      const precioUnitario = contextoDistribuidor?.precios[`${producto.id}:${presentacion?.id || 0}`] ?? (presentacion ? Number(presentacion.precio) : Number(producto.precio));
+      const precioLista = contextoDistribuidor?.precios[`${producto.id}:${presentacion?.id || 0}`] ?? (presentacion ? Number(presentacion.precio) : Number(producto.precio));
+      // En mesas cuenta la hora en que se pidió el producto (máximo 24 h atrás), no la del cobro.
+      const pedidoEn = opciones.momentos?.[indice];
+      const momento = valido(pedidoEn) ? pedidoEn : ahoraVenta;
+      const reglaFeliz = horaFeliz.reglas.length ? reglaParaProducto(horaFeliz, momento, [producto.categoriaId, producto.categoria?.parentId]) : null;
+      const precioUnitario = reglaFeliz ? precioHoraFeliz(precioLista, reglaFeliz.porcentaje) : precioLista;
       const factorUnidades = presentacion ? presentacion.factorUnidades : 1;
       if (contextoDistribuidor && contextoDistribuidor.factores[`${producto.id}:${presentacion?.id || 0}`] !== factorUnidades) throw new BadRequestException('La presentación del pedido cambió. Anula el pedido pendiente y vuelve a registrarlo antes de entregar.');
 

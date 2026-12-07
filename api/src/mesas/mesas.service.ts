@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { motorBase } from '../prisma/mysql-adapter';
 import { PedidosService } from '../pedidos/pedidos.service';
 import { esMesero } from '../auth/permisos';
+import { leerHoraFeliz, precioHoraFeliz, reglaParaProducto } from '../pedidos/hora-feliz';
 import {
   DatosCuenta,
   ESTADOS_RONDA,
@@ -154,13 +155,18 @@ export class MesasService {
     if (d.lineas.length + lista.length > 200) throw new BadRequestException('La cuenta tiene demasiados productos; cóbrala por partes');
     const productos = await this.db.producto.findMany({
       where: { id: { in: [...new Set(lista.map((i) => i.productoId))] }, empresaId: a.empresaId, activo: true },
-      select: { id: true, nombre: true, precio: true, categoria: { select: { nombre: true } } },
+      select: { id: true, nombre: true, precio: true, categoriaId: true, categoria: { select: { nombre: true, parentId: true } } },
     });
     const porId = new Map<number, any>(productos.map((p: any) => [p.id, p]));
+    // El precio de hora feliz se fija con la hora del pedido; el cobro lo recalcula con esa misma hora.
+    const feliz = leerHoraFeliz(await this.pedidos.horaFeliz(a.empresaId, a.sucursalId));
+    const momento = new Date();
     const nuevas: Linea[] = lista.map((i) => {
       const p = porId.get(i.productoId);
       if (!p) throw new BadRequestException('Un producto no existe o está inactivo');
-      return { id: randomUUID(), productoId: p.id, nombre: p.nombre, categoria: p.categoria?.nombre || '', cantidad: i.cantidad, precioUnitario: Number(p.precio), observacion: i.observacion, ronda: null, pagada: null, anulada: null };
+      const regla = reglaParaProducto(feliz, momento, [p.categoriaId, p.categoria?.parentId]);
+      const precio = Number(p.precio);
+      return { id: randomUUID(), productoId: p.id, nombre: p.nombre, categoria: p.categoria?.nombre || '', cantidad: i.cantidad, precioUnitario: regla ? precioHoraFeliz(precio, regla.porcentaje) : precio, ...(regla ? { precioLista: precio, horaFeliz: regla.nombre } : {}), observacion: i.observacion, ronda: null, pagada: null, anulada: null, persona: null, agregadaEn: momento.toISOString() };
     });
     d.lineas = [...d.lineas, ...nuevas];
     return this.guardar(r, d);
@@ -277,6 +283,37 @@ export class MesasService {
     });
   }
 
+  // ---------- Dividir la cuenta ----------
+  // Asigna cada producto sin cobrar a una persona (o lo deja compartido con null).
+  async asignar(a: ActorMesa, id: string, asignaciones: unknown) {
+    if (!asignaciones || typeof asignaciones !== 'object' || Array.isArray(asignaciones)) throw new BadRequestException('Indica a quién va cada producto');
+    const r = await this.cuenta(a, id);
+    const d = this.abierta(r);
+    const pares = Object.entries(asignaciones as Record<string, unknown>);
+    if (!pares.length || pares.length > 200) throw new BadRequestException('Indica a quién va cada producto');
+    for (const [lineaId, valor] of pares) {
+      const l = d.lineas.find((x) => x.id === lineaId);
+      if (!l || !lineaPendiente(l)) throw new BadRequestException('Algún producto ya se cobró o no existe');
+      const persona = valor === null ? null : Number(valor);
+      if (persona !== null && (!Number.isSafeInteger(persona) || persona < 1 || persona > d.personas)) throw new BadRequestException(`Elige una persona entre 1 y ${d.personas}`);
+      l.persona = persona;
+    }
+    return this.guardar(r, d);
+  }
+
+  // Separa una línea de varias unidades en líneas de una unidad para repartirlas.
+  async separar(a: ActorMesa, id: string, lineaId: string) {
+    const r = await this.cuenta(a, id);
+    const d = this.abierta(r);
+    const l = d.lineas.find((x) => x.id === lineaId);
+    if (!l || !lineaPendiente(l)) throw new NotFoundException('Producto no encontrado en la cuenta');
+    if (l.cantidad < 2) throw new BadRequestException('Ese producto ya es una sola unidad');
+    if (d.lineas.length + l.cantidad - 1 > 200) throw new BadRequestException('La cuenta tiene demasiados productos para separarlo');
+    const copias: Linea[] = Array.from({ length: l.cantidad }, (_, i) => ({ ...l, id: i === 0 ? l.id : randomUUID(), cantidad: 1 }));
+    d.lineas.splice(d.lineas.indexOf(l), 1, ...copias);
+    return this.guardar(r, d);
+  }
+
   async anular(a: ActorMesa, id: string, motivo: unknown) {
     if (!SUPERVISOR.includes(a.rol)) throw new ForbiddenException('Solo el administrador o el gerente anulan una cuenta');
     const texto = typeof motivo === 'string' ? motivo.trim() : '';
@@ -317,7 +354,7 @@ export class MesasService {
       },
       a.id,
       a.empresaId,
-      { entregado: true, confirmar: async (tx, venta) => {
+      { entregado: true, momentos: elegidas.map((l) => (l.agregadaEn ? new Date(l.agregadaEn) : undefined)), confirmar: async (tx, venta) => {
         const ids = new Set(elegidas.map((l) => l.id));
         d.lineas.forEach((l) => { if (ids.has(l.id) && l.pagada === null) l.pagada = venta.id; });
         d.cobros = [...d.cobros, { pedidoId: venta.id, numero: venta.numero, total: Number(venta.total), lineas: [...ids], en: ahora(), clave }];

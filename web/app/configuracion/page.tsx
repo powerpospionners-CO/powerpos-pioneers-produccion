@@ -1,6 +1,7 @@
 'use client';
 
 import InventarioPendienteConfig from '@/components/InventarioPendienteConfig';
+import HoraFelizConfig from '@/components/HoraFelizConfig';
 import { useEffect, useState, useRef } from 'react';
 import FotoPerfil from '@/components/FotoPerfil';
 import DialogoFoto from '@/components/DialogoSistema';
@@ -468,6 +469,7 @@ export default function ConfiguracionPage() {
               </div>
 
               {(usuario?.rol === 'ADMIN_EMPRESA' || usuario?.rol === 'GERENTE') && (empresa?.tipoNegocio || 'RESTAURANTE') === 'RESTAURANTE' && <PropinasConfig />}
+              {(usuario?.rol === 'ADMIN_EMPRESA' || usuario?.rol === 'GERENTE') && (empresa?.tipoNegocio || 'RESTAURANTE') === 'RESTAURANTE' && <HoraFelizConfig />}
               {(usuario?.rol === 'ADMIN_EMPRESA' || usuario?.rol === 'GERENTE') && <ArqueoCiegoConfig />}
               {usuario?.rol === 'ADMIN_EMPRESA' && <ReciboClienteConfig />}
               {usuario?.rol === 'ADMIN_EMPRESA' && empresa?.tipoNegocio && empresa.tipoNegocio !== 'RESTAURANTE' && <InventarioPendienteConfig />}

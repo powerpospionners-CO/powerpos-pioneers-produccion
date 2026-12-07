@@ -14,8 +14,10 @@ import { agruparPorZona, colorMesa, porPersona, type Cuenta, type Mesa } from '@
 import { esPerfilMesero } from '@/lib/mesero';
 import { sonar, useAvisarNuevos, useAvisoSonoro } from '@/lib/avisoSonoro';
 import { Volume2, VolumeX } from 'lucide-react';
+import DividirCuenta from '@/components/DividirCuenta';
+import { precioHoraFeliz, reglaParaProducto, type ConfigHoraFeliz } from '@/lib/horaFeliz';
 
-type Producto = { id: number; nombre: string; precio: number | string; categoria?: { id: number; nombre: string } | null };
+type Producto = { id: number; nombre: string; precio: number | string; categoria?: { id: number; nombre: string; parentId?: number | null } | null };
 const boton = 'rounded-lg border border-gray-600 px-3 py-2 text-sm text-gray-200 hover:border-gray-400 disabled:opacity-40';
 const primario = 'rounded-lg bg-orange-500 px-3 py-2 text-sm font-bold text-white hover:bg-orange-600 disabled:opacity-40';
 const ESTADO_RONDA: Record<string, string> = { PENDIENTE: 'En espera', EN_PREPARACION: 'Preparando', LISTA: 'Lista para servir', SERVIDA: 'Servida' };
@@ -43,7 +45,9 @@ function Mesas() {
   const [busqueda, setBusqueda] = useState('');
   const [nota, setNota] = useState('');
   const [seleccion, setSeleccion] = useState<string[]>([]);
-  const [cobro, setCobro] = useState<{ lineas: string[]; total: number; clave: string } | null>(null);
+  const [cobro, setCobro] = useState<{ lineas: string[]; total: number; clave: string; pagos?: { metodoPago: string; monto: number }[] } | null>(null);
+  const [dividiendo, setDividiendo] = useState(false);
+  const [horaFeliz, setHoraFeliz] = useState<ConfigHoraFeliz | null>(null);
   const [propinas, setPropinas] = useState<{ habilitado: boolean; porcentaje: number } | null>(null);
   const [modoPreparacion, setModoPreparacion] = useState('KDS');
   const [editandoPlano, setEditandoPlano] = useState(false);
@@ -71,6 +75,7 @@ function Mesas() {
     void cargar();
     const t = setInterval(cargar, 8000);
     api.get('/productos').then(({ data }) => setProductos(data)).catch(() => setProductos([]));
+    api.get('/pedidos/hora-feliz').then(({ data }) => setHoraFeliz({ reglas: Array.isArray(data?.reglas) ? data.reglas : [] })).catch(() => setHoraFeliz(null));
     api.get('/propinas/config').then(({ data }) => setPropinas(data)).catch(() => setPropinas(null));
     api.get('/empresa').then(({ data }) => setModoPreparacion(data.modoPreparacion || 'KDS')).catch(() => undefined);
     return () => clearInterval(t);
@@ -98,6 +103,7 @@ function Mesas() {
 
   const abrirMesa = (m: Mesa) => accion(async () => {
     setSeleccion([]);
+    setDividiendo(false);
     if (m.cuenta) { setCuenta((await api.get(`/mesas/cuentas/${m.cuenta.id}`)).data); return; }
     const personas = await solicitar(`¿Cuántas personas hay en ${m.nombre}?`, '2', { tipo: 'number' });
     if (personas === null) return;
@@ -162,6 +168,27 @@ function Mesas() {
     const total = pendientes.filter((l) => ids.includes(l.id)).reduce((s, l) => s + l.cantidad * l.precioUnitario, 0);
     setCobro({ lineas: ids, total, clave: generarClaveVenta() });
   };
+  const asignar = (lineaId: string, persona: number | null) => cuenta && accion(async () => {
+    setCuenta((await api.post(`/mesas/cuentas/${cuenta.id}/asignar`, { asignaciones: { [lineaId]: persona } })).data);
+  });
+  const separar = (lineaId: string) => cuenta && accion(async () => {
+    setCuenta((await api.post(`/mesas/cuentas/${cuenta.id}/items/${lineaId}/separar`)).data);
+  });
+  const cobrarLineas = (ids: string[]) => {
+    if (!cuenta || !ids.length) return;
+    const total = pendientes.filter((l) => ids.includes(l.id)).reduce((s, l) => s + l.cantidad * l.precioUnitario, 0);
+    setCobro({ lineas: ids, total, clave: generarClaveVenta() });
+  };
+  // Un pago por persona en el mismo cobro; el cajero cambia el medio de cada parte.
+  const cobrarIguales = (montos: number[]) => {
+    if (!cuenta) return;
+    setCobro({ lineas: pendientes.map((l) => l.id), total: cuenta.total, clave: generarClaveVenta(), pagos: montos.map((monto) => ({ metodoPago: 'EFECTIVO', monto })) });
+  };
+  const precioMostrado = (p: Producto) => {
+    const regla = reglaParaProducto(horaFeliz, new Date(), [p.categoria?.id, p.categoria?.parentId]);
+    return regla ? precioHoraFeliz(Number(p.precio), regla.porcentaje) : Number(p.precio);
+  };
+
   const cobrar = async (pago: PagoConfirmado) => {
     if (!cuenta || !cobro) return;
     setOcupado(true);
@@ -176,6 +203,7 @@ function Mesas() {
       });
       setCobro(null);
       setSeleccion([]);
+      if (data.cuenta.estado !== 'ABIERTA') setDividiendo(false);
       setCuenta(data.cuenta.estado === 'ABIERTA' ? data.cuenta : null);
       aviso(`Cobrado: ${data.pedido.numero}`, 'exito');
       if (pago.metodoPago === 'EFECTIVO' || pago.pagos.some((p) => p.metodoPago === 'EFECTIVO')) void api.post('/impresion/abrir-cajon').catch(() => undefined);
@@ -243,7 +271,7 @@ function Mesas() {
               <h2 className="text-xl font-bold">Mesa {cuenta.mesa}</h2>
               <p className="text-sm text-gray-400">{cuenta.personas} personas · {cuenta.meseroNombre}</p>
             </div>
-            <button type="button" className="text-gray-400 hover:text-white" onClick={() => { setCuenta(null); setSeleccion([]); }} aria-label="Cerrar cuenta">✕</button>
+            <button type="button" className="text-gray-400 hover:text-white" onClick={() => { setCuenta(null); setSeleccion([]); setDividiendo(false); }} aria-label="Cerrar cuenta">✕</button>
           </div>
 
           <div className="space-y-2">
@@ -252,7 +280,7 @@ function Mesas() {
             <div className="grid max-h-48 grid-cols-2 gap-1 overflow-y-auto">
               {filtrados.map((p) => (
                 <button key={p.id} type="button" disabled={ocupado} onClick={() => void agregar(p)} className="rounded-lg bg-gray-800 px-2 py-2 text-left text-sm hover:bg-gray-700 disabled:opacity-40">
-                  {p.nombre}<span className="block text-xs text-gray-400">{moneda(Number(p.precio))}</span>
+                  {p.nombre}<span className="block text-xs text-gray-400">{precioMostrado(p) < Number(p.precio) ? <><span className="font-semibold text-fuchsia-300">{moneda(precioMostrado(p))}</span> <s>{moneda(Number(p.precio))}</s></> : moneda(Number(p.precio))}</span>
                 </button>
               ))}
             </div>
@@ -267,7 +295,8 @@ function Mesas() {
                   <span className="flex-1">
                     {l.cantidad} × {l.nombre}
                     {l.observacion && <span className="block text-xs text-amber-200">{l.observacion}</span>}
-                    <span className="block text-xs text-gray-400">{l.pagada !== null ? 'Cobrado' : ronda ? `Ronda ${ronda.n} · ${ESTADO_RONDA[ronda.estado]}` : 'Sin enviar'}</span>
+                    <span className="block text-xs text-gray-400">{l.pagada !== null ? 'Cobrado' : ronda ? `Ronda ${ronda.n} · ${ESTADO_RONDA[ronda.estado]}` : 'Sin enviar'}{l.persona ? ` · P${l.persona}` : ''}</span>
+                    {l.horaFeliz && <span className="block text-xs text-fuchsia-300">🎉 {l.horaFeliz}{l.precioLista ? ` · antes ${moneda(l.cantidad * l.precioLista)}` : ''}</span>}
                   </span>
                   <span className="tabular-nums">{moneda(l.cantidad * l.precioUnitario)}</span>
                   {l.pagada === null && (l.ronda === null || supervisor) && (
@@ -288,10 +317,13 @@ function Mesas() {
             {cuenta.personas > 1 && cuenta.total > 0 && <p className="text-sm text-gray-400">Partes iguales: {moneda(porPersona(cuenta.total, cuenta.personas))} por persona</p>}
           </div>
 
+          {dividiendo && pendientes.length > 0 && <DividirCuenta cuenta={cuenta} ocupado={ocupado} puedeCobrar={puedeCobrar} onAsignar={(id, p) => void asignar(id, p)} onSeparar={(id) => void separar(id)} onCobrarLineas={cobrarLineas} onPartesIguales={cobrarIguales} />}
+
           <div className="flex flex-wrap gap-2">
             <button type="button" className={primario} disabled={ocupado || !cuenta.sinEnviar} onClick={() => void enviar()}>Enviar a cocina{cuenta.sinEnviar ? ` (${cuenta.sinEnviar})` : ''}</button>
             <button type="button" className={boton} disabled={ocupado} onClick={() => void trasladar()}>Trasladar o unir</button>
             <button type="button" className={boton} disabled={ocupado || !seleccion.length} onClick={() => void mover()}>Pasar elegidos a otra mesa</button>
+            <button type="button" className={boton} aria-pressed={dividiendo} disabled={ocupado || !pendientes.length} onClick={() => setDividiendo((d) => !d)}>{dividiendo ? 'Ocultar división' : 'Dividir cuenta'}</button>
             {puedeCobrar && <button type="button" className="rounded-lg bg-green-600 px-3 py-2 text-sm font-bold text-white disabled:opacity-40" disabled={ocupado || !pendientes.length} onClick={abrirCobro}>{seleccion.length ? `Cobrar ${seleccion.length} elegidos` : 'Cobrar todo'}</button>}
             {supervisor && <button type="button" className="rounded-lg border border-red-500/50 px-3 py-2 text-sm text-red-300 disabled:opacity-40" disabled={ocupado} onClick={() => void anular()}>Anular cuenta</button>}
           </div>
@@ -300,7 +332,8 @@ function Mesas() {
       )}
 
       {cobro && (
-        <ModalCobro titulo={`Cobrar mesa ${cuenta?.mesa}`} total={cobro.total} procesando={ocupado} onConfirmar={(p) => void cobrar(p)} onCancelar={() => setCobro(null)}
+        <ModalCobro titulo={cobro.pagos ? `Mesa ${cuenta?.mesa} · ${cobro.pagos.length} partes iguales` : `Cobrar mesa ${cuenta?.mesa}`} total={cobro.total}
+          {...(cobro.pagos ? { metodoInicial: 'MIXTO', pagosIniciales: cobro.pagos } : {})} procesando={ocupado} onConfirmar={(p) => void cobrar(p)} onCancelar={() => setCobro(null)}
           propina={propinas?.habilitado ? { porcentaje: propinas.porcentaje } : null} />
       )}
     </main>
