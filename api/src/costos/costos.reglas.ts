@@ -76,3 +76,29 @@ export function sugerirCompra(stock: number, minimo: number, consumoPeriodo: num
     sugerido: redondear(Math.max(0, objetivo - stock)),
   };
 }
+
+// Ingeniería de menú (Kasavana-Smith): popularidad contra el 70 % de la participación
+// promedio y ganancia por unidad contra el promedio ponderado por lo vendido.
+export type ClaseMenu = 'ESTRELLA' | 'POPULAR' | 'ENIGMA' | 'PERRO';
+export const ACCION_MENU: Record<ClaseMenu, string> = {
+  ESTRELLA: 'Mantén la receta y la porción; muéstralo primero en la carta.',
+  POPULAR: 'Se vende mucho pero deja poco: sube un poco el precio o baja el costo de la receta.',
+  ENIGMA: 'Deja buena ganancia pero se vende poco: recomiéndalo, mejora la foto o ponlo en combo.',
+  PERRO: 'Se vende poco y deja poco: cámbialo o sácalo de la carta.',
+};
+export function clasificarMenu<T extends { id: number; vendidos: number; utilidadUnidad: number | null }>(items: T[]) {
+  const validos = items.filter((x) => x.utilidadUnidad !== null);
+  const resultado = new Map<number, ClaseMenu>();
+  if (validos.length < 2) return { clases: resultado, umbralPopularidad: null, utilidadPromedio: null };
+  const total = validos.reduce((s, x) => s + x.vendidos, 0);
+  const umbralPopularidad = total > 0 ? (total / validos.length) * 0.7 : 0;
+  const utilidadPromedio = total > 0
+    ? validos.reduce((s, x) => s + (x.utilidadUnidad as number) * x.vendidos, 0) / total
+    : validos.reduce((s, x) => s + (x.utilidadUnidad as number), 0) / validos.length;
+  for (const x of validos) {
+    const popular = total > 0 && x.vendidos >= umbralPopularidad;
+    const rentable = (x.utilidadUnidad as number) >= utilidadPromedio;
+    resultado.set(x.id, popular ? (rentable ? 'ESTRELLA' : 'POPULAR') : rentable ? 'ENIGMA' : 'PERRO');
+  }
+  return { clases: resultado, umbralPopularidad: redondear(umbralPopularidad, 1), utilidadPromedio: redondear(utilidadPromedio, 0) };
+}

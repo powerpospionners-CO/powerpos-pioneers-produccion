@@ -56,7 +56,7 @@ describe('Identidad y privacidad públicas', () => {
   expect(()=>validarContacto({horarios:horarios.map(h=>({...h,cierre:'08:00'}))})).toThrow('diferentes');
  });
  it('no registra pedidos públicos sin aceptar por separado términos y privacidad',()=>{
-  const service:any={solicitar:jest.fn()};const c=new TiendaPublicaController(service,{} as any,{} as any);
+  const service:any={solicitar:jest.fn()};const c=new TiendaPublicaController(service,{} as any,{} as any,{} as any);
   expect(()=>c.pedir('demo',{})).toThrow('términos');
   expect(()=>c.pedir('demo',{aceptaTerminos:true})).toThrow('privacidad');
   expect(()=>c.pedir('demo',{aceptaPrivacidad:true})).toThrow('términos');

@@ -7,9 +7,10 @@ import api from '@/lib/api';
 type Ticket = {
   anchoPapel: 58 | 80;
   logo: boolean;
-  qr: 'tienda' | 'enlace' | 'ninguno';
+  qr: 'tienda' | 'enlace' | 'opinion' | 'ninguno';
   qrEnlace: string;
   qrLeyenda: string;
+  resenaGoogle?: string;
   mensajeFinal: string;
   mensajeFe: boolean;
 };
@@ -123,6 +124,7 @@ export default function ReciboClienteConfig() {
             <legend className="mb-1 text-sm text-gray-300">Código QR al final</legend>
             {([
               ['tienda', 'Abre mi tienda en línea', tiendaPublicada ? 'Para que el cliente vuelva a pedir desde el celular.' : 'Tu tienda en línea no está publicada: el código no se imprimirá hasta que la publiques.'],
+              ['opinion', 'Pide calificar la visita', 'El cliente da de 1 a 5 estrellas. Las quejas te llegan en privado (Panel del dueño → Opiniones) y a todos se les invita a dejar reseña en Google.'],
               ['enlace', 'Abre otro enlace', 'Instagram, WhatsApp, reseñas de Google o lo que quieras.'],
               ['ninguno', 'Sin código QR', ''],
             ] as const).map(([valor, texto, ayuda]) => (
@@ -133,6 +135,13 @@ export default function ReciboClienteConfig() {
             ))}
             {ticket.qr === 'enlace' && (
               <input className={campo} type="url" inputMode="url" placeholder="https://instagram.com/tunegocio" value={ticket.qrEnlace} onChange={(e) => cambiar({ qrEnlace: e.target.value })} />
+            )}
+            {ticket.qr === 'opinion' && (
+              <label className="block text-sm text-gray-300">
+                Enlace para dejar reseña en Google (opcional)
+                <input className={`${campo} mt-1`} type="url" inputMode="url" placeholder="https://g.page/r/…/review" value={ticket.resenaGoogle || ''} onChange={(e) => cambiar({ resenaGoogle: e.target.value })} />
+                <span className="mt-1 block text-xs text-gray-500">En tu Perfil de Empresa de Google toca «Pedir reseñas» y copia el enlace.</span>
+              </label>
             )}
             {ticket.qr !== 'ninguno' && (
               <label className="block text-sm text-gray-300">

@@ -25,10 +25,24 @@ import { LimitePublico, LimitePublicoGuard } from './limite-publico.guard';
 import { CampanasService } from './campanas.service';
 import { AceptacionesTienda, exigirAceptaciones, origenDe } from './aceptaciones';
 import { catalogoEnCache } from './catalogo-publico.cache';
+import { OpinionesService } from './opiniones';
 
 @Controller('tiendas')
 export class TiendaPublicaController {
-  constructor(private service: TiendaService, private extras: TiendaExtrasService, private experiencia: TiendaExperienciaService) {}
+  constructor(private service: TiendaService, private extras: TiendaExtrasService, private experiencia: TiendaExperienciaService, private opiniones: OpinionesService) {}
+  @Get(':slug/opinion')
+  @UseGuards(LimitePublicoGuard)
+  @LimitePublico('opinion-ver', 60)
+  opinionPublica(@Param('slug') slug: string) {
+    return this.opiniones.publica(slug);
+  }
+  @Post(':slug/opinion')
+  @HttpCode(200)
+  @UseGuards(LimitePublicoGuard)
+  @LimitePublico('opinion', 5)
+  opinar(@Param('slug') slug: string, @Body() body: any) {
+    return this.opiniones.opinar(slug, body);
+  }
   @Get(':slug/cuenta/extras')
   @UseGuards(LimitePublicoGuard)
   @LimitePublico('cuenta-extras', 120)
@@ -182,7 +196,10 @@ export class TiendaAdminController {
   @Get('resumen')
   @Roles('ADMIN_EMPRESA','GERENTE','CAJERO')
   resumen(@Request() req:any){return this.service.resumen(req.user);}
-  constructor(private service: TiendaService, private bold: BoldService, private extras: TiendaExtrasService, private experiencia: TiendaExperienciaService, private campanas: CampanasService, private aceptaciones: AceptacionesTienda) {}
+  constructor(private service: TiendaService, private bold: BoldService, private extras: TiendaExtrasService, private experiencia: TiendaExperienciaService, private campanas: CampanasService, private aceptaciones: AceptacionesTienda, private opiniones: OpinionesService) {}
+  @Get('opiniones')
+  @Roles('ADMIN_EMPRESA', 'GERENTE')
+  listarOpiniones(@Request() req: any) { return this.opiniones.listar(req.user.empresaId); }
   // Evidencia de aceptaciones: solo el administrador de la empresa; descifra IP y navegador.
   @Get('aceptaciones')
   @Roles('ADMIN_EMPRESA')
