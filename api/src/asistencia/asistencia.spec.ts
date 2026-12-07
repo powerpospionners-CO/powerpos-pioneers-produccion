@@ -1,5 +1,5 @@
 import { AsistenciaService } from './asistencia.service';
-import { aInstante, clasificar, estadoHoy, huellaPin, local, lunes, resumir, validarPin, validarTurno } from './asistencia.reglas';
+import { aInstante, codigoQr, codigoQrValido, clasificar, estadoHoy, huellaPin, local, lunes, resumir, validarPin, validarTurno } from './asistencia.reglas';
 
 jest.mock('../prisma/mysql-adapter', () => ({ ...jest.requireActual('../prisma/mysql-adapter'), motorBase: () => 'mysql' }));
 
@@ -150,5 +150,38 @@ describe('Servicio de horarios', () => {
       await s.corregirMarca(admin, id, { anular: true, motivo: 'Registro duplicado' });
       expect((await s.reporte(admin, '2026-12-07', '2026-12-14')).filas[0]).toMatchObject({ ausencias: 2, diasTrabajados: 0 });
     } finally { jest.useRealTimers(); }
+  });
+});
+
+describe('Marcación con QR desde el celular', () => {
+  it('el código fijo no cambia y el dinámico vence a los pocos minutos', () => {
+    const t = Date.parse('2026-12-07T13:00:30Z');
+    expect(codigoQrValido('s', 'FIJO', codigoQr('s', 'FIJO'))).toBe(true);
+    const dinamico = codigoQr('s', 'DINAMICO', t);
+    expect(codigoQrValido('s', 'DINAMICO', dinamico, t + 90000)).toBe(true);
+    expect(codigoQrValido('s', 'DINAMICO', dinamico, t + 5 * 60000)).toBe(false);
+    expect(codigoQrValido('s', 'DINAMICO', 'xyz', t)).toBe(false);
+  });
+
+  it('marca sin sesión con el QR vigente y el PIN; renovar invalida el QR impreso', async () => {
+    const db = baseFalsa();
+    const s = new AsistenciaService(db);
+    const ana = await s.agregarPersona(admin, { nombre: 'Ana' });
+    await s.asignarPin(admin, ana.id, { pin: '4821' });
+    const publico = { id: 0, rol: 'QR', empresaId: 4, sucursalId: 2 };
+    await expect(s.marcarConQr(publico, { codigo: 'a'.repeat(24), pin: '4821' })).rejects.toThrow('no está activa');
+    const { codigo, modo } = await s.qr(admin);
+    expect(modo).toBe('FIJO');
+    await expect(s.marcarConQr(publico, { codigo: 'b'.repeat(24), pin: '4821' })).rejects.toThrow('ya no es válido');
+    const r = await s.marcarConQr(publico, { codigo, pin: '4821' }, { ip: '1.2.3.4' }, en('2026-12-07', '08:00'));
+    expect(r).toMatchObject({ tipo: 'ENTRADA', nombre: 'Ana' });
+    expect(db.filas.find((f: any) => f.tipo === 'MARCA').datos).toMatchObject({ origen: 'QR', entrada: { ip: '1.2.3.4' } });
+    expect((await s.estadoQr(publico, codigo)).activo).toBe(true);
+    await s.configurarQr(admin, { renovar: true });
+    expect((await s.estadoQr(publico, codigo)).activo).toBe(false);
+    await s.configurarQr(admin, { activo: false });
+    const nuevo = (await s.qr(admin)).codigo;
+    await expect(s.marcarConQr(publico, { codigo: nuevo, pin: '4821' })).rejects.toThrow('no está activa');
+    await expect(s.configurarQr(cajero, { modo: 'DINAMICO' })).rejects.toThrow('administrador o el gerente');
   });
 });
