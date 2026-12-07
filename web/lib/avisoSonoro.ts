@@ -4,10 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // Avisos para las pantallas del piso (cocina, mesas): un tono generado en el navegador,
 // sin archivos de audio, y vibración en los celulares que la permiten.
 
-type Tono = 'nuevo' | 'listo';
+type Tono = 'nuevo' | 'listo' | 'atraso';
 const NOTAS: Record<Tono, number[]> = {
   nuevo: [880, 1175, 880],
   listo: [660, 990],
+  // Grave y descendente: se distingue de un pedido nuevo.
+  atraso: [523, 392, 523, 392],
 };
 
 let contexto: AudioContext | null = null;

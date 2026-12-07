@@ -40,4 +40,14 @@ export class DuenoController {
   control(@Request() req: any, @Query('desde') desde: string, @Query('hasta') hasta: string) {
     return this.dueno.control(req.user, desde, hasta);
   }
+
+  @Get('tiempos-cocina')
+  tiemposCocina(@Request() req: any, @Query('dias') dias?: string, @Query('limite') limite?: string) {
+    return this.dueno.tiemposCocina(req.user, dias, limite);
+  }
+
+  @Get('ranking')
+  ranking(@Request() req: any, @Query('dias') dias?: string) {
+    return this.dueno.ranking(req.user, dias);
+  }
 }
