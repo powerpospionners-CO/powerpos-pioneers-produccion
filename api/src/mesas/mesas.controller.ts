@@ -17,6 +17,22 @@ export class MesasController {
   @Roles('ADMIN_EMPRESA', 'GERENTE')
   plano(@Request() req: any, @Body() body: any) { return this.mesas.guardarPlano(req.user, body); }
 
+  @Get('espera')
+  @Roles('ADMIN_EMPRESA', 'GERENTE', 'CAJERO')
+  espera(@Request() req: any) { return this.mesas.espera(req.user); }
+
+  @Post('espera')
+  @Roles('ADMIN_EMPRESA', 'GERENTE', 'CAJERO')
+  anotarEspera(@Request() req: any, @Body() body: any) { return this.mesas.anotarEspera(req.user, body); }
+
+  @Post('espera/:id/sentar')
+  @Roles('ADMIN_EMPRESA', 'GERENTE', 'CAJERO')
+  sentarEspera(@Request() req: any, @Param('id') id: string, @Body() body: any) { return this.mesas.sentarEspera(req.user, id, body?.mesa); }
+
+  @Post('espera/:id/retirar')
+  @Roles('ADMIN_EMPRESA', 'GERENTE', 'CAJERO')
+  retirarEspera(@Request() req: any, @Param('id') id: string) { return this.mesas.retirarEspera(req.user, id); }
+
   @Get('cocina')
   @Roles('ADMIN_EMPRESA', 'GERENTE', 'CAJERO', 'COCINERO')
   cocina(@Request() req: any) { return this.mesas.cocina(req.user); }

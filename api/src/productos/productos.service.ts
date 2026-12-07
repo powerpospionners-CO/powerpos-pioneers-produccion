@@ -1,4 +1,5 @@
 import { ExistenciasReferenciasService } from './existencias-referencias.service';
+import { motivoMerma } from '../inventario/mermas';
 import { BadRequestException, ConflictException, Injectable, Optional, NotFoundException } from '@nestjs/common';
 import * as XLSX from 'xlsx';
 import { PrismaService } from '../prisma/prisma.service';
@@ -544,11 +545,7 @@ export class ProductosService {
     if (!Number.isInteger(cantidad) || cantidad < 0) {
       throw new BadRequestException('La cantidad debe ser un entero no negativo');
     }
-    const MOTIVOS_MERMA = ['DANADO', 'DONADO', 'CONSUMO_PROPIO', 'OTRO'];
-    if (datos.motivoMerma !== undefined && datos.motivoMerma !== null && datos.motivoMerma !== '') {
-      if (datos.tipo !== 'SALIDA') throw new BadRequestException('El motivo de merma solo aplica a salidas');
-      if (!MOTIVOS_MERMA.includes(datos.motivoMerma)) throw new BadRequestException('Motivo de merma inválido');
-    }
+    motivoMerma(datos.tipo, datos.motivoMerma);
 
     const resultado = await this.prisma.$transaction(async (tx) => {
     // Comparte el bloqueo de fila con Compras y con la aprobación de conteos.

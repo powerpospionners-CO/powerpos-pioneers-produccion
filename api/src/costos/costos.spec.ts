@@ -1,4 +1,4 @@
-import { armarKardex, clasificarMenu, costoReceta, leerConsumos, margen, periodo, sugerirCompra } from './costos.reglas';
+import { armarKardex, clasificarMenu, precioSugerido, costoReceta, leerConsumos, margen, periodo, sugerirCompra } from './costos.reglas';
 import { CostosService } from './costos.service';
 import { moduloRuta } from '../auth/permisos';
 
@@ -43,6 +43,10 @@ describe('Reglas de costos', () => {
     expect(costoReceta({ costo: null })).toMatchObject({ costo: null, incompleto: true });
     expect(margen(20000, 6800)).toBe(66);
     expect(margen(0, 10)).toBeNull();
+    expect(precioSugerido(5000, 30)).toBe(7200);
+    expect(precioSugerido(9000, 65)).toBe(25800);
+    expect(precioSugerido(null, 30)).toBeNull();
+    expect(precioSugerido(5000, 100)).toBeNull();
     expect(sugerirCompra(5, 2, 28, 28, 7)).toEqual({ consumoDiario: 1, diasCobertura: 5, sugerido: 4 });
     expect(sugerirCompra(50, 0, 0, 28, 7)).toEqual({ consumoDiario: 0, diasCobertura: null, sugerido: 0 });
   });
@@ -81,7 +85,8 @@ describe('Servicio de costos', () => {
     const r: any = await s.platos(4, 30, 30);
     const hamb = r.productos.find((p: any) => p.id === 1), jugo = r.productos.find((p: any) => p.id === 2);
     expect(hamb).toMatchObject({ costo: 9000, margen: 55, margenReal: 55, utilidad: 110000, alerta: null });
-    expect(jugo).toMatchObject({ margen: 16.7, alerta: 'MARGEN_BAJO', margenReal: null });
+    expect(jugo).toMatchObject({ margen: 16.7, alerta: 'MARGEN_BAJO', margenReal: null, precioSugerido: 7200 });
+    expect(hamb.precioSugerido).toBeNull();
   });
   it('excluye del margen histórico las ventas del mismo producto sin costo registrado', async () => {
     prisma.detallePedido.findMany.mockResolvedValueOnce([

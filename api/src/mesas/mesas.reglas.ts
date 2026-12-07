@@ -86,3 +86,21 @@ export function resumenCuenta(d: DatosCuenta) {
     listas: d.rondas.filter((r) => r.estado === 'LISTA').length,
   };
 }
+
+// Lista de espera: grupos que llegan sin mesa libre.
+export type DatosEspera = { nombre: string; personas: number; telefono: string; nota: string; llegoEn: string; sentadoEn?: string; mesa?: number; por: string };
+export function validarEspera(body: any): Pick<DatosEspera, 'nombre' | 'personas' | 'telefono' | 'nota'> {
+  const nombre = texto(body?.nombre, 60);
+  if (!nombre) throw new BadRequestException('Escribe el nombre de quien espera');
+  const personas = Number(body?.personas ?? 2);
+  if (!Number.isSafeInteger(personas) || personas < 1 || personas > 50) throw new BadRequestException('Número de personas no válido');
+  const telefono = texto(body?.telefono, 20);
+  if (telefono && !/^\+?[\d\s-]{7,20}$/.test(telefono)) throw new BadRequestException('Teléfono no válido');
+  return { nombre, personas, telefono, nota: texto(body?.nota, 120) };
+}
+
+// Minutos promedio que esperaron los grupos ya sentados (null sin datos).
+export function esperaPromedio(sentados: DatosEspera[]) {
+  const tiempos = sentados.filter((d) => d.sentadoEn).map((d) => (new Date(d.sentadoEn!).getTime() - new Date(d.llegoEn).getTime()) / 60000).filter((m) => m >= 0 && m < 600);
+  return tiempos.length ? Math.round(tiempos.reduce((a, b) => a + b, 0) / tiempos.length) : null;
+}

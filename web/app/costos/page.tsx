@@ -12,6 +12,7 @@ import { Aviso, Indicador, Pagina, Pestanas, Tarjeta, Vacio, ui } from '@/compon
 
 type Pestana = 'platos' | 'menu' | 'kardex' | 'compra' | 'vencimientos';
 const PESTANAS = [['platos', 'Costo por plato'], ['menu', 'Ingeniería de menú'], ['kardex', 'Kardex'], ['compra', 'Compra sugerida'], ['vencimientos', 'Vencimientos y mermas']] as const;
+const ETIQUETA_MERMA: Record<string, string> = { DANADO: 'Dañado', DONADO: 'Donado', CONSUMO_PROPIO: 'Consumo propio', OTRO: 'Otro', VENCIDO: 'Vencido', ERROR_PREPARACION: 'Error de preparación' };
 const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
 const haceDias = (n: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date(Date.now() - n * 86400000));
 const error = (e: any) => e?.response?.data?.message || 'No se pudo consultar';
@@ -67,11 +68,11 @@ function Platos() {
           <div><label className={ui.etiqueta}>Ventas de</label><select className={ui.input} value={dias} onChange={(e) => setDias(Number(e.target.value))}><option value={7}>7 días</option><option value={30}>30 días</option><option value={90}>90 días</option></select></div>
           <div><label className={ui.etiqueta}>Margen mínimo (%)</label><input type="number" min={0} max={100} className={`${ui.input} w-28`} value={umbral} onChange={(e) => setUmbral(Number(e.target.value))} /></div>
           <button type="button" className={ui.primario} onClick={() => void consultar()}>Consultar</button>
-          {datos && <button type="button" className={ui.secundario} onClick={() => exportarCsv('costo-por-plato.csv', ['Producto', 'Categoría', 'Precio', 'Costo', 'Margen %', 'Vendidos', 'Ventas', 'Margen real %', 'Utilidad'], filas.map((p: any) => [p.nombre, p.categoria, p.precio, p.costo ?? '', p.margen ?? '', p.vendidos, p.ventas, p.margenReal ?? '', p.utilidad ?? '']))}>Exportar CSV</button>}
+          {datos && <button type="button" className={ui.secundario} onClick={() => exportarCsv('costo-por-plato.csv', ['Producto', 'Categoría', 'Precio', 'Precio sugerido', 'Costo', 'Margen %', 'Vendidos', 'Ventas', 'Margen real %', 'Utilidad'], filas.map((p: any) => [p.nombre, p.categoria, p.precio, p.precioSugerido ?? '', p.costo ?? '', p.margen ?? '', p.vendidos, p.ventas, p.margenReal ?? '', p.utilidad ?? '']))}>Exportar CSV</button>}
         </>
       }>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-800 px-4 py-3">
-          <p className="text-xs text-gray-500">El costo sale de la receta (insumos × costo unitario) o del costo del producto. El margen real usa el costo que guardó cada venta.</p>
+          <p className="text-xs text-gray-500">El costo sale de la receta (insumos × costo unitario) o del costo del producto. El margen real usa el costo que guardó cada venta. Si un producto no llega al margen mínimo, verás el precio sugerido para alcanzarlo.</p>
           <label className="flex items-center gap-2 text-sm text-gray-300"><input type="checkbox" className="accent-orange-500" checked={soloAlertas} onChange={(e) => setSoloAlertas(e.target.checked)} /> Solo con alerta</label>
         </div>
         <div className="overflow-x-auto">
@@ -89,7 +90,7 @@ function Platos() {
                     </div>
                     {p.partes.length > 0 && <div className="mt-1 text-xs text-gray-500">{p.partes.map((x: any) => `${x.nombre} ${moneda(x.costo)}`).join(' · ')}</div>}
                   </td>
-                  <td className={ui.tdNum}>{moneda(p.precio)}</td>
+                  <td className={ui.tdNum}>{moneda(p.precio)}{p.precioSugerido && <div className="text-xs font-normal text-emerald-300" title={`Precio para llegar al ${datos.umbral} % de margen con el costo actual`}>Sugerido {moneda(p.precioSugerido)}</div>}</td>
                   <td className={ui.tdNum}>{p.costo === null ? '—' : moneda(p.costo)}</td>
                   <td className={`${ui.tdNum} ${p.alerta === 'MARGEN_BAJO' ? 'text-red-400' : ''}`}>{p.margen === null ? '—' : `${p.margen} %`}</td>
                   <td className={ui.tdNum}>{p.vendidos}</td>
@@ -230,11 +231,10 @@ function Vencimientos() {
   const [merma, setMerma] = useState<any>(null);
   const [falla, setFalla] = useState('');
   const cargarLotes = () => api.get('/productos/lotes/por-vencer', { params: { dias } }).then(({ data }) => setLotes(data)).catch((e) => setFalla(error(e)));
-  const cargarMerma = () => api.get('/productos/reportes/merma', { params: rango }).then(({ data }) => setMerma(data)).catch((e) => setFalla(error(e)));
+  const cargarMerma = () => api.get('/costos/mermas', { params: rango }).then(({ data }) => setMerma(data)).catch((e) => setFalla(error(e)));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void cargarLotes(); void cargarMerma(); }, []);
   const ahora = Date.now();
-  const costoMerma = (merma?.resumenPorProducto || []).reduce((s: number, p: any) => s + p.costoEstimado, 0);
   return (
     <div className="space-y-6">
       {falla && <Aviso tipo="error">{falla}</Aviso>}
@@ -270,22 +270,29 @@ function Vencimientos() {
           <button type="button" className={ui.primario} onClick={() => void cargarMerma()}>Ver</button>
         </>
       }>
-        <p className="border-b border-gray-800 px-4 py-3 text-xs text-gray-500">Las mermas se registran en Productos, al dar salida de existencias con un motivo (dañado, donado, consumo propio u otro).{merma?.resumenPorProducto.length ? ` Costo estimado del periodo: ${moneda(costoMerma)}.` : ''}</p>
+        <p className="border-b border-gray-800 px-4 py-3 text-xs text-gray-500">Salidas marcadas como merma en Productos o en Inventario de insumos (vencido, dañado, error de preparación, consumo del personal, donado u otro), valoradas al costo actual.</p>
+        {merma && merma.items.length > 0 && (
+          <div className="grid gap-3 border-b border-gray-800 p-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Indicador icono={AlertTriangle} etiqueta="Perdido en el periodo" valor={moneda(merma.total)} tono="rojo" />
+            {merma.porMotivo.slice(0, 3).map((m: any) => <Indicador key={m.motivo} icono={Package} etiqueta={m.etiqueta} valor={moneda(m.costo)} detalle={`${m.registros} registros`} />)}
+          </div>
+        )}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[620px]">
-            <thead><tr><th className={ui.th}>Producto</th><th className={ui.thNum}>Cantidad</th><th className={ui.th}>Motivos</th><th className={ui.thNum}>Costo</th></tr></thead>
+            <thead><tr><th className={ui.th}>Producto o insumo</th><th className={ui.thNum}>Cantidad</th><th className={ui.th}>Motivos</th><th className={ui.thNum}>Costo</th></tr></thead>
             <tbody>
-              {(merma?.resumenPorProducto || []).map((p: any) => (
-                <tr key={p.productoId} className={ui.fila}>
-                  <td className={`${ui.td} font-medium text-white`}>{p.nombre}</td>
-                  <td className={ui.tdNum}>{num(p.cantidad)}</td>
-                  <td className={`${ui.td} text-xs text-gray-400`}>{Object.entries(p.motivos).map(([m, c]) => `${m.toLowerCase().replace('_', ' ')}: ${c}`).join(' · ')}</td>
-                  <td className={ui.tdNum}>{moneda(p.costoEstimado)}</td>
+              {(merma?.items || []).map((p: any) => (
+                <tr key={`${p.tipo}:${p.id}`} className={ui.fila}>
+                  <td className={ui.td}><div className="font-medium text-white">{p.nombre}</div><div className="text-xs text-gray-500">{p.tipo === 'INSUMO' ? 'Insumo' : 'Producto'}</div></td>
+                  <td className={ui.tdNum}>{num(p.cantidad)} {p.unidad}</td>
+                  <td className={`${ui.td} text-xs text-gray-400`}>{Object.entries(p.motivos).map(([m, c]) => `${ETIQUETA_MERMA[m] || m}: ${num(c as number)}`).join(' · ')}</td>
+                  <td className={ui.tdNum}>{p.sinCosto ? <span className="text-yellow-400" title="Sin costo registrado">{moneda(p.costo)}*</span> : moneda(p.costo)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {merma && !merma.resumenPorProducto.length && <Vacio>Sin mermas en el periodo.</Vacio>}
+          {merma && !merma.items.length && <Vacio>Sin mermas en el periodo.</Vacio>}
+          {merma?.items.some((p: any) => p.sinCosto) && <p className="px-4 py-2 text-xs text-gray-500">* Hay elementos sin costo registrado: su pérdida no se suma.</p>}
         </div>
       </Tarjeta>
     </div>

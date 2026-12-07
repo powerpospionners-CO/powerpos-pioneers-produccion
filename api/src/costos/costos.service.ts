@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { ACCION_MENU, armarKardex, clasificarMenu, costoReceta, EventoKardex, leerConsumos, margen, periodo, sugerirCompra, TipoItem } from './costos.reglas';
+import { MovimientoMerma, resumirMermas } from '../inventario/mermas';
+import { ACCION_MENU, armarKardex, precioSugerido, clasificarMenu, costoReceta, EventoKardex, leerConsumos, margen, periodo, sugerirCompra, TipoItem } from './costos.reglas';
 
 const DIA = 86400000;
 const CONCEPTOS: Record<string, string> = { ENTRADA: 'Entrada', SALIDA: 'Salida', AJUSTE: 'Ajuste de conteo' };
@@ -113,6 +114,8 @@ export class CostosService {
         margenReal: v && v.cantidad > v.sinCosto ? margen(v.ventasConCosto, v.costo) : null,
         utilidad: v && v.cantidad > v.sinCosto ? Math.round((v.ventasConCosto - v.costo) * 100) / 100 : null,
         alerta: receta.costo === null || receta.incompleto ? 'SIN_COSTO' : margenActual !== null && margenActual < minimo ? 'MARGEN_BAJO' : null,
+        // Solo cuando el margen no llega al mínimo: precio para alcanzarlo.
+        precioSugerido: !receta.incompleto && margenActual !== null && margenActual < minimo ? precioSugerido(receta.costo, minimo) : null,
       };
     });
     filas.sort((a, b) => b.ventas - a.ventas || a.nombre.localeCompare(b.nombre));
@@ -122,6 +125,23 @@ export class CostosService {
       return { ...p, clase, accion: clase ? ACCION_MENU[clase] : null };
     });
     return { dias: d, umbral: minimo, productos: conClase, menu: { umbralPopularidad: menu.umbralPopularidad, utilidadPromedio: menu.utilidadPromedio } };
+  }
+
+  // Mermas de productos e insumos (salidas con motivo) valoradas al costo actual.
+  async mermas(empresaId: number, desde: unknown, hasta: unknown) {
+    const { inicio, fin } = periodo(desde, hasta);
+    const movs = await this.prisma.movimientoInventario.findMany({
+      where: { motivoMerma: { not: null }, creadoEn: { gte: inicio, lte: fin }, OR: [{ producto: { empresaId } }, { ingrediente: { empresaId } }] },
+      select: { cantidadMovida: true, motivoMerma: true, producto: { select: { id: true, nombre: true, costo: true } }, ingrediente: { select: { id: true, nombre: true, unidad: true, costoUnitario: true } } },
+      orderBy: { creadoEn: 'desc' },
+      take: 20000,
+    });
+    return resumirMermas(movs.flatMap((m: any): MovimientoMerma[] => {
+      const base = { cantidad: Number(m.cantidadMovida), motivo: m.motivoMerma as string };
+      if (m.producto) return [{ ...base, tipo: 'PRODUCTO' as const, id: m.producto.id, nombre: m.producto.nombre, unidad: 'und', costoUnitario: m.producto.costo == null ? null : Number(m.producto.costo) }];
+      if (m.ingrediente) return [{ ...base, tipo: 'INSUMO' as const, id: m.ingrediente.id, nombre: m.ingrediente.nombre, unidad: m.ingrediente.unidad, costoUnitario: m.ingrediente.costoUnitario == null ? null : Number(m.ingrediente.costoUnitario) }];
+      return [];
+    }));
   }
 
   // Compra sugerida según el consumo promedio de los últimos días.
