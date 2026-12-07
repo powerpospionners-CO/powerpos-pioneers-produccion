@@ -6,7 +6,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ImpresionEventosService } from './impresion-eventos.service';
 import { reciboTrailer } from './recibo-trailer';
 import { armarRecibo, envolver, reciboEnTexto, reciboEscPos, type Bloque } from './recibo-general';
-import { leerTicket, urlTiendaRecibo, type TicketConfig } from './ticket-config';
+import { leerTicket, urlOpinionRecibo, urlTiendaRecibo, type TicketConfig } from './ticket-config';
 import { codificarLogoEscPos } from './logo-escpos';
 import { prepararEnEscritorio } from './transporte-escritorio';
 
@@ -524,7 +524,7 @@ export class ImpresionService {
   private qrDe(config: TicketConfig, empresa: any) {
     if (config.qr === 'ninguno') return null;
     const publicada = (empresa?.tiendaConfig as any)?.publicada === true;
-    const datos = config.qr === 'enlace' ? config.qrEnlace : publicada ? urlTiendaRecibo(empresa?.tiendaSlug) : '';
+    const datos = config.qr === 'enlace' ? config.qrEnlace : config.qr === 'opinion' ? urlOpinionRecibo(empresa?.tiendaSlug) : publicada ? urlTiendaRecibo(empresa?.tiendaSlug) : '';
     return datos ? { datos, leyenda: config.qrLeyenda } : null;
   }
 
