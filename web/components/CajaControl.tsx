@@ -22,6 +22,7 @@ type Caja = {
   recaudoEfectivoHabilitado?: boolean;
   baseEfectivoCaja?: number | null;
   propinas?: { total?: number; efectivo?: number; cantidad?: number; porMetodo?: { metodo: string; total: number }[]; sugeridos?: number[]; oculto?: boolean; hayPropinas?: boolean };
+  tarjetasRegalo?: { total: number; efectivo: number; cantidad: number };
   // Arqueo ciego: el API no envía lo esperado al cajero.
   arqueoCiego?: boolean;
 };
@@ -82,7 +83,7 @@ export default function CajaControl({ caja, cajaBloqueadaPorUsuario, onCambio }:
     : !!configRecaudo?.habilitado && configRecaudo.baseEfectivoCaja !== null;
   const baseFija = caja?.baseEfectivoCaja ?? configRecaudo?.baseEfectivoCaja ?? null;
   const montoEsperadoDespuesRetiro = recaudoActivo && caja
-    ? Number(caja.montoInicial) + Number(caja.totalEfectivo || 0) + Number(caja.propinas?.efectivo || 0) - Number(montoRetirado || 0)
+    ? Number(caja.montoInicial) + Number(caja.totalEfectivo || 0) + Number(caja.propinas?.efectivo || 0) + Number(caja.tarjetasRegalo?.efectivo || 0) - Number(montoRetirado || 0)
     : Number(caja?.totalEsperado || 0);
 
   const abrir = async () => {
@@ -175,8 +176,9 @@ export default function CajaControl({ caja, cajaBloqueadaPorUsuario, onCambio }:
             ) : ciego ? (
               <p className="mb-3 text-sm text-gray-400">Arqueo ciego: cuenta todo el efectivo que hay físicamente en la caja, incluida la base. La diferencia la revisa el administrador.</p>
             ) : (
-              <p className="mb-3 text-sm text-gray-400">Cuenta el efectivo que hay físicamente en la caja. Se espera <strong className="text-white">{moneda(caja.totalEsperado || 0)}</strong> en efectivo (base + cobros{hayPropinas ? ' + propinas en efectivo' : ''} − reembolsos en efectivo del turno).</p>
+              <p className="mb-3 text-sm text-gray-400">Cuenta el efectivo que hay físicamente en la caja. Se espera <strong className="text-white">{moneda(caja.totalEsperado || 0)}</strong> en efectivo (base + cobros{hayPropinas ? ' + propinas en efectivo' : ''}{Number(caja.tarjetasRegalo?.efectivo) > 0 ? ' + tarjetas de regalo vendidas en efectivo' : ''} − reembolsos en efectivo del turno).</p>
             )}
+            {!ciego && Number(caja.tarjetasRegalo?.cantidad) > 0 && <p className="mb-3 rounded-lg border border-fuchsia-500/40 bg-fuchsia-950/20 p-3 text-sm text-gray-300">Tarjetas de regalo vendidas: <strong className="text-white">{caja.tarjetasRegalo!.cantidad}</strong> por {moneda(caja.tarjetasRegalo!.total)}{caja.tarjetasRegalo!.efectivo > 0 && <> · en efectivo {moneda(caja.tarjetasRegalo!.efectivo)}</>}. No son ventas: se registran cuando el cliente las usa.</p>}
             {hayPropinas && (
               <section aria-label="Propinas del turno" className="mb-3 space-y-2 rounded-lg border border-teal-600/40 bg-teal-950/20 p-3 text-sm text-gray-300">
                 {ciego ? <p>Hubo propinas en el turno.</p> : (

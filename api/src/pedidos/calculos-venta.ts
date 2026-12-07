@@ -21,10 +21,13 @@ export function normalizarAbonosIniciales(datos: { pagos?: unknown }, total: num
 // Valida y normaliza el desglose de pago de una venta. Acepta el campo
 // clásico `metodoPago` (pago único) o `pagos: [{metodoPago, monto}]` para
 // pagos mixtos (ej. parte en efectivo, parte por transferencia).
+// TARJETA_REGALO solo se acepta donde se descuenta el saldo de la tarjeta (venta nueva en caja).
 export function normalizarPagos(
   datos: { pagos?: unknown; metodoPago?: unknown },
   total: number,
+  opciones: { tarjetaRegalo?: boolean } = {},
 ): { metodoPago: string; pagos: { metodoPago: string; monto: number }[] } {
+  const validos = opciones.tarjetaRegalo ? [...METODOS_PAGO_VALIDOS, 'TARJETA_REGALO'] : METODOS_PAGO_VALIDOS;
   if (Array.isArray(datos.pagos) && datos.pagos.length > 0) {
     if (datos.pagos.length > 5)
       throw new BadRequestException('Un pago admite máximo 5 medios distintos');
@@ -34,7 +37,7 @@ export function normalizarPagos(
       const p = valor as Record<string, unknown>;
       if (
         typeof p.metodoPago !== 'string' ||
-        !METODOS_PAGO_VALIDOS.includes(p.metodoPago)
+        !validos.includes(p.metodoPago)
       )
         throw new BadRequestException('Medio de pago no válido');
       const monto = Number(p.monto);
@@ -56,7 +59,7 @@ export function normalizarPagos(
   const metodoPago = datos.metodoPago || 'EFECTIVO';
   if (
     typeof metodoPago !== 'string' ||
-    !METODOS_PAGO_VALIDOS.includes(metodoPago)
+    !validos.includes(metodoPago)
   )
     throw new BadRequestException('Medio de pago no válido');
   return { metodoPago, pagos: [{ metodoPago, monto: total }] };

@@ -78,6 +78,7 @@ export class OperacionesVentaService {
       const caja = await this.caja(tx, id, actor);
       const pedido = await tx.pedido.findFirst({ where: { id, sucursal: { empresaId: actor.empresaId } }, include: { detalles: true, cuentaCredito: true, operacionesCaja: true } });
       if (!pedido || pedido.estado === 'ANULADO' || pedido.devueltoTotal) throw new BadRequestException('Esta venta ya fue anulada o devuelta');
+      if (pedido.metodoPago === 'TARJETA_REGALO' || (pedido.metodoPago === 'MIXTO' && (await tx.pagoPedido.findMany({ where: { pedidoId: id } })).some((p) => p.metodoPago === 'TARJETA_REGALO'))) throw new BadRequestException('Una venta pagada con tarjeta de regalo se anula completa para devolver el saldo a la tarjeta');
       const web = await tx.pedidoWeb.findUnique({ where: { pedidoId: id }, select: { id: true } });
       if (web) throw new BadRequestException('Los domicilios requieren conciliación de entrega antes de devolver');
       const previas = pedido.operacionesCaja.filter(o=>o.tipo==='DEVOLUCION').map(o=>o.detalle as any);

@@ -228,6 +228,7 @@ function Mesas() {
         pagos: pago.pagos,
         cambio: pago.cambio,
         ...(pago.propina ? { propina: pago.propina } : {}),
+        ...(pago.tarjetaRegalo ? { tarjetaRegalo: pago.tarjetaRegalo } : {}),
       });
       setCobro(null);
       setSeleccion([]);
@@ -362,7 +363,7 @@ function Mesas() {
 
       {cobro && (
         <ModalCobro titulo={cobro.pagos ? `Mesa ${cuenta?.mesa} · ${cobro.pagos.length} partes iguales` : `Cobrar mesa ${cuenta?.mesa}`} total={cobro.total}
-          {...(cobro.pagos ? { metodoInicial: 'MIXTO', pagosIniciales: cobro.pagos } : {})} procesando={ocupado} onConfirmar={(p) => void cobrar(p)} onCancelar={() => setCobro(null)}
+          {...(cobro.pagos ? { metodoInicial: 'MIXTO', pagosIniciales: cobro.pagos } : {})} procesando={ocupado} onConfirmar={(p) => void cobrar(p)} onCancelar={() => setCobro(null)} permitirTarjetaRegalo
           propina={propinas?.habilitado ? { porcentaje: propinas.porcentaje } : null} />
       )}
     </main>

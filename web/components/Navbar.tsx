@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
-import { ShoppingCart, LayoutDashboard, Package, Boxes, Users, DollarSign, BarChart3, Settings, UtensilsCrossed, BookOpen, Wallet, Truck, CalendarDays } from 'lucide-react';
+import { ShoppingCart, LayoutDashboard, Package, Boxes, Users, DollarSign, BarChart3, Settings, UtensilsCrossed, BookOpen, Wallet, Truck, CalendarDays, Gift } from 'lucide-react';
 import { useTema } from '@/components/ThemeProvider';
 import { irALoginGenerico } from '@/lib/navegacion';
 import { esPerfilMesero } from '@/lib/mesero';
@@ -18,6 +18,7 @@ const ITEMS = [
   { href: '/mesas', label: 'Mesas', icon: UtensilsCrossed },
   { href: '/domicilios', label: 'Domicilios', icon: ShoppingCart },
   { href: '/reservas', label: 'Reservas', icon: CalendarDays },
+  { href: '/tarjetas-regalo', label: 'Tarjetas de regalo', icon: Gift },
   { href: '/mi-tienda', label: 'Mi tienda', icon: Settings },
   { href: '/catalogo', label: 'Catálogo', icon: BookOpen },
   { href: '/fidelizacion', label: 'Puntos', icon: Users },
@@ -56,6 +57,7 @@ const MODULO_POR_RUTA: Record<string, string> = {
   '/pos': 'pos',
   '/domicilios': 'pos',
   '/reservas': 'pos',
+  '/tarjetas-regalo': 'pos',
   '/caja': 'pos',
   '/caja/recaudo': 'pos',
   '/dashboard': 'dashboard',
@@ -146,6 +148,7 @@ export default function Navbar() {
     if (['/mi-tienda','/fidelizacion'].includes(item.href)) return usuario?.rol === 'ADMIN_EMPRESA';
     if (item.href === '/domicilios') return ['ADMIN_EMPRESA','GERENTE','CAJERO','DOMICILIARIO'].includes(usuario?.rol || '');
     if (item.href === '/reservas') return reservasWeb.habilitadas && ['ADMIN_EMPRESA','GERENTE','CAJERO'].includes(usuario?.rol || '');
+    if (item.href === '/tarjetas-regalo') return ['ADMIN_EMPRESA','GERENTE','CAJERO'].includes(usuario?.rol || '');
     if (item.href === '/personal' && usuario?.rol !== 'ADMIN_EMPRESA') return false;
     if (item.href === '/suscripcion') return usuario?.rol === 'ADMIN_EMPRESA';
     if (item.href === '/distribuidor') return usuario?.rol === 'DISTRIBUIDOR' && distribuidoresHabilitado;

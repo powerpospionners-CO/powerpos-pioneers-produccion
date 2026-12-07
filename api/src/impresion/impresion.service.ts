@@ -643,6 +643,12 @@ export class ImpresionService {
             `PROPINAS EFECTIVO: ${Number(resumen.propinas.efectivo).toFixed(0)}\n`,
           ]
         : []),
+      ...(resumen.tarjetasRegalo?.total > 0
+        ? [
+            `TARJETAS REGALO VENDIDAS: ${Number(resumen.tarjetasRegalo.total).toFixed(0)}\n`,
+            `TARJETAS REGALO EFECTIVO: ${Number(resumen.tarjetasRegalo.efectivo).toFixed(0)}\n`,
+          ]
+        : []),
       `EFECTIVO ESPERADO: ${Number(resumen.montoEsperado).toFixed(0)}\n`,
       `EFECTIVO CONTADO: ${Number(resumen.montoFinal).toFixed(0)}\n`,
       `DIFERENCIA: ${Number(resumen.diferencia).toFixed(0)}\n`,

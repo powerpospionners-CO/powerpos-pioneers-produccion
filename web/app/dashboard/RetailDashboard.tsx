@@ -11,7 +11,7 @@ import { moneda } from '@/lib/formato';
 import { useAuthStore } from '@/store/authStore';
 import { guardarCierreCaja, imprimirCierreGuardado } from '@/lib/cierreCaja';
 
-type Caja = { id: number; usuarioId: number; usuario?: { nombre: string }; montoInicial: string; totalEsperado?: number; totalEfectivo?: number; recaudoEfectivoHabilitado?: boolean; baseEfectivoCaja?: number | null };
+type Caja = { id: number; usuarioId: number; usuario?: { nombre: string }; montoInicial: string; totalEsperado?: number; totalEfectivo?: number; recaudoEfectivoHabilitado?: boolean; baseEfectivoCaja?: number | null; tarjetasRegalo?: { efectivo: number } };
 type ConfiguracionRecaudo = { habilitado: boolean; baseEfectivoCaja: number | null };
 type Producto = { id: number; nombre: string; codigoBarras?: string; controlaStock: boolean; stockActual: number; stockMinimo: number };
 type Venta = { id: number; numero: string; total: string; metodoPago: string; creadoEn: string; estado: string; caja?: { estado: string } | null; pagos?: { metodoPago: string; monto: string }[] };
@@ -190,7 +190,7 @@ export default function RetailDashboard() {
             </label>
           )}
           <label className="block text-sm text-gray-400">Dinero contado al cerrar
-            <input type="number" min="0" value={contado} onChange={(e) => setContado(e.target.value)} placeholder={String(caja.recaudoEfectivoHabilitado ? Number(caja.montoInicial) + Number(caja.totalEfectivo || 0) - Number(montoRetirado || 0) : caja.totalEsperado || 0)} className="mt-2 w-full rounded-lg border border-gray-700 bg-gray-800 p-3 text-white" />
+            <input type="number" min="0" value={contado} onChange={(e) => setContado(e.target.value)} placeholder={String(caja.recaudoEfectivoHabilitado ? Number(caja.montoInicial) + Number(caja.totalEfectivo || 0) + Number(caja.tarjetasRegalo?.efectivo || 0) - Number(montoRetirado || 0) : caja.totalEsperado || 0)} className="mt-2 w-full rounded-lg border border-gray-700 bg-gray-800 p-3 text-white" />
           </label>
           <button onClick={cerrarCaja} disabled={ocupado || contado === '' || (caja.recaudoEfectivoHabilitado && (montoRetirado === '' || Number(montoRetirado) > Number(caja.totalEfectivo || 0)))} className="rounded-lg bg-orange-500 px-4 py-2 font-semibold text-white disabled:opacity-50">Cerrar caja</button>
         </div>

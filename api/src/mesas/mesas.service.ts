@@ -398,6 +398,7 @@ export class MesasService {
         pagos: body?.pagos,
         cambio: body?.cambio,
         propina: body?.propina,
+        ...(typeof body?.tarjetaRegalo === 'string' ? { tarjetaRegalo: body.tarjetaRegalo } : {}),
         clienteId: body?.clienteId ?? null,
         claveIdempotencia: `mesa:${createHash('sha256').update(`${id}:${clave}`).digest('hex')}`,
         observacion: `Mesa ${d.mesa}`,
