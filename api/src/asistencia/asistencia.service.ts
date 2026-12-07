@@ -1,11 +1,11 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { motorBase } from '../prisma/mysql-adapter';
 import { jwtSecret } from '../auth/jwt-secret';
 import { descifrar, identidad } from '../personal/personal.reglas';
 import {
-  aInstante, estadoHoy, fechaValida, hhmm, hoyColombia, huellaPin, local, lunes, Marca, REPETICION_MIN_MS, resumir, SESION_MAXIMA_MIN,
+  aInstante, codigoQr, codigoQrValido, estadoHoy, MODOS_QR, ModoQr, VENTANA_QR_MS, fechaValida, hhmm, hoyColombia, huellaPin, local, lunes, Marca, REPETICION_MIN_MS, resumir, SESION_MAXIMA_MIN,
   sumarDias, Turno, validarNombre, validarPin, validarTurno,
 } from './asistencia.reglas';
 
@@ -118,8 +118,57 @@ export class AsistenciaService {
     return () => { recientes.push(ahora); this.fallos.set(k, recientes); };
   }
 
+  private async configQr(a: ActorAsistencia, crear: boolean, tx?: any) {
+    await this.preparar();
+    const db = this.db(tx);
+    let c = await db.asistenciaRegistro.findUnique({ where: { empresaId_sucursalId_tipo_clave: { ...this.scope(a), tipo: 'CONFIG', clave: 'qr' } } });
+    if (!c && crear) {
+      try {
+        c = await db.asistenciaRegistro.create({ data: { id: randomUUID(), ...this.scope(a), tipo: 'CONFIG', clave: 'qr', empleadoId: 'qr', fecha: hoyColombia(), estado: 'ACTIVO', datos: { secreto: randomBytes(32).toString('hex'), modo: 'FIJO' }, usuarioId: a.id } });
+      } catch (e) {
+        if (e?.code !== 'P2002') throw e;
+        c = await db.asistenciaRegistro.findUnique({ where: { empresaId_sucursalId_tipo_clave: { ...this.scope(a), tipo: 'CONFIG', clave: 'qr' } } });
+      }
+    }
+    return c as { id: string; estado: string; datos: { secreto: string; modo: ModoQr } } | null;
+  }
+
+  // Datos para mostrar o imprimir el QR de marcación de la sede.
+  async qr(a: ActorAsistencia, ahora = Date.now()) {
+    this.supervisor(a);
+    const c = (await this.configQr(a, true))!;
+    const modo = c.datos.modo;
+    return { empresaId: a.empresaId, sucursalId: a.sucursalId, modo, activo: c.estado === 'ACTIVO', codigo: codigoQr(c.datos.secreto, modo, ahora), cambiaEn: modo === 'DINAMICO' ? VENTANA_QR_MS - (ahora % VENTANA_QR_MS) : null };
+  }
+
+  async configurarQr(a: ActorAsistencia, body: any) {
+    this.supervisor(a);
+    const c = (await this.configQr(a, true))!;
+    const modo = body?.modo === undefined ? c.datos.modo : body.modo;
+    if (!MODOS_QR.includes(modo)) throw new BadRequestException('Modo de QR no válido');
+    const activo = body?.activo === undefined ? c.estado === 'ACTIVO' : body.activo === true;
+    // Renovar invalida el QR impreso anterior.
+    const secreto = body?.renovar === true ? randomBytes(32).toString('hex') : c.datos.secreto;
+    await this.db().asistenciaRegistro.update({ where: { id: c.id }, data: { estado: activo ? 'ACTIVO' : 'INACTIVO', datos: { secreto, modo, cambiadoPor: a.nombre || a.id, cambiadoEn: new Date().toISOString() } } });
+    return this.qr(a);
+  }
+
+  // Marcación desde el celular del empleado: escanea el QR del local y escribe su PIN, sin iniciar sesión.
+  async marcarConQr(a: ActorAsistencia, body: any, origen: { ip?: string; agente?: string } = {}, ahora = new Date()) {
+    const c = await this.configQr(a, false);
+    if (!c || c.estado !== 'ACTIVO') throw new ForbiddenException('La marcación con QR no está activa en esta sede');
+    if (!codigoQrValido(c.datos.secreto, c.datos.modo, body?.codigo, ahora.getTime()))
+      throw new ForbiddenException(c.datos.modo === 'DINAMICO' ? 'El código ya cambió. Vuelve a escanear el QR de la pantalla.' : 'Este QR ya no es válido. Pide el nuevo al administrador.');
+    return this.marcar({ ...a, id: 0, nombre: 'QR', rol: 'QR' }, body, ahora, { origen: 'QR', ip: (origen.ip || '').slice(0, 64), agente: (origen.agente || '').slice(0, 160) });
+  }
+
+  async estadoQr(a: ActorAsistencia, codigo: unknown) {
+    const c = await this.configQr(a, false);
+    return { activo: !!c && c.estado === 'ACTIVO' && codigoQrValido(c.datos.secreto, c.datos.modo, codigo), modo: c?.datos.modo ?? null };
+  }
+
   // Marca entrada o salida con el PIN de la persona, desde el equipo de la sede.
-  async marcar(a: ActorAsistencia, body: any, ahora = new Date()) {
+  async marcar(a: ActorAsistencia, body: any, ahora = new Date(), via: Record<string, string> = { origen: 'PIN' }) {
     await this.preparar();
     const fallo = this.frenarIntentos(a);
     const pin = typeof body?.pin === 'string' ? body.pin.trim() : '';
@@ -134,7 +183,7 @@ export class AsistenciaService {
       const ultimaHora = ultima ? Math.max(new Date(ultima.inicio).getTime(), ultima.fin ? new Date(ultima.fin).getTime() : 0) : 0;
       if (ultimaHora && ahora.getTime() - ultimaHora < REPETICION_MIN_MS) throw new ConflictException(`${nombre}, ya marcaste hace un momento`);
       const abierta = abiertas[0];
-      const quien = { usuarioId: a.id, usuario: a.nombre || '' };
+      const quien = { usuarioId: a.id, usuario: a.nombre || '', ...via };
       if (abierta && ahora.getTime() - new Date(abierta.inicio).getTime() <= SESION_MAXIMA_MIN * 60000) {
         const n = await tx.asistenciaRegistro.updateMany({ where: { id: abierta.id, estado: 'ABIERTA' }, data: { fin: ahora, estado: 'CERRADA', datos: { ...abierta.datos, salida: quien } } });
         if (!n.count) throw new ConflictException('La marca cambió mientras se registraba. Intenta de nuevo.');
@@ -143,7 +192,7 @@ export class AsistenciaService {
       // Entradas olvidadas (sin salida) quedan para que el administrador las corrija.
       for (const vieja of abiertas) await tx.asistenciaRegistro.update({ where: { id: vieja.id }, data: { estado: 'SIN_SALIDA' } });
       const id = randomUUID();
-      await tx.asistenciaRegistro.create({ data: { id, ...this.scope(a), tipo: 'MARCA', clave: id, empleadoId, fecha: local(ahora).fecha, inicio: ahora, fin: null, estado: 'ABIERTA', datos: { nombre, origen: 'PIN', entrada: quien }, usuarioId: a.id } });
+      await tx.asistenciaRegistro.create({ data: { id, ...this.scope(a), tipo: 'MARCA', clave: id, empleadoId, fecha: local(ahora).fecha, inicio: ahora, fin: null, estado: 'ABIERTA', datos: { nombre, origen: via.origen, entrada: quien }, usuarioId: a.id } });
       const hoy = local(ahora).fecha;
       const turnos = (await tx.asistenciaRegistro.findMany({ where: { ...this.scope(a), tipo: 'TURNO', empleadoId, fecha: { in: [sumarDias(hoy, -1), hoy] }, estado: 'ACTIVO' } })).map(aTurno);
       const turno = turnos.filter((t: Turno) => t.fin.getTime() > ahora.getTime()).sort((x: Turno, y: Turno) => x.inicio.getTime() - y.inicio.getTime())[0];

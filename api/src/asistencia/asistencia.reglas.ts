@@ -163,3 +163,23 @@ export function estadoHoy(turnos: Turno[], marcas: Marca[], ahora = new Date()):
   if (retraso > TOLERANCIA_TARDE_MIN) return { estado: 'TARDE', turno, tarde: retraso };
   return { estado: 'PENDIENTE', turno };
 }
+
+// Código del QR de marcación de la sede. FIJO: se imprime y se pega en el local (se puede renovar).
+// DINAMICO: se muestra en una pantalla del local y cambia cada minuto, así una foto no sirve después.
+export const MODOS_QR = ['FIJO', 'DINAMICO'] as const;
+export type ModoQr = (typeof MODOS_QR)[number];
+export const VENTANA_QR_MS = 60000;
+// Ventanas anteriores que se aceptan, para quien escanea justo cuando cambia el código.
+const VENTANAS_TOLERADAS = 2;
+
+export function codigoQr(secreto: string, modo: ModoQr, ahora = Date.now()) {
+  if (modo === 'FIJO') return createHmac('sha256', secreto).update('fijo').digest('hex').slice(0, 24);
+  return createHmac('sha256', secreto).update(`ventana:${Math.floor(ahora / VENTANA_QR_MS)}`).digest('hex').slice(0, 24);
+}
+
+export function codigoQrValido(secreto: string, modo: ModoQr, codigo: unknown, ahora = Date.now()) {
+  if (typeof codigo !== 'string' || !/^[a-f0-9]{24}$/.test(codigo)) return false;
+  if (modo === 'FIJO') return codigo === codigoQr(secreto, 'FIJO');
+  for (let i = 0; i <= VENTANAS_TOLERADAS; i++) if (codigo === codigoQr(secreto, 'DINAMICO', ahora - i * VENTANA_QR_MS)) return true;
+  return false;
+}

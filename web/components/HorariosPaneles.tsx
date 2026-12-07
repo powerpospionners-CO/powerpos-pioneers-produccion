@@ -1,7 +1,8 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Copy, Download, KeyRound, Plus, Trash2, UserPlus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Download, KeyRound, Maximize, Plus, Printer, QrCode, RefreshCw, Trash2, UserPlus } from 'lucide-react';
+import QRCode from 'qrcode';
 import api from '@/lib/api';
 
 type Persona = { id: string; nombre: string; cargo: string; origen: 'PERSONAL' | 'HORARIOS'; tienePin: boolean };
@@ -225,5 +226,73 @@ export function Personas({ fallar, avisar }: { fallar: (e: any, d: string) => vo
         <button type="button" disabled={(pines[p.id] ?? '').length < 4} onClick={() => void guardarPin(p)} className="rounded-lg bg-orange-500 px-3 py-2 text-xs font-bold disabled:opacity-40">Guardar PIN</button>
         {p.origen === 'HORARIOS' && <button type="button" onClick={() => void retirar(p)} className="rounded-lg border border-gray-600 px-3 py-2 text-xs text-gray-300">Retirar</button>}
       </li>)}</ul>}
+  </section>;
+}
+
+type DatosQr = { empresaId: number; sucursalId: number; modo: 'FIJO' | 'DINAMICO'; activo: boolean; codigo: string; cambiaEn: number | null };
+
+// QR para que cada persona marque desde su celular, sin abrir la sesión de caja.
+export function CodigoQr({ fallar, avisar }: { fallar: (e: any, d: string) => void; avisar: (t: string) => void }) {
+  const [datos, setDatos] = useState<DatosQr | null>(null);
+  const [imagen, setImagen] = useState('');
+  const [grande, setGrande] = useState(false);
+  const cargar = useCallback(() => api.get('/asistencia/qr').then((r) => setDatos(r.data)).catch((e) => fallar(e, 'No se pudo cargar el QR')), [fallar]);
+  useEffect(() => { void cargar(); }, [cargar]);
+  // En modo pantalla el código cambia cada minuto: se vuelve a pedir justo cuando cambia.
+  useEffect(() => {
+    if (!datos?.cambiaEn) return;
+    const t = setTimeout(() => void cargar(), datos.cambiaEn + 500);
+    return () => clearTimeout(t);
+  }, [datos, cargar]);
+  const enlace = datos ? `${window.location.origin}/marcar-qr/${datos.empresaId}/${datos.sucursalId}?c=${datos.codigo}` : '';
+  useEffect(() => { if (enlace) void QRCode.toDataURL(enlace, { width: 720, margin: 1 }).then(setImagen); }, [enlace]);
+
+  const cambiar = async (cuerpo: Record<string, unknown>, texto: string) => {
+    try { const { data } = await api.post('/asistencia/qr', cuerpo); setDatos(data); avisar(texto); } catch (e) { fallar(e, 'No se pudo cambiar el QR'); }
+  };
+  const imprimir = () => {
+    const v = window.open('', '_blank', 'width=600,height=800');
+    if (!v || !imagen) return;
+    v.document.title = 'QR de marcación';
+    const estilo = v.document.createElement('style');
+    estilo.textContent = 'body{font-family:system-ui,sans-serif;text-align:center;padding:24px;color:#000}img{width:80%;max-width:480px}h1{font-size:28px;margin:8px 0}p{font-size:18px;margin:6px 0}';
+    v.document.head.appendChild(estilo);
+    const h = v.document.createElement('h1'); h.textContent = 'Marca tu entrada y salida';
+    const p1 = v.document.createElement('p'); p1.textContent = 'Escanea este código con la cámara de tu celular y escribe tu PIN.';
+    const img = v.document.createElement('img'); img.src = imagen; img.alt = 'Código QR';
+    const p2 = v.document.createElement('p'); p2.textContent = 'Tu PIN es personal: no lo compartas.';
+    v.document.body.append(h, p1, img, p2);
+    img.onload = () => { v.focus(); v.print(); };
+  };
+
+  if (!datos) return <p className="text-sm text-gray-400">Cargando…</p>;
+  return <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+    <div className="space-y-3 rounded-xl border border-gray-800 bg-gray-900 p-4 text-sm text-gray-300">
+      <h2 className="flex items-center gap-2 text-base font-semibold text-white"><QrCode size={18} /> Marcar desde el celular</h2>
+      <p>Cada persona escanea este QR con la cámara de su celular, escribe su PIN y queda marcada. No necesita cuenta ni abrir la sesión de caja.</p>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={datos.activo} onChange={(e) => void cambiar({ activo: e.target.checked }, e.target.checked ? 'Marcación con QR activada.' : 'Marcación con QR desactivada.')} /> Permitir marcar con el QR</label>
+      <div role="radiogroup" aria-label="Tipo de QR" className="grid gap-2 sm:grid-cols-2">
+        {([['FIJO', 'Impreso', 'Lo imprimes y lo pegas en el local. Si alguien le toma foto podría marcar desde afuera: renuévalo si sospechas.'], ['DINAMICO', 'En una pantalla', 'Se muestra en una tablet o TV del local y cambia cada minuto. Una foto deja de servir: es el más seguro.']] as const).map(([m, t, d]) =>
+          <button key={m} type="button" role="radio" aria-checked={datos.modo === m} onClick={() => void cambiar({ modo: m }, `QR ${t.toLowerCase()} activado.`)} className={`rounded-lg border p-3 text-left ${datos.modo === m ? 'border-orange-500 bg-orange-500/10' : 'border-gray-700'}`}>
+            <b className="text-white">{t}</b><span className="mt-1 block text-xs text-gray-400">{d}</span>
+          </button>)}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {datos.modo === 'FIJO' && <button type="button" disabled={!imagen} onClick={imprimir} className="flex items-center gap-2 rounded-lg bg-orange-500 px-3 py-2 font-bold text-white disabled:opacity-40"><Printer size={16} /> Imprimir</button>}
+        {datos.modo === 'DINAMICO' && <button type="button" onClick={() => setGrande(true)} className="flex items-center gap-2 rounded-lg bg-orange-500 px-3 py-2 font-bold text-white"><Maximize size={16} /> Mostrar en pantalla completa</button>}
+        <button type="button" onClick={() => { if (window.confirm('El QR actual dejará de funcionar. ¿Generar uno nuevo?')) void cambiar({ renovar: true }, 'Se generó un QR nuevo; el anterior ya no sirve.'); }} className="flex items-center gap-2 rounded-lg border border-gray-600 px-3 py-2"><RefreshCw size={16} /> Generar uno nuevo</button>
+      </div>
+      <p className="text-xs text-gray-500">Cada marca queda con la hora del servidor, no la del celular. Las personas necesitan PIN (pestaña «Personas y PIN»).</p>
+    </div>
+    <div className={`flex flex-col items-center justify-center rounded-xl bg-white p-4 ${datos.activo ? '' : 'opacity-40'}`}>
+      {imagen && <img src={imagen} alt="QR de marcación" className="w-full max-w-xs" />}
+      <p className="mt-2 text-center text-sm font-semibold text-gray-900">{datos.activo ? 'Escanea para marcar' : 'Marcación con QR desactivada'}</p>
+    </div>
+    {grande && <div role="dialog" aria-modal="true" aria-label="QR en pantalla completa" onClick={() => setGrande(false)} className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-white p-6 text-gray-900">
+      <h2 className="text-3xl font-bold">Marca tu entrada y salida</h2>
+      {imagen && <img src={imagen} alt="QR de marcación" className="h-[70dvh] max-h-[70vw]" />}
+      <p className="text-lg">Escanéalo con tu celular y escribe tu PIN · cambia cada minuto</p>
+      <p className="text-xs text-gray-500">Toca para salir</p>
+    </div>}
   </section>;
 }
