@@ -102,3 +102,9 @@ export function clasificarMenu<T extends { id: number; vendidos: number; utilida
   }
   return { clases: resultado, umbralPopularidad: redondear(umbralPopularidad, 1), utilidadPromedio: redondear(utilidadPromedio, 0) };
 }
+
+// Precio que alcanza el margen objetivo con el costo actual, redondeado hacia arriba a la centena.
+export function precioSugerido(costo: number | null, margenObjetivo: number) {
+  if (costo === null || costo <= 0 || margenObjetivo <= 0 || margenObjetivo >= 100) return null;
+  return Math.ceil(costo / (1 - margenObjetivo / 100) / 100) * 100;
+}

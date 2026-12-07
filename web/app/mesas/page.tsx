@@ -15,6 +15,7 @@ import { esPerfilMesero } from '@/lib/mesero';
 import { sonar, useAvisarNuevos, useAvisoSonoro } from '@/lib/avisoSonoro';
 import { Volume2, VolumeX } from 'lucide-react';
 import DividirCuenta from '@/components/DividirCuenta';
+import ListaEspera, { type EstadoEspera, type GrupoEspera } from '@/components/ListaEspera';
 import { precioHoraFeliz, reglaParaProducto, type ConfigHoraFeliz } from '@/lib/horaFeliz';
 
 type Producto = { id: number; nombre: string; precio: number | string; categoria?: { id: number; nombre: string; parentId?: number | null } | null };
@@ -47,6 +48,7 @@ function Mesas() {
   const [seleccion, setSeleccion] = useState<string[]>([]);
   const [cobro, setCobro] = useState<{ lineas: string[]; total: number; clave: string; pagos?: { metodoPago: string; monto: number }[] } | null>(null);
   const [dividiendo, setDividiendo] = useState(false);
+  const [espera, setEspera] = useState<EstadoEspera | null>(null);
   const [horaFeliz, setHoraFeliz] = useState<ConfigHoraFeliz | null>(null);
   const [propinas, setPropinas] = useState<{ habilitado: boolean; porcentaje: number } | null>(null);
   const [modoPreparacion, setModoPreparacion] = useState('KDS');
@@ -63,6 +65,7 @@ function Mesas() {
     try {
       const { data } = await api.get('/mesas');
       setMesas(data.mesas);
+      setEspera(data.espera ?? null);
       setPuedeCobrar(data.puedeCobrar);
       setSupervisor(data.supervisor);
     } catch (e) {
@@ -168,6 +171,31 @@ function Mesas() {
     const total = pendientes.filter((l) => ids.includes(l.id)).reduce((s, l) => s + l.cantidad * l.precioUnitario, 0);
     setCobro({ lineas: ids, total, clave: generarClaveVenta() });
   };
+  const anotarEspera = async (datos: { nombre: string; personas: number; telefono: string; nota: string }) => {
+    setOcupado(true);
+    try {
+      setEspera((await api.post('/mesas/espera', datos)).data);
+      aviso(`${datos.nombre} quedó en la lista de espera`, 'exito');
+      return true;
+    } catch (e) {
+      aviso(error(e, 'No se pudo anotar el grupo'), 'error');
+      return false;
+    } finally {
+      setOcupado(false);
+    }
+  };
+  const sentarEspera = (id: string, mesa: number) => accion(async () => {
+    const { data } = await api.post(`/mesas/espera/${id}/sentar`, { mesa });
+    setEspera(data.espera);
+    setSeleccion([]);
+    setDividiendo(false);
+    setCuenta(data.cuenta);
+  });
+  const retirarEspera = (g: GrupoEspera) => accion(async () => {
+    if (!(await confirmar(`${g.nombre} saldrá de la lista de espera.`, { titulo: 'Se fue sin mesa', textoConfirmar: 'Quitar de la lista' }))) return;
+    setEspera((await api.post(`/mesas/espera/${g.id}/retirar`)).data);
+  });
+
   const asignar = (lineaId: string, persona: number | null) => cuenta && accion(async () => {
     setCuenta((await api.post(`/mesas/cuentas/${cuenta.id}/asignar`, { asignaciones: { [lineaId]: persona } })).data);
   });
@@ -241,6 +269,7 @@ function Mesas() {
             {supervisor && <button type="button" className={boton} onClick={() => setEditandoPlano(true)}>Configurar mesas</button>}
           </div>
         </div>
+        {mesas.length > 0 && espera && <ListaEspera espera={espera} mesas={mesas} ocupado={ocupado} onAnotar={anotarEspera} onSentar={(id, m) => void sentarEspera(id, m)} onRetirar={(g) => void retirarEspera(g)} />}
         {!mesas.length && <p className="rounded-xl border border-gray-800 p-6 text-gray-400">{supervisor ? 'Todavía no hay mesas. Usa "Configurar mesas" para crearlas.' : 'El administrador todavía no ha configurado las mesas.'}</p>}
         {agruparPorZona(mesas).map(([zona, lista]) => (
           <div key={zona}>

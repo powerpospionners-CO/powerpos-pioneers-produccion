@@ -196,3 +196,32 @@ describe('Dividir la cuenta y hora feliz en mesas', () => {
     await expect(s.asignar(admin, c.id, { [bandeja.id]: 2 })).rejects.toThrow('ya se cobró');
   });
 });
+
+describe('Lista de espera', () => {
+  it('anota grupos, los sienta abriendo la mesa y quita a los que se van', async () => {
+    const { s } = escenario();
+    await s.guardarPlano(admin, { mesas: [{ numero: 1 }, { numero: 2 }] });
+    await expect(s.anotarEspera(admin, { nombre: '', personas: 2 })).rejects.toThrow('nombre');
+    await expect(s.anotarEspera(admin, { nombre: 'Ana', personas: 2, telefono: 'abc' })).rejects.toThrow('Teléfono');
+    await s.anotarEspera(admin, { nombre: 'Familia Ruiz', personas: 5, telefono: '+57 300 123 4567' });
+    const lista: any = await s.anotarEspera(mesero, { nombre: 'Ana', personas: 2 });
+    expect(lista.grupos.map((g: any) => [g.nombre, g.personas])).toEqual([['Familia Ruiz', 5], ['Ana', 2]]);
+    const [ruiz, ana] = lista.grupos;
+    const r: any = await s.sentarEspera(admin, ruiz.id, 2);
+    expect(r.cuenta).toMatchObject({ mesa: 2, personas: 5 });
+    expect(r.espera.grupos.map((g: any) => g.nombre)).toEqual(['Ana']);
+    await expect(s.sentarEspera(admin, ruiz.id, 1)).rejects.toThrow('ya salió');
+    await expect(s.sentarEspera(admin, ana.id, 2)).rejects.toThrow('ya tiene una cuenta abierta');
+    expect((await s.retirarEspera(admin, ana.id)).grupos).toEqual([]);
+    expect((await s.estado(admin)).espera.grupos).toEqual([]);
+  });
+  it('calcula la espera promedio de los grupos sentados', () => {
+    const { esperaPromedio } = jest.requireActual('./mesas.reglas');
+    expect(esperaPromedio([
+      { llegoEn: '2026-12-07T23:00:00Z', sentadoEn: '2026-12-07T23:20:00Z' },
+      { llegoEn: '2026-12-07T23:00:00Z', sentadoEn: '2026-12-07T23:10:00Z' },
+      { llegoEn: '2026-12-07T23:00:00Z' },
+    ])).toBe(15);
+    expect(esperaPromedio([])).toBeNull();
+  });
+});

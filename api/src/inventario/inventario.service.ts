@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { motivoMerma } from './mermas';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificacionesService } from '../notificaciones/notificaciones.service';
 
@@ -100,6 +101,7 @@ export class InventarioService {
     });
 
     if (!ingrediente) throw new NotFoundException('Ingrediente no encontrado');
+    const motivo = motivoMerma(datos.tipo, datos.motivoMerma);
 
     const stockAnterior = Number(ingrediente.stock);
     let cantidadReal = Number(datos.cantidad);
@@ -135,6 +137,7 @@ export class InventarioService {
         stockAnterior,
         stockNuevo,
         descripcion: datos.descripcion || null,
+        motivoMerma: motivo,
       },
     });
 

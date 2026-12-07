@@ -24,4 +24,9 @@ export class CostosController {
   sugerencia(@Request() req: any, @Query() q: any) {
     return this.costos.sugerencia(req.user.empresaId, q.dias, q.cobertura);
   }
+
+  @Get('mermas')
+  mermas(@Request() req: any, @Query() q: any) {
+    return this.costos.mermas(req.user.empresaId, q.desde, q.hasta);
+  }
 }

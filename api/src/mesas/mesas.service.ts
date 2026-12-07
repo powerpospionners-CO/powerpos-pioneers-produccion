@@ -7,7 +7,10 @@ import { esMesero } from '../auth/permisos';
 import { leerHoraFeliz, precioHoraFeliz, reglaParaProducto } from '../pedidos/hora-feliz';
 import {
   DatosCuenta,
+  DatosEspera,
   ESTADOS_RONDA,
+  esperaPromedio,
+  validarEspera,
   EstadoRonda,
   Linea,
   leerPlano,
@@ -101,13 +104,14 @@ export class MesasService {
 
   // ---------- Plano y vista general ----------
   async estado(a: ActorMesa) {
-    const [plano, cuentas] = await Promise.all([this.plano(a), this.abiertas(a)]);
+    const [plano, cuentas, espera] = await Promise.all([this.plano(a), this.abiertas(a), this.espera(a)]);
     const porMesa = new Map(cuentas.map((c) => [c.mesa, c]));
     return {
       mesas: plano.map((m) => {
         const c = porMesa.get(m.numero);
         return { ...m, cuenta: c ? { id: c.id, ...resumenCuenta(c.datos) } : null };
       }),
+      espera,
       puedeCobrar: !esMesero(a.permisosUsuario) && ['ADMIN_EMPRESA', 'GERENTE', 'CAJERO'].includes(a.rol),
       supervisor: SUPERVISOR.includes(a.rol),
     };
@@ -281,6 +285,53 @@ export class MesasService {
       await this.guardar(r, d, {}, tx);
       return this.guardar(otra, destinoDatos, {}, tx);
     });
+  }
+
+  // ---------- Lista de espera ----------
+  async espera(a: ActorMesa) {
+    const inicioDia = new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date())}T00:00:00-05:00`);
+    const [esperando, sentados] = await Promise.all([
+      this.leer(() => this.db.mesaRegistro.findMany({ where: { ...this.sede(a), tipo: 'ESPERA', estado: 'ESPERANDO' }, orderBy: { creadoEn: 'asc' }, take: 200 }), [] as any[]),
+      this.leer(() => this.db.mesaRegistro.findMany({ where: { ...this.sede(a), tipo: 'ESPERA', estado: 'SENTADO', creadoEn: { gte: inicioDia } }, take: 500 }), [] as any[]),
+    ]);
+    return {
+      grupos: esperando.map((r: any) => ({ id: r.id, ...(r.datos as DatosEspera) })),
+      sentadosHoy: sentados.length,
+      promedioMinutos: esperaPromedio(sentados.map((r: any) => r.datos as DatosEspera)),
+    };
+  }
+
+  async anotarEspera(a: ActorMesa, body: unknown) {
+    const base = validarEspera(body);
+    await this.preparar();
+    if ((await this.espera(a)).grupos.length >= 200) throw new BadRequestException('La lista de espera está llena');
+    const id = randomUUID();
+    const datos: DatosEspera = { ...base, llegoEn: ahora(), por: a.nombre || `Usuario ${a.id}` };
+    await this.db.mesaRegistro.create({ data: { id, ...this.sede(a), tipo: 'ESPERA', clave: id, estado: 'ESPERANDO', datos, usuarioId: a.id } });
+    return this.espera(a);
+  }
+
+  private async grupoEsperando(a: ActorMesa, id: string) {
+    const r = await this.leer(() => this.db.mesaRegistro.findFirst({ where: { ...this.sede(a), tipo: 'ESPERA', id: String(id).slice(0, 36) } }), null);
+    if (!r) throw new NotFoundException('Ese grupo no está en la lista');
+    if (r.estado !== 'ESPERANDO') throw new ConflictException('Ese grupo ya salió de la lista');
+    return r;
+  }
+
+  // Abre la cuenta de la mesa con las personas del grupo y lo saca de la lista.
+  async sentarEspera(a: ActorMesa, id: string, mesa: unknown) {
+    const r = await this.grupoEsperando(a, id);
+    const d = r.datos as DatosEspera;
+    const cuenta = await this.abrir(a, mesa, d.personas);
+    const n = await this.db.mesaRegistro.updateMany({ where: { id: r.id, version: r.version }, data: { estado: 'SENTADO', version: r.version + 1, datos: { ...d, sentadoEn: ahora(), mesa: cuenta.mesa } } });
+    if (!n.count) throw new ConflictException('La lista cambió en otro dispositivo. Actualiza e intenta de nuevo.');
+    return { cuenta, espera: await this.espera(a) };
+  }
+
+  async retirarEspera(a: ActorMesa, id: string) {
+    const r = await this.grupoEsperando(a, id);
+    await this.db.mesaRegistro.updateMany({ where: { id: r.id, version: r.version }, data: { estado: 'SE_FUE', version: r.version + 1 } });
+    return this.espera(a);
   }
 
   // ---------- Dividir la cuenta ----------

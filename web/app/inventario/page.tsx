@@ -18,6 +18,7 @@ function RestauranteInventario() {
   const [historialModal, setHistorialModal] = useState<any>(null);
   const [historial, setHistorial] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [motivoMerma, setMotivoMerma] = useState('');
   const [form, setForm] = useState({
     tipo: 'ENTRADA',
     cantidad: '',
@@ -84,7 +85,9 @@ function RestauranteInventario() {
         cantidad: Number(form.cantidad),
         descripcion: form.descripcion,
         enUnidadCompra: form.enUnidadCompra,
+        ...(form.tipo === 'SALIDA' && motivoMerma ? { motivoMerma } : {}),
       });
+      setMotivoMerma('');
       setModal(null);
       setForm({ tipo: 'ENTRADA', cantidad: '', descripcion: '', enUnidadCompra: false });
       cargarDatos();
@@ -348,7 +351,7 @@ function RestauranteInventario() {
                             className="flex items-center gap-1 bg-green-500/10 hover:bg-green-500/20 text-green-400 text-xs px-2 py-1 rounded-lg transition-colors">
                             <Plus size={12} />Entrada
                           </button>
-                          <button onClick={() => { setModal(ing); setForm({ tipo: 'SALIDA', cantidad: '', descripcion: '', enUnidadCompra: false }); }}
+                          <button onClick={() => { setModal(ing); setMotivoMerma(''); setForm({ tipo: 'SALIDA', cantidad: '', descripcion: '', enUnidadCompra: false }); }}
                             className="flex items-center gap-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs px-2 py-1 rounded-lg transition-colors">
                             <Minus size={12} />Salida
                           </button>
@@ -425,6 +428,22 @@ function RestauranteInventario() {
                     className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-orange-500"
                   />
                 </div>
+                {form.tipo === 'SALIDA' && (
+                  <div>
+                    <label className="block text-sm text-gray-400 mb-1">¿Es una merma?</label>
+                    <select value={motivoMerma} onChange={(e) => setMotivoMerma(e.target.value)}
+                      className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-orange-500">
+                      <option value="">No, es una salida normal</option>
+                      <option value="VENCIDO">Merma: vencido</option>
+                      <option value="DANADO">Merma: dañado</option>
+                      <option value="ERROR_PREPARACION">Merma: error de preparación</option>
+                      <option value="CONSUMO_PROPIO">Merma: consumo del personal</option>
+                      <option value="DONADO">Merma: donado</option>
+                      <option value="OTRO">Merma: otro motivo</option>
+                    </select>
+                    {motivoMerma && <p className="mt-1 text-xs text-gray-500">Se verá en Costos → Vencimientos y mermas, con su costo.</p>}
+                  </div>
+                )}
                 <div>
                   <label className="block text-sm text-gray-400 mb-1">Descripción</label>
                   <input
