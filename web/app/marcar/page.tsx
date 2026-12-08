@@ -34,6 +34,7 @@ export default function MarcarPage() {
     setOcupado(true); setError(''); setResultado(null);
     try {
       const { data } = await api.post('/asistencia/marcar', { pin: valor });
+      if (data?.ok === false) throw { response: { data: { message: data.mensaje } } };
       setResultado(data);
       reiniciar(6000);
     } catch (e: any) {

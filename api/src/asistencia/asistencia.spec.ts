@@ -220,3 +220,14 @@ describe('Personal frente a las ventas', () => {
     await expect(s.productividad(cajero, '2026-12-07', '2026-12-07')).rejects.toThrow();
   });
 });
+
+describe('Respuesta de marcación sin errores en la consola', () => {
+  it('un PIN incorrecto llega como { ok: false } y los fallos inesperados siguen siendo error', async () => {
+    const { resultadoMarca } = await import('./asistencia.controller');
+    const { BadRequestException, HttpException } = await import('@nestjs/common');
+    expect(await resultadoMarca(async () => { throw new BadRequestException('PIN incorrecto'); })).toEqual({ ok: false, mensaje: 'PIN incorrecto' });
+    expect(await resultadoMarca(async () => { throw new HttpException('Demasiados PIN incorrectos', 429); })).toEqual({ ok: false, mensaje: 'Demasiados PIN incorrectos' });
+    expect(await resultadoMarca(async () => ({ tipo: 'ENTRADA' }))).toEqual({ tipo: 'ENTRADA' });
+    await expect(resultadoMarca(async () => { throw new Error('base caída'); })).rejects.toThrow('base caída');
+  });
+});

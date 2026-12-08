@@ -195,7 +195,7 @@ export default function ReportesPage() {
               <p className="text-gray-500 text-sm text-center py-8">Sin productos registrados</p>
             ) : (
               <>
-                <ResponsiveContainer width="100%" height={Math.max(200, rentabilidad.length * 40)}>
+                <ResponsiveContainer initialDimension={{ width: 1, height: 1 }} width="100%" height={Math.max(200, rentabilidad.length * 40)}>
                   <BarChart data={rentabilidad} layout="vertical" margin={{ left: 20 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke={grafico.grid} horizontal={false} />
                     <XAxis type="number" stroke={grafico.eje} fontSize={12} unit="%" />
