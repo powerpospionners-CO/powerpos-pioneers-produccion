@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
-import { ShoppingCart, LayoutDashboard, Package, Boxes, Users, DollarSign, BarChart3, Settings, UtensilsCrossed, BookOpen, Wallet, Truck, CalendarDays, Gift, CalendarClock, Clock, ClipboardList } from 'lucide-react';
+import { ShoppingCart, LayoutDashboard, Package, Boxes, Users, DollarSign, BarChart3, Settings, UtensilsCrossed, BookOpen, Wallet, Truck, CalendarDays, Gift, CalendarClock, Clock, ClipboardList, ChefHat } from 'lucide-react';
 import { useTema } from '@/components/ThemeProvider';
 import { irALoginGenerico } from '@/lib/navegacion';
 import { esPerfilMesero } from '@/lib/mesero';
@@ -32,6 +32,7 @@ const ITEMS = [
   { href: '/auditoria', label: 'Auditoría', icon: BookOpen },
   { href: '/inventario', label: 'Inventario', icon: Boxes },
   { href: '/conteo-inventario', label: 'Contar inventario', icon: ClipboardList },
+  { href: '/recetas', label: 'Recetas', icon: ChefHat },
   { href: '/costos', label: 'Costos', icon: BarChart3 },
   { href: '/clientes', label: 'Clientes', icon: Users },
   { href: '/personal', label: 'Personal y pagos', icon: Users },
@@ -64,6 +65,7 @@ const MODULO_POR_RUTA: Record<string, string> = {
   '/marcar': 'pos',
   '/horarios': 'pos',
   '/conteo-inventario': 'inventario',
+  '/recetas': 'cocina',
   '/caja': 'pos',
   '/caja/recaudo': 'pos',
   '/dashboard': 'dashboard',
@@ -157,6 +159,7 @@ export default function Navbar() {
     if (item.href === '/marcar') return ['ADMIN_EMPRESA','GERENTE','CAJERO'].includes(usuario?.rol || '');
     if (item.href === '/horarios') return esAdminOGerente;
     if (item.href === '/conteo-inventario' && usuario?.rol === 'CAJERO') return true;
+    if (item.href === '/recetas' && !esRestaurante) return false;
     if (item.href === '/tarjetas-regalo') return ['ADMIN_EMPRESA','GERENTE','CAJERO'].includes(usuario?.rol || '');
     if (item.href === '/personal' && usuario?.rol !== 'ADMIN_EMPRESA') return false;
     if (item.href === '/suscripcion') return usuario?.rol === 'ADMIN_EMPRESA';

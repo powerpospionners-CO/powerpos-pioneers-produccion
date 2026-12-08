@@ -11,7 +11,7 @@ type Item = { href: string; label: string; icon: LucideIcon };
 const GRUPOS = [
   { nombre: 'Inicio', icon: ShoppingBag, rutas: ['/inicio'] },
   { nombre: 'Ventas', icon: ShoppingBag, rutas: ['/pos', '/mesas', '/domicilios', '/reservas', '/tarjetas-regalo', '/caja', '/caja/recaudo', '/consumo-empleados', '/distribuidor'] },
-  { nombre: 'Inventario', icon: Boxes, rutas: ['/productos', '/codigos-barras', '/inventario', '/conteo-inventario', '/costos', '/compras'] },
+  { nombre: 'Inventario', icon: Boxes, rutas: ['/productos', '/codigos-barras', '/inventario', '/conteo-inventario', '/recetas', '/costos', '/compras'] },
   { nombre: 'Clientes', icon: Users, rutas: ['/clientes', '/fidelizacion', '/distribuidores'] },
   { nombre: 'Mi tienda', icon: Store, rutas: ['/mi-tienda', '/catalogo'] },
   { nombre: 'Finanzas', icon: Wallet, rutas: ['/financiero', '/creditos', '/contabilidad', '/gastos', '/administracion'] },
