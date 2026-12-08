@@ -5,6 +5,7 @@ import { Copy, Mail, Printer, Truck } from 'lucide-react';
 import api from '@/lib/api';
 import { moneda } from '@/lib/formato';
 import { Aviso, Tarjeta, ui } from '@/components/ui/Panel';
+import { useDialogo } from '@/components/DialogoConfirmar';
 
 export type Proveedor = { id: number; nombre: string; email: string | null; telefono: string | null };
 export type ItemCompra = { tipo: 'INGREDIENTE' | 'PRODUCTO'; id: number; nombre: string; unidad: string; sugerido: number; enUnidadCompra: number | null; unidadCompra: string | null; costoEstimado: number; proveedorId: number | null };
@@ -28,6 +29,7 @@ export function SelectorProveedor({ item, proveedores, onCambio }: { item: ItemC
 
 // Pedidos agrupados por proveedor habitual, listos para imprimir, copiar o enviar por correo.
 export default function PedidosProveedor({ items, proveedores }: { items: ItemCompra[]; proveedores: Proveedor[] }) {
+  const { confirmar, pedirMotivo, dialogo } = useDialogo();
   const grupos = useMemo(() => {
     const m = new Map<number | null, ItemCompra[]>();
     for (const x of items.filter((i) => i.sugerido > 0)) m.set(x.proveedorId, [...(m.get(x.proveedorId) ?? []), x]);
@@ -63,7 +65,7 @@ export default function PedidosProveedor({ items, proveedores }: { items: ItemCo
   };
 
   const enviar = async (p: Proveedor, lista: ItemCompra[], nota: string) => {
-    if (!window.confirm(`¿Enviar este pedido por correo a ${p.nombre} (${p.email})?`)) return;
+    if (!(await confirmar(`¿Enviar este pedido por correo a ${p.nombre} (${p.email})?`, { aceptar: 'Enviar' }))) return;
     setEnviando(p.id);
     try {
       const { data } = await api.post('/costos/pedido-proveedor', { proveedorId: p.id, nota, items: lista.map((x) => ({ nombre: x.nombre, ...cantidadPedido(x) })) });
@@ -72,7 +74,7 @@ export default function PedidosProveedor({ items, proveedores }: { items: ItemCo
     finally { setEnviando(null); }
   };
 
-  return <Tarjeta titulo="Pedidos por proveedor">
+  return <Tarjeta titulo="Pedidos por proveedor">{dialogo}
     <p className="mb-3 text-xs text-gray-500">Asigna el proveedor habitual de cada producto en la tabla de arriba y aquí se arma un pedido por proveedor. Los proveedores se crean en Administración › Proveedores.</p>
     {estado && <div className="mb-3"><Aviso tipo={estado.tipo}>{estado.texto}</Aviso></div>}
     <div className="grid gap-4 lg:grid-cols-2">

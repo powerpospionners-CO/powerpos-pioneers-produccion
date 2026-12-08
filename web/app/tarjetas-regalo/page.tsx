@@ -1,15 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Gift, Printer, Search } from 'lucide-react';
+import { Gift, Lock, Printer, ScanLine, Search, Unlock } from 'lucide-react';
 import api from '@/lib/api';
 import AuthGuard from '@/components/AuthGuard';
 import Navbar from '@/components/Navbar';
 import { useAuthStore } from '@/store/authStore';
 import { moneda } from '@/lib/formato';
 import { generarClaveVenta } from '@/lib/colaOfflineVentas';
+import LotesTarjetas from '@/components/LotesTarjetas';
+import { useDialogo } from '@/components/DialogoConfirmar';
 
-type Tarjeta = { codigo: string; saldo: number; saldoInicial: number; estado: string; vence: string | null; vencida: boolean; para: string; de: string; mensaje: string; emitidaEn: string; emitidaPor: string };
+type Tarjeta = { codigo: string; saldo: number; saldoInicial: number; estado: string; vence: string | null; vencida: boolean; para: string; de: string; mensaje: string; emitidaEn: string | null; emitidaPor: string; lote?: string | null; valorFijo?: number | null };
 type Listado = { tarjetas: Tarjeta[]; saldoPendiente: number; vendidas: number };
 
 const MEDIOS = [['EFECTIVO', 'Efectivo'], ['TARJETA', 'Tarjeta'], ['TRANSFERENCIA', 'Transferencia'], ['NEQUI', 'Nequi'], ['DAVIPLATA', 'Daviplata']] as const;
@@ -17,7 +19,7 @@ const VALORES = [20000, 50000, 100000, 200000];
 const campo = 'w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-white focus:border-orange-500 focus:outline-none';
 const fecha = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const mensajeError = (e: any, def: string) => { const m = e?.response?.data?.message; return Array.isArray(m) ? m.join('. ') : m || def; };
-const estadoTexto = (t: Tarjeta) => (t.estado === 'ANULADA' ? 'Anulada' : t.vencida ? 'Vencida' : t.saldo <= 0 ? 'Agotada' : t.saldo < t.saldoInicial ? 'En uso' : 'Sin usar');
+const estadoTexto = (t: Tarjeta) => (t.estado === 'SIN_ACTIVAR' ? 'Sin activar' : t.estado === 'BLOQUEADA' ? 'Bloqueada' : t.estado === 'ANULADA' ? 'Anulada' : t.vencida ? 'Vencida' : t.saldo <= 0 ? 'Agotada' : t.saldo < t.saldoInicial ? 'En uso' : 'Sin usar');
 
 function Comprobante({ t, empresa }: { t: Tarjeta; empresa: string }) {
   return <div id="comprobante-tarjeta" className="rounded-2xl border-2 border-dashed border-fuchsia-400/60 bg-gray-950 p-5 text-center">
@@ -33,6 +35,7 @@ function Comprobante({ t, empresa }: { t: Tarjeta; empresa: string }) {
 }
 
 export default function TarjetasRegaloPage() {
+  const { confirmar, pedirMotivo, dialogo } = useDialogo();
   const { usuario } = useAuthStore();
   const supervisor = usuario?.rol === 'ADMIN_EMPRESA' || usuario?.rol === 'GERENTE';
   const [datos, setDatos] = useState<Listado | null>(null);
@@ -44,17 +47,39 @@ export default function TarjetasRegaloPage() {
   const [emitida, setEmitida] = useState<Tarjeta | null>(null);
   const [buscar, setBuscar] = useState('');
   const [consultada, setConsultada] = useState<Tarjeta | null>(null);
+  // Tarjeta impresa de un lote: se escanea y se activa con el valor que paga el cliente.
+  const [modo, setModo] = useState<'impresa' | 'codigo'>('impresa');
+  const [escaneada, setEscaneada] = useState('');
+  const [impresa, setImpresa] = useState<Tarjeta | null>(null);
+  const [errorImpresa, setErrorImpresa] = useState('');
 
   const cargar = useCallback(() => api.get('/tarjetas-regalo').then((r) => setDatos(r.data)).catch((e) => setError(mensajeError(e, 'No se pudieron cargar las tarjetas'))), []);
   useEffect(() => { void cargar(); }, [cargar]);
 
+  const limpio = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const leerImpresa = async (valor: string) => {
+    setImpresa(null); setErrorImpresa('');
+    if (limpio(valor).length !== 8) return;
+    try {
+      const { data } = await api.get(`/tarjetas-regalo/${limpio(valor)}`);
+      setImpresa(data);
+      if (data.estado === 'ACTIVA') setErrorImpresa(`Ya está activa, con saldo de ${moneda(data.saldo)}.`);
+      else if (data.estado === 'BLOQUEADA') setErrorImpresa('Está bloqueada (reportada como perdida o robada).');
+      else if (data.estado !== 'SIN_ACTIVAR') setErrorImpresa('Esta tarjeta no se puede activar.');
+      else if (data.valorFijo) setForm((f) => ({ ...f, monto: String(data.valorFijo) }));
+    } catch (err) { setErrorImpresa(mensajeError(err, 'No se encontró la tarjeta')); }
+  };
+  const impresaLista = modo === 'codigo' || impresa?.estado === 'SIN_ACTIVAR';
+
   const vender = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (ocupado) return;
+    if (ocupado || !impresaLista) return;
     setOcupado(true); setError(''); setAviso('');
     try {
-      const { data } = await api.post('/tarjetas-regalo', { ...form, monto: Number(form.monto), claveIdempotencia: clave });
+      const cuerpo = { ...form, monto: Number(form.monto), claveIdempotencia: clave };
+      const { data } = modo === 'impresa' && impresa ? await api.post(`/tarjetas-regalo/${impresa.codigo}/activar`, cuerpo) : await api.post('/tarjetas-regalo', cuerpo);
       setEmitida(data);
+      setEscaneada(''); setImpresa(null);
       setClave(generarClaveVenta());
       setForm({ monto: '50000', metodoPago: 'EFECTIVO', para: '', de: '', mensaje: '' });
       if (form.metodoPago === 'EFECTIVO') void api.post('/impresion/abrir-cajon').catch(() => undefined);
@@ -71,11 +96,28 @@ export default function TarjetasRegaloPage() {
   };
 
   const anular = async (t: Tarjeta) => {
-    const motivo = window.prompt(`Anular la tarjeta ${t.codigo} y devolver ${moneda(t.saldo)} al cliente. Motivo:`);
+    const motivo = await pedirMotivo(`Anular la tarjeta ${t.codigo} y devolver ${moneda(t.saldo)} al cliente.`, { titulo: 'Anular tarjeta', aceptar: 'Anular', peligro: true });
     if (motivo === null) return;
     setOcupado(true); setError(''); setAviso('');
-    try { await api.post(`/tarjetas-regalo/${t.codigo}/anular`, { motivo }); setAviso(`Tarjeta ${t.codigo} anulada. Devuelve ${moneda(t.saldo)} al cliente.`); setConsultada(null); void cargar(); }
+    try { const { data } = await api.post(`/tarjetas-regalo/${t.codigo}/anular`, { motivo }); setAviso(`Tarjeta ${t.codigo} anulada. Devuelve ${moneda(t.saldo)} al cliente.${data?.estado === 'SIN_ACTIVAR' ? ' La tarjeta física quedó en blanco y se puede volver a vender.' : ''}`); setConsultada(null); void cargar(); }
     catch (err) { setError(mensajeError(err, 'No se pudo anular la tarjeta')); }
+    finally { setOcupado(false); }
+  };
+
+  const bloquear = async (t: Tarjeta) => {
+    const motivo = await pedirMotivo(`Bloquear la tarjeta ${t.codigo} (perdida o robada). No se podrá usar ni activar hasta desbloquearla.`, { titulo: 'Bloquear tarjeta', aceptar: 'Bloquear', peligro: true });
+    if (motivo === null) return;
+    setOcupado(true); setError(''); setAviso('');
+    try { const { data } = await api.post(`/tarjetas-regalo/${t.codigo}/bloquear`, { motivo }); setConsultada(data); setAviso(`Tarjeta ${t.codigo} bloqueada.`); void cargar(); }
+    catch (err) { setError(mensajeError(err, 'No se pudo bloquear la tarjeta')); }
+    finally { setOcupado(false); }
+  };
+
+  const desbloquear = async (t: Tarjeta) => {
+    if (!(await confirmar(`¿Desbloquear la tarjeta ${t.codigo}?`, { aceptar: 'Desbloquear' }))) return;
+    setOcupado(true); setError(''); setAviso('');
+    try { const { data } = await api.post(`/tarjetas-regalo/${t.codigo}/desbloquear`); setConsultada(data); setAviso(`Tarjeta ${t.codigo} desbloqueada.`); void cargar(); }
+    catch (err) { setError(mensajeError(err, 'No se pudo desbloquear la tarjeta')); }
     finally { setOcupado(false); }
   };
 
@@ -97,7 +139,7 @@ export default function TarjetasRegaloPage() {
     v.focus(); v.print();
   };
 
-  return <AuthGuard>
+  return <AuthGuard>{dialogo}
     <Navbar />
     <main className="mx-auto max-w-6xl space-y-5 p-4 text-white">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -117,11 +159,24 @@ export default function TarjetasRegaloPage() {
       <div className="grid gap-5 lg:grid-cols-2">
         <form onSubmit={vender} className="space-y-3 rounded-2xl border border-gray-800 bg-gray-900 p-4">
           <h2 className="font-semibold">Vender una tarjeta</h2>
+          <div role="radiogroup" aria-label="Tipo de tarjeta" className="grid grid-cols-2 gap-1 rounded-xl bg-gray-950 p-1 text-sm">
+            {([['impresa', 'Tarjeta impresa'], ['codigo', 'Generar código']] as const).map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={modo === v} onClick={() => { setModo(v); setImpresa(null); setErrorImpresa(''); setEscaneada(''); }} className={`rounded-lg py-2 font-semibold ${modo === v ? 'bg-fuchsia-600 text-white' : 'text-gray-300'}`}>{l}</button>)}
+          </div>
+          {modo === 'impresa' && <div className="space-y-2">
+            <label className="block text-sm text-gray-300"><span className="flex items-center gap-1"><ScanLine size={15} /> Escanea o escribe el código de la tarjeta</span>
+              <input aria-label="Código de la tarjeta impresa" placeholder="XXXX-XXXX" maxLength={12} value={escaneada}
+                onChange={(e) => { const v = e.target.value.toUpperCase(); setEscaneada(v); setImpresa(null); setErrorImpresa(''); if (limpio(v).length === 8) void leerImpresa(v); }}
+                onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
+                className={`${campo} mt-1 font-mono tracking-widest`} />
+            </label>
+            {impresa && !errorImpresa && <p className="text-sm text-emerald-300">Tarjeta {impresa.codigo} en blanco{impresa.valorFijo ? `, valor impreso ${moneda(impresa.valorFijo)}` : ', valor libre'}. Lista para activar.</p>}
+            {errorImpresa && <p className="text-sm font-semibold text-red-300">{errorImpresa}</p>}
+          </div>}
           <div className="flex flex-wrap gap-2">
-            {VALORES.map((v) => <button key={v} type="button" aria-pressed={Number(form.monto) === v} onClick={() => setForm({ ...form, monto: String(v) })} className={`rounded-lg border px-3 py-2 text-sm font-semibold ${Number(form.monto) === v ? 'border-fuchsia-400 bg-fuchsia-500/15 text-fuchsia-200' : 'border-gray-700 text-gray-200'}`}>{moneda(v)}</button>)}
+            {VALORES.map((v) => <button key={v} type="button" disabled={modo === 'impresa' && !!impresa?.valorFijo} aria-pressed={Number(form.monto) === v} onClick={() => setForm({ ...form, monto: String(v) })} className={`rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-40 ${Number(form.monto) === v ? 'border-fuchsia-400 bg-fuchsia-500/15 text-fuchsia-200' : 'border-gray-700 text-gray-200'}`}>{moneda(v)}</button>)}
           </div>
           <label className="block text-sm text-gray-300">Valor
-            <input aria-label="Valor de la tarjeta" type="number" min={5000} max={2000000} step={1000} required value={form.monto} onChange={(e) => setForm({ ...form, monto: e.target.value })} className={`${campo} mt-1`} />
+            <input aria-label="Valor de la tarjeta" type="number" min={5000} max={2000000} step={1000} required readOnly={modo === 'impresa' && !!impresa?.valorFijo} value={form.monto} onChange={(e) => setForm({ ...form, monto: e.target.value })} className={`${campo} mt-1`} />
           </label>
           <label className="block text-sm text-gray-300">El cliente paga con
             <select aria-label="Medio de pago de la tarjeta" value={form.metodoPago} onChange={(e) => setForm({ ...form, metodoPago: e.target.value })} className={`${campo} mt-1`}>
@@ -133,13 +188,13 @@ export default function TarjetasRegaloPage() {
             <input aria-label="De (opcional)" placeholder="De (opcional)" maxLength={60} value={form.de} onChange={(e) => setForm({ ...form, de: e.target.value })} className={campo} />
           </div>
           <input aria-label="Mensaje (opcional)" placeholder="Mensaje (opcional)" maxLength={160} value={form.mensaje} onChange={(e) => setForm({ ...form, mensaje: e.target.value })} className={campo} />
-          <button type="submit" disabled={ocupado || !(Number(form.monto) >= 5000)} className="w-full rounded-xl bg-fuchsia-600 py-3 font-bold text-white disabled:opacity-40">{ocupado ? 'Procesando…' : `Cobrar ${moneda(Number(form.monto) || 0)} y generar código`}</button>
+          <button type="submit" disabled={ocupado || !impresaLista || !(Number(form.monto) >= 5000)} className="w-full rounded-xl bg-fuchsia-600 py-3 font-bold text-white disabled:opacity-40">{ocupado ? 'Procesando…' : `Cobrar ${moneda(Number(form.monto) || 0)} y ${modo === 'impresa' ? 'activar la tarjeta' : 'generar código'}`}</button>
           <p className="text-xs text-gray-500">Necesitas tu caja abierta. La tarjeta vale un año y solo se usa en esta sede.</p>
         </form>
 
         <section className="space-y-3">
           {emitida ? <div className="space-y-3 rounded-2xl border border-fuchsia-500/40 bg-gray-900 p-4">
-            <h2 className="font-semibold text-fuchsia-200">Tarjeta lista: entrégale el código al cliente</h2>
+            <h2 className="font-semibold text-fuchsia-200">{emitida.lote ? 'Tarjeta activada: entrégale la tarjeta al cliente' : 'Tarjeta lista: entrégale el código al cliente'}</h2>
             <Comprobante t={emitida} empresa={usuario?.empresa || ''} />
             <div className="flex gap-2">
               <button type="button" onClick={imprimir} className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-gray-600 py-2 text-sm"><Printer size={16} /> Imprimir</button>
@@ -154,7 +209,11 @@ export default function TarjetasRegaloPage() {
             {consultada && <div className="rounded-xl bg-gray-950 p-3 text-sm">
               <p className="font-mono text-lg font-bold">{consultada.codigo} · <span className="text-fuchsia-300">{moneda(consultada.saldo)}</span></p>
               <p className="text-gray-400">{estadoTexto(consultada)} · de {moneda(consultada.saldoInicial)} · vence {fecha(consultada.vence)}</p>
-              {supervisor && consultada.estado === 'ACTIVA' && consultada.saldo === consultada.saldoInicial && <button type="button" disabled={ocupado} onClick={() => void anular(consultada)} className="mt-2 rounded-lg border border-red-500/50 px-3 py-1 text-xs text-red-200">Anular y devolver el dinero</button>}
+              {supervisor && <div className="mt-2 flex flex-wrap gap-2">
+                {consultada.estado === 'ACTIVA' && consultada.saldo === consultada.saldoInicial && <button type="button" disabled={ocupado} onClick={() => void anular(consultada)} className="rounded-lg border border-red-500/50 px-3 py-1 text-xs text-red-200">Anular y devolver el dinero</button>}
+                {(consultada.estado === 'ACTIVA' || consultada.estado === 'SIN_ACTIVAR') && <button type="button" disabled={ocupado} onClick={() => void bloquear(consultada)} className="flex items-center gap-1 rounded-lg border border-amber-500/50 px-3 py-1 text-xs text-amber-200"><Lock size={12} /> Bloquear (perdida o robada)</button>}
+                {consultada.estado === 'BLOQUEADA' && <button type="button" disabled={ocupado} onClick={() => void desbloquear(consultada)} className="flex items-center gap-1 rounded-lg border border-emerald-500/50 px-3 py-1 text-xs text-emerald-200"><Unlock size={12} /> Desbloquear</button>}
+              </div>}
             </div>}
           </form>}
         </section>
@@ -171,13 +230,15 @@ export default function TarjetasRegaloPage() {
                 <td>{t.para || '—'}</td>
                 <td className="text-right tabular-nums">{moneda(t.saldoInicial)}</td>
                 <td className="text-right font-semibold tabular-nums">{moneda(t.saldo)}</td>
-                <td className={t.estado === 'ANULADA' || t.vencida ? 'text-red-300' : t.saldo <= 0 ? 'text-gray-500' : 'text-emerald-300'}>{estadoTexto(t)}</td>
+                <td className={t.estado === 'ANULADA' || t.estado === 'BLOQUEADA' || t.vencida ? 'text-red-300' : t.saldo <= 0 ? 'text-gray-500' : 'text-emerald-300'}>{estadoTexto(t)}</td>
                 <td>{fecha(t.vence)}</td>
                 <td className="text-gray-400">{fecha(t.emitidaEn)}{t.emitidaPor ? ` · ${t.emitidaPor}` : ''}</td>
               </tr>)}
             </tbody>
           </table></div>}
       </section>
+
+      {supervisor && <LotesTarjetas empresa={usuario?.empresa || ''} />}
     </main>
   </AuthGuard>;
 }
