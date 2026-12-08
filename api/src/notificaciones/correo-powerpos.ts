@@ -228,6 +228,17 @@ export function correoCampana(datos: { empresa: string; asunto: string; mensaje:
   });
 }
 
+export function correoPedidoProveedor(datos: { empresa: string; sede: string; direccion: string; telefono: string; proveedor: string; lineas: string[]; nota: string }): CorreoPowerpos {
+  return plantilla({
+    estilo: 'positivo',
+    titulo: `Pedido de ${datos.empresa}`,
+    introduccion: `Hola, ${datos.proveedor}. ${datos.empresa} te hace el siguiente pedido:`,
+    mensaje: [...datos.lineas, ...(datos.nota ? ['', `Nota: ${datos.nota}`] : [])].join('\n'),
+    contexto: [['Cliente', datos.empresa], ...(datos.sede ? [['Sede', datos.sede] as [string, string]] : []), ...(datos.direccion ? [['Dirección', datos.direccion] as [string, string]] : []), ...(datos.telefono ? [['Teléfono', datos.telefono] as [string, string]] : [])],
+    pie: `Para confirmar el pedido, la entrega o el precio, comunícate directamente con ${datos.empresa}. Este correo lo envió PowerPOS a nombre de ese cliente.`,
+  });
+}
+
 export function correoAvisoCliente(empresa: string, titulo: string, mensaje: string): CorreoPowerpos {
   return plantilla({
     estilo: 'positivo',
@@ -294,9 +305,12 @@ export function correoResumenDiario(datos: {
   fecha: string;
   alcance?: string;
   totales: { ventas: number; cantidad: number; ticketPromedio: number; variacion: number | null; cajasAbiertas: number };
-  sedes: Array<{ nombre: string; ok: boolean; ventas?: number; cantidad?: number; semanaAnterior?: { variacion: number | null } }>;
+  sedes: Array<{ nombre: string; ok: boolean; ventas?: number; cantidad?: number; semanaAnterior?: { variacion: number | null }; extra?: { masVendidos: { nombre: string; cantidad: number }[] } | null; meta?: { avance: number | null; estado: string } | null }>;
   alertas: Array<{ sede: string; texto: string }>;
 }): CorreoPowerpos {
+  const varias = datos.sedes.length > 1;
+  const top = datos.sedes.flatMap((s) => (s.ok && s.extra?.masVendidos.length ? [`${varias ? `${s.nombre}: ` : ''}${s.extra.masVendidos.map((p) => `${p.nombre} (${p.cantidad})`).join(', ')}`] : []));
+  const metas = datos.sedes.flatMap((s) => (s.ok && s.meta?.avance != null ? [`${varias ? `${s.nombre}: ` : ''}${s.meta.avance}% de la meta del mes${s.meta.estado === 'CUMPLIDA' ? ' · ¡cumplida!' : s.meta.estado === 'EN_CAMINO' ? ' · vas en camino' : s.meta.estado === 'CERCA' ? ' · cerca de lograrla' : ' · en riesgo'}`] : []));
   const dia = new Date(`${datos.fecha}T12:00:00-05:00`).toLocaleDateString('es-CO', {
     timeZone: 'America/Bogota', weekday: 'long', day: 'numeric', month: 'long',
   });
@@ -304,9 +318,11 @@ export function correoResumenDiario(datos: {
   const lineas = [
     `Vendiste ${pesos(t.ventas)} en ${t.cantidad} ${t.cantidad === 1 ? 'venta' : 'ventas'} (${cambio(t.variacion)}).`,
     t.cantidad ? `Ticket promedio: ${pesos(t.ticketPromedio)}.` : '',
+    ...metas.map((m) => `Meta: ${m}.`),
+    ...(top.length ? [`Lo más vendido: ${top.join(' · ')}.`] : []),
     t.cajasAbiertas ? `${t.cajasAbiertas} ${t.cajasAbiertas === 1 ? 'caja sigue abierta' : 'cajas siguen abiertas'} en este momento.` : '',
     '',
-    datos.alertas.length ? 'Para revisar:' : 'No hubo diferencias de caja, anulaciones ni inventario en el mínimo.',
+    datos.alertas.length ? 'Para revisar:' : 'No hubo diferencias de caja, anulaciones, mermas, ausencias ni inventario en el mínimo.',
     ...datos.alertas.slice(0, 12).map((a) => `• ${datos.sedes.length > 1 ? `${a.sede}: ` : ''}${a.texto}`),
     datos.alertas.length > 12 ? `• Y ${datos.alertas.length - 12} alertas más en PowerPOS.` : '',
   ].filter((l, i, todas) => l !== '' || (i > 0 && todas[i - 1] !== ''));

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import api from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
 import { useRouter } from 'next/navigation';
-import { LayoutDashboard, Volume2, VolumeX } from 'lucide-react';
+import { ChefHat, LayoutDashboard, Volume2, VolumeX } from 'lucide-react';
 import { sonar, useAvisarNuevos, useAvisoSonoro, usePantallaEncendida } from '@/lib/avisoSonoro';
 import RondasMesas from '@/components/RondasMesas';
 
@@ -146,6 +146,10 @@ export default function CocinaPage() {
           <span className="text-orange-500 font-semibold">Cocina</span>
         </div>
         <div className="flex items-center gap-4">
+          <button type="button" onClick={() => router.push('/recetas')} className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors text-sm">
+            <ChefHat size={16} />
+            Recetas
+          </button>
           {usuario?.rol !== 'COCINERO' && (
             <button onClick={() => router.push('/dashboard')} className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors text-sm">
               <LayoutDashboard size={16} />

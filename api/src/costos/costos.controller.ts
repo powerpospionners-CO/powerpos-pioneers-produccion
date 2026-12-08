@@ -1,4 +1,4 @@
-import { Controller, Get, Query, Request, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, Request, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -22,7 +22,17 @@ export class CostosController {
 
   @Get('sugerencia-compra')
   sugerencia(@Request() req: any, @Query() q: any) {
-    return this.costos.sugerencia(req.user.empresaId, q.dias, q.cobertura);
+    return this.costos.sugerencia(req.user.empresaId, q.dias, q.cobertura, req.user.sucursalId);
+  }
+
+  @Post('proveedor-habitual')
+  proveedorHabitual(@Request() req: any, @Body() b: any) {
+    return this.costos.asignarProveedor(req.user, b);
+  }
+
+  @Post('pedido-proveedor')
+  pedidoProveedor(@Request() req: any, @Body() b: any) {
+    return this.costos.enviarPedido(req.user, b);
   }
 
   @Get('mermas')

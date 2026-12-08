@@ -5,12 +5,12 @@ import { motorBase } from '../prisma/mysql-adapter';
 import { jwtSecret } from '../auth/jwt-secret';
 import { descifrar, identidad } from '../personal/personal.reglas';
 import {
-  aInstante, codigoQr, codigoQrValido, estadoHoy, MODOS_QR, ModoQr, VENTANA_QR_MS, fechaValida, hhmm, hoyColombia, huellaPin, local, lunes, Marca, REPETICION_MIN_MS, resumir, SESION_MAXIMA_MIN,
+  aInstante, HORAS_MES, minutosPorHora, productividadHistorica, sugerirPersonal, codigoQr, codigoQrValido, estadoHoy, MODOS_QR, ModoQr, VENTANA_QR_MS, fechaValida, hhmm, hoyColombia, huellaPin, local, lunes, Marca, REPETICION_MIN_MS, resumir, SESION_MAXIMA_MIN,
   sumarDias, Turno, validarNombre, validarPin, validarTurno,
 } from './asistencia.reglas';
 
 export type ActorAsistencia = { id: number; nombre?: string; rol: string; empresaId: number; sucursalId: number };
-export type Persona = { id: string; nombre: string; cargo: string; origen: 'PERSONAL' | 'HORARIOS'; tienePin: boolean };
+export type Persona = { id: string; nombre: string; cargo: string; origen: 'PERSONAL' | 'HORARIOS'; tienePin: boolean; valorHora: number | null; valorHoraManual: boolean };
 
 const SUPERVISOR = ['ADMIN_EMPRESA', 'GERENTE'];
 const RANGO_MAXIMO_DIAS = 62;
@@ -59,23 +59,148 @@ export class AsistenciaService {
   async personas(a: ActorAsistencia, tx?: any): Promise<Persona[]> {
     await this.preparar();
     const pines = new Set((await this.registros(a, 'PIN', {}, tx)).map((r) => r.empleadoId));
-    const propias = (await this.registros(a, 'PERSONA', { estado: 'ACTIVA' }, tx)).map((r) => ({ id: r.empleadoId, nombre: r.datos?.nombre || 'Sin nombre', cargo: r.datos?.cargo || '', origen: 'HORARIOS' as const }));
-    let delPersonal: Omit<Persona, 'tienePin'>[] = [];
+    const costos = await this.costos(a, tx);
+    const propias = (await this.registros(a, 'PERSONA', { estado: 'ACTIVA' }, tx)).map((r) => ({ id: r.empleadoId, nombre: r.datos?.nombre || 'Sin nombre', cargo: r.datos?.cargo || '', origen: 'HORARIOS' as const, base: null as number | null }));
+    let delPersonal: Array<Omit<Persona, 'tienePin' | 'valorHora' | 'valorHoraManual'> & { base: number | null }> = [];
     if (process.env.PERSONAL_ENCRYPTION_KEY) {
       try {
         const filas: any[] = await this.db(tx).personalRegistro.findMany({ where: { ...this.scope(a), tipo: 'EMPLEADO', estado: 'ACTIVO' }, take: 500 });
-        delPersonal = filas.map((r) => { const d = descifrar(r.datos, identidad(r)); return { id: r.id, nombre: d?.nombre || 'Empleado', cargo: d?.cargo || '', origen: 'PERSONAL' as const }; });
+        // Valor hora aproximado: salario mensual sobre las horas laborales del mes (sin prestaciones).
+        delPersonal = filas.map((r) => { const d = descifrar(r.datos, identidad(r)); return { id: r.id, nombre: d?.nombre || 'Empleado', cargo: d?.cargo || '', origen: 'PERSONAL' as const, base: Number(d?.salarioCentavos) > 0 ? Math.round(Number(d.salarioCentavos) / 100 / HORAS_MES) : null }; });
       } catch (e) {
         if (e?.code !== 'P2021') this.logger.warn(`No se pudieron leer los empleados de Personal: ${e?.message}`);
       }
     }
-    return [...delPersonal, ...propias].map((p) => ({ ...p, tienePin: pines.has(p.id) })).sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
+    return [...delPersonal, ...propias].map(({ base, ...p }) => {
+      const manual = costos.valores[p.id];
+      // El valor que sale del salario solo lo ve el administrador de la empresa.
+      return { ...p, tienePin: pines.has(p.id), valorHora: manual ?? (a.rol === 'ADMIN_EMPRESA' ? base : null), valorHoraManual: manual !== undefined };
+    }).sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
   }
 
   private async persona(a: ActorAsistencia, id: string, tx?: any) {
     const p = (await this.personas(a, tx)).find((x) => x.id === id);
     if (!p) throw new NotFoundException('No se encontró esa persona en esta sede');
     return p;
+  }
+
+  private async costos(a: ActorAsistencia, tx?: any): Promise<{ valores: Record<string, number>; ventasPorPersona: number | null }> {
+    const r = await this.db(tx).asistenciaRegistro.findUnique({ where: { empresaId_sucursalId_tipo_clave: { ...this.scope(a), tipo: 'CONFIG', clave: 'costos' } } });
+    return { valores: r?.datos?.valores ?? {}, ventasPorPersona: r?.datos?.ventasPorPersona ?? null };
+  }
+
+  // Valor hora por persona (reemplaza el calculado del salario) y la meta de ventas por persona-hora.
+  async configurarCostos(a: ActorAsistencia, body: any) {
+    this.supervisor(a);
+    await this.preparar();
+    const actual = await this.costos(a);
+    const valores = { ...actual.valores };
+    if (body?.empleadoId !== undefined) {
+      const p = await this.persona(a, String(body.empleadoId));
+      if (body.valorHora === null || body.valorHora === '') delete valores[p.id];
+      else {
+        const v = Number(body.valorHora);
+        if (!Number.isFinite(v) || v < 0 || v > 1000000) throw new BadRequestException('El valor hora no es válido');
+        valores[p.id] = Math.round(v);
+      }
+    }
+    let ventasPorPersona = actual.ventasPorPersona;
+    if (body?.ventasPorPersona !== undefined) {
+      const v = body.ventasPorPersona === null || body.ventasPorPersona === '' ? null : Number(body.ventasPorPersona);
+      if (v !== null && (!Number.isFinite(v) || v < 1000 || v > 100000000)) throw new BadRequestException('Las ventas por persona-hora no son válidas');
+      ventasPorPersona = v === null ? null : Math.round(v);
+    }
+    const datos = { valores, ventasPorPersona };
+    const clave = { empresaId_sucursalId_tipo_clave: { ...this.scope(a), tipo: 'CONFIG', clave: 'costos' } };
+    const previo = await this.db().asistenciaRegistro.findUnique({ where: clave });
+    if (previo) await this.db().asistenciaRegistro.update({ where: { id: previo.id }, data: { datos } });
+    else await this.db().asistenciaRegistro.create({ data: { id: randomUUID(), ...this.scope(a), tipo: 'CONFIG', clave: 'costos', empleadoId: 'costos', fecha: hoyColombia(), estado: 'ACTIVO', datos, usuarioId: a.id } });
+    return datos;
+  }
+
+  // Ventas por fecha y hora de Colombia, sin ventas anuladas.
+  private async ventasPorHora(a: ActorAsistencia, desde: string, hasta: string) {
+    const pedidos: any[] = await this.db().pedido.findMany({
+      where: { sucursalId: a.sucursalId, sucursal: { empresaId: a.empresaId }, estado: { not: 'ANULADO' }, creadoEn: { gte: aInstante(desde, '00:00'), lt: aInstante(sumarDias(hasta, 1), '00:00') } },
+      select: { total: true, creadoEn: true }, take: 300000,
+    });
+    const m = new Map<string, number>();
+    for (const p of pedidos) {
+      const l = local(new Date(p.creadoEn));
+      const k = `${l.fecha}|${Math.floor(l.minuto / 60)}`;
+      m.set(k, (m.get(k) ?? 0) + Number(p.total));
+    }
+    return m;
+  }
+
+  private async minutosTrabajados(a: ActorAsistencia, desde: string, hasta: string) {
+    const marcas = (await this.registros(a, 'MARCA', { estado: 'CERRADA', fecha: { gte: sumarDias(desde, -1), lte: hasta } })).map(aMarca);
+    const porPersona = new Map<string, Map<string, number>>();
+    for (const m of marcas) {
+      const horas = minutosPorHora([{ inicio: m.inicio, fin: m.fin! }]);
+      const actual = porPersona.get(m.empleadoId) ?? new Map<string, number>();
+      for (const [k, v] of horas) if (k.slice(0, 10) >= desde && k.slice(0, 10) <= hasta) actual.set(k, (actual.get(k) ?? 0) + v);
+      porPersona.set(m.empleadoId, actual);
+    }
+    return porPersona;
+  }
+
+  // Costo de personal frente a las ventas, por día y por hora.
+  async productividad(a: ActorAsistencia, desde: unknown, hasta: unknown) {
+    this.supervisor(a);
+    await this.preparar();
+    const r = this.rango(desde, hasta);
+    const [ventas, porPersona, personas, costos] = await Promise.all([this.ventasPorHora(a, r.desde, r.hasta), this.minutosTrabajados(a, r.desde, r.hasta), this.personas(a), this.costos(a)]);
+    const valor = new Map(personas.map((p) => [p.id, p.valorHora]));
+    const sinValor = new Set<string>();
+    const dias = new Map<string, { ventas: number; minutos: number; costo: number }>();
+    const horas = new Map<number, { ventas: number; minutos: number; dias: Set<string> }>();
+    const total = new Map<string, number>();
+    const dia = (f: string) => dias.get(f) ?? { ventas: 0, minutos: 0, costo: 0 };
+    const hora = (h: number) => horas.get(h) ?? { ventas: 0, minutos: 0, dias: new Set<string>() };
+    for (const [k, v] of ventas) { const [f, h] = k.split('|'); const d = dia(f); d.ventas += v; dias.set(f, d); const x = hora(Number(h)); x.ventas += v; x.dias.add(f); horas.set(Number(h), x); }
+    for (const [id, mapa] of porPersona) for (const [k, minutos] of mapa) {
+      const [f, h] = k.split('|');
+      const vh = valor.get(id);
+      if (vh == null) sinValor.add(id);
+      const d = dia(f); d.minutos += minutos; d.costo += ((vh ?? 0) * minutos) / 60; dias.set(f, d);
+      const x = hora(Number(h)); x.minutos += minutos; x.dias.add(f); horas.set(Number(h), x);
+      total.set(k, (total.get(k) ?? 0) + minutos);
+    }
+    const lista = [...dias].sort(([x], [y]) => x.localeCompare(y)).map(([fecha, d]) => ({ fecha, ventas: Math.round(d.ventas), horas: Math.round(d.minutos / 6) / 10, costo: Math.round(d.costo), porcentaje: d.ventas > 0 ? Math.round((d.costo / d.ventas) * 1000) / 10 : null, ventasPorHora: d.minutos > 0 ? Math.round(d.ventas / (d.minutos / 60)) : null }));
+    const suma = lista.reduce((s, d) => ({ ventas: s.ventas + d.ventas, costo: s.costo + d.costo, horas: s.horas + d.horas }), { ventas: 0, costo: 0, horas: 0 });
+    return {
+      ...r,
+      dias: lista,
+      porHora: [...horas].sort(([x], [y]) => x - y).map(([h, x]) => ({ hora: h, ventasPromedio: Math.round(x.ventas / Math.max(1, x.dias.size)), personasPromedio: Math.round((x.minutos / 60 / Math.max(1, x.dias.size)) * 10) / 10, ventasPorPersona: x.minutos > 0 ? Math.round(x.ventas / (x.minutos / 60)) : null })),
+      totales: { ...suma, horas: Math.round(suma.horas * 10) / 10, porcentaje: suma.ventas > 0 ? Math.round((suma.costo / suma.ventas) * 1000) / 10 : null },
+      referencia: productividadHistorica(ventas, total),
+      meta: costos.ventasPorPersona,
+      sinValorHora: personas.filter((p) => sinValor.has(p.id)).map((p) => p.nombre),
+    };
+  }
+
+  // Personas sugeridas por hora para una semana, según las ventas de las últimas 8 semanas.
+  async sugerencia(a: ActorAsistencia, semana: unknown, ahora = new Date()) {
+    this.supervisor(a);
+    await this.preparar();
+    const desdeSemana = lunes(fechaValida(semana, 'semana'));
+    const hasta = sumarDias(lunes(hoyColombia(ahora)), -1);
+    const desde = sumarDias(hasta, -55);
+    const [ventas, porPersona, costos, turnos] = await Promise.all([
+      this.ventasPorHora(a, desde, hasta), this.minutosTrabajados(a, desde, hasta), this.costos(a),
+      this.registros(a, 'TURNO', { estado: 'ACTIVO', fecha: { gte: sumarDias(desdeSemana, -1), lte: sumarDias(desdeSemana, 6) } }),
+    ]);
+    const total = new Map<string, number>();
+    for (const mapa of porPersona.values()) for (const [k, v] of mapa) total.set(k, (total.get(k) ?? 0) + v);
+    const referencia = productividadHistorica(ventas, total);
+    const meta = costos.ventasPorPersona ?? referencia;
+    // Turnos ya programados: personas por día de la semana y hora.
+    const programados = minutosPorHoraTurnos(turnos.map(aTurno), desdeSemana);
+    if (!meta) return { semana: desdeSemana, meta: null, referencia, celdas: [], semanasHistoria: 8 };
+    const semanas = Math.max(1, new Set([...ventas.keys()].map((k) => lunes(k.slice(0, 10)))).size);
+    const celdas = sugerirPersonal(ventas, semanas, meta).map((c) => ({ ...c, programadas: programados.get(`${c.dia}|${c.hora}`) ?? 0 }));
+    return { semana: desdeSemana, meta, referencia, celdas, semanasHistoria: semanas };
   }
 
   async agregarPersona(a: ActorAsistencia, body: any) {
@@ -350,6 +475,19 @@ export class AsistenciaService {
     if (salida && (salida.getTime() - entrada.getTime()) / 60000 > SESION_MAXIMA_MIN) throw new BadRequestException('Una jornada no puede pasar de 18 horas');
     return { entrada, salida };
   }
+}
+
+// Personas programadas (en promedio por minuto) por día de la semana y hora, dentro de la semana dada.
+function minutosPorHoraTurnos(turnos: Turno[], desdeSemana: string) {
+  const m = minutosPorHora(turnos.map((t) => ({ inicio: t.inicio, fin: t.fin })));
+  const salida = new Map<string, number>();
+  for (const [k, minutos] of m) {
+    const [f, h] = k.split('|');
+    if (f < desdeSemana || f > sumarDias(desdeSemana, 6)) continue;
+    const clave = `${new Date(`${f}T00:00:00Z`).getUTCDay()}|${h}`;
+    salida.set(clave, Math.round(((salida.get(clave) ?? 0) + minutos / 60) * 10) / 10);
+  }
+  return salida;
 }
 
 const aTurno = (t: any): Turno => ({ id: t.id, empleadoId: t.empleadoId, fecha: t.fecha, inicio: new Date(t.inicio), fin: new Date(t.fin) });

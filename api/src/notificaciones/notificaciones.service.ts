@@ -22,6 +22,7 @@ import {
   correoSoporte,
   correoDosPasosRestablecida,
   correoAvisoCliente,
+  correoPedidoProveedor,
   correoCreditoCliente,
   correoSuscripcion,
   logoCorreo,
@@ -171,6 +172,16 @@ export class NotificacionesService {
       return true;
     } catch (e) {
       this.logger.warn(`No se pudo enviar un correo de campaña: ${e}`);
+      return false;
+    }
+  }
+
+  async enviarPedidoProveedor(correo: string, datos: Parameters<typeof correoPedidoProveedor>[0]) {
+    try {
+      await this.enviarEmail(`Pedido de ${datos.empresa}${datos.sede ? ` · ${datos.sede}` : ''}`, correoPedidoProveedor(datos), [correo]);
+      return true;
+    } catch (e) {
+      this.logger.warn(`No se pudo enviar un pedido a un proveedor: ${e}`);
       return false;
     }
   }

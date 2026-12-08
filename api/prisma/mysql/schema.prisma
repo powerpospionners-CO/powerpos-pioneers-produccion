@@ -121,6 +121,21 @@ model AsistenciaRegistro {
   @@index([empresaId, sucursalId, tipo, empleadoId])
   @@map("asistencia_registros")
 }
+model ConteoFisico {
+  id String @id @db.VarChar(36)
+  empresaId Int
+  sucursalId Int
+  nombre String @db.VarChar(120)
+  estado String @db.VarChar(16)
+  datos Json
+  version Int @default(0)
+  usuarioId Int
+  resueltoPor Int?
+  creadoEn DateTime @default(now())
+  actualizadoEn DateTime @default(now()) @updatedAt
+  @@index([empresaId, sucursalId, estado])
+  @@map("conteos_fisicos")
+}
 model MesaRegistro {
   id String @id @db.VarChar(36)
   empresaId Int

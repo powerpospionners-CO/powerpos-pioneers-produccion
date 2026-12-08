@@ -4,6 +4,7 @@ import { clientesInactivos, CompraSede, diasInactivo } from './clientes-inactivo
 import { alertasControl, ControlUsuario, diaBogota, horaBogota, nuevoControl, rango, semanaAntes, variacion } from './dueno.reglas';
 import { fechaBogota, historia, pronosticar, productosEsperados, sumarDias } from './pronostico';
 import { avanceMeta, diasDelMes, limpiarMetas, mesMeta, type MetasMes } from './metas';
+import { alertasExtra, extraSede, type ExtraSede } from './resumen-extra';
 import { ENTIDAD_TIEMPO_COCINA, resumirTiempos, type TiempoListo } from './tiempos-cocina';
 
 type Actor = { id: number; rol: string; empresaId: number; sucursalId: number };
@@ -49,8 +50,13 @@ export class DuenoService {
     const dia = diaBogota(fecha);
     const antes = semanaAntes(dia);
     const sedes = await this.sedes(a);
+    const mesDia = diasDelMes(dia.fecha.slice(0, 7), dia.fecha);
+    const metas = await this.leerMetas(a.empresaId, dia.fecha.slice(0, 7)).catch(() => ({ sedes: {}, personas: {} }) as MetasMes);
     const filas = await this.porSede(sedes, async ({ sucursalId, db }) => {
       const base = { sucursalId, sucursal: { empresaId: a.empresaId } };
+      const extra: ExtraSede | null = await extraSede(db, a.empresaId, sucursalId, dia).catch((e) => { this.logger.warn(`Resumen extra de la sede ${sucursalId}: ${e}`); return null; });
+      const metaSede = metas.sedes[String(sucursalId)];
+      const delMes = metaSede ? await db.pedido.aggregate({ where: { ...base, estado: { not: 'ANULADO' }, creadoEn: { gte: mesDia.inicio, lte: dia.fin } }, _sum: { total: true } }) : null;
       const [ventas, previas, anuladas, abiertas, cerradas, productos, ingredientes] = await Promise.all([
         db.pedido.findMany({ where: { ...base, estado: { not: 'ANULADO' }, creadoEn: { gte: dia.inicio, lte: dia.fin } }, select: { total: true, descuento: true, creadoEn: true }, take: 50000 }),
         db.pedido.aggregate({ where: { ...base, estado: { not: 'ANULADO' }, creadoEn: { gte: antes.inicio, lte: antes.fin } }, _sum: { total: true }, _count: { _all: true } }),
@@ -76,6 +82,8 @@ export class DuenoService {
         cajasAbiertas: abiertas.map((c: any) => ({ id: c.id, cajero: c.usuario?.nombre || '', desde: c.abiertaEn, base: dinero(c.montoInicial) })),
         diferencias: diferencias.map((c: any) => ({ id: c.id, cajero: c.usuario?.nombre || '', diferencia: dinero(c.diferencia), cerradaEn: c.cerradaEn })),
         stockBajo: productos.filter((p: any) => p.stockActual <= p.stockMinimo).length + ingredientes.filter((i: any) => Number(i.stock) <= Number(i.stockMinimo)).length,
+        extra,
+        meta: metaSede ? avanceMeta(dinero(delMes?._sum.total), metaSede, mesDia.diasTranscurridos, mesDia.diasMes) : null,
       };
     });
     const ok = filas.filter((f): f is Extract<typeof f, { ok: true }> => f.ok);
@@ -84,6 +92,8 @@ export class DuenoService {
     const alertas = [
       ...ok.flatMap((f) => f.diferencias.map((d) => ({ tipo: 'DIFERENCIA_CAJA', sede: f.nombre, texto: `Caja de ${d.cajero} cerró con ${d.diferencia > 0 ? 'sobrante' : 'faltante'} de $${Math.abs(d.diferencia).toLocaleString('es-CO')}` }))),
       ...ok.filter((f) => f.anuladas.cantidad > 0).map((f) => ({ tipo: 'ANULACIONES', sede: f.nombre, texto: `${f.anuladas.cantidad} ventas anuladas por $${f.anuladas.monto.toLocaleString('es-CO')}` })),
+      ...ok.flatMap((f) => (f.extra ? alertasExtra(f.nombre, f.extra) : [])),
+      ...ok.filter((f) => f.meta?.estado === 'EN_RIESGO').map((f) => ({ tipo: 'META', sede: f.nombre, texto: `La meta del mes va en riesgo: ${f.meta!.avance}% con proyección de $${Math.round(f.meta!.proyeccion).toLocaleString('es-CO')}` })),
       ...ok.filter((f) => f.stockBajo > 0).map((f) => ({ tipo: 'STOCK_BAJO', sede: f.nombre, texto: `${f.stockBajo} productos o insumos en el mínimo` })),
       ...filas.filter((f) => !f.ok).map((f) => ({ tipo: 'SEDE_SIN_DATOS', sede: f.nombre, texto: 'No se pudieron leer los datos de esta sede' })),
     ];

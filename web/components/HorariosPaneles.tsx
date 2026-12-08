@@ -4,8 +4,9 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Copy, Download, KeyRound, Maximize, Plus, Printer, QrCode, RefreshCw, Trash2, UserPlus } from 'lucide-react';
 import QRCode from 'qrcode';
 import api from '@/lib/api';
+import { useAuthStore } from '@/store/authStore';
 
-type Persona = { id: string; nombre: string; cargo: string; origen: 'PERSONAL' | 'HORARIOS'; tienePin: boolean };
+type Persona = { id: string; nombre: string; cargo: string; origen: 'PERSONAL' | 'HORARIOS'; tienePin: boolean; valorHora?: number | null; valorHoraManual?: boolean };
 type Turno = { id: string; empleadoId: string; fecha: string; inicio: string; fin: string; nota: string };
 type FilaHoy = { persona: Persona; estado: 'TRABAJANDO' | 'TERMINO' | 'TARDE' | 'PENDIENTE' | 'AUSENTE'; desde?: string; turno?: { inicio: string; fin: string }; tarde?: number };
 type Minutos = { total: number; diurnas: number; nocturnas: number; descanso: number; extraDiurna: number; extraNocturna: number };
@@ -117,6 +118,22 @@ export function Reporte({ fallar, avisar }: { fallar: (e: any, d: string) => voi
   const [datos, setDatos] = useState<{ filas: FilaReporte[] } | null>(null);
   const [abierta, setAbierta] = useState<string | null>(null);
   const [correccion, setCorreccion] = useState<{ id?: string; empleadoId: string; nombre: string; fecha: string; entrada: string; salida: string; motivo: string } | null>(null);
+  const esAdmin = useAuthStore((s) => s.usuario?.rol === 'ADMIN_EMPRESA');
+  const [enviadas, setEnviadas] = useState<Record<string, boolean>>({});
+  const hrs = (m: number) => Math.round((m / 60) * 100) / 100;
+  // Pasa las horas extra a «Personal y pagos» como novedad; los recargos quedan en la observación.
+  const enviarNomina = async (f: FilaReporte) => {
+    const extra = f.totales.extraDiurna + f.totales.extraNocturna;
+    const detalle = `Desde Horarios (${rango.desde} a ${rango.hasta}): extra diurnas ${hrs(f.totales.extraDiurna)} h, extra nocturnas ${hrs(f.totales.extraNocturna)} h, nocturnas ordinarias ${hrs(f.totales.nocturnas)} h, en domingo o festivo ${hrs(f.totales.descanso)} h. Trabajadas ${hrs(f.totales.total)} h de ${hrs(f.programado)} h programadas.`;
+    if (!window.confirm(`Enviar a nómina ${hrs(extra)} h extra de ${f.persona.nombre}?
+
+${detalle}`)) return;
+    try {
+      await api.post('/personal/novedades', { empleadoId: f.persona.id, tipo: 'HORAS_EXTRA', desde: rango.desde, hasta: rango.hasta, horas: hrs(extra), observacion: detalle, revisado: true, clave: `horarios-${f.persona.id}-${rango.desde}-${rango.hasta}` });
+      setEnviadas((e) => ({ ...e, [f.persona.id]: true }));
+      avisar(`Novedad de horas extra de ${f.persona.nombre} registrada en Personal y pagos.`);
+    } catch (e) { fallar(e, 'No se pudo enviar a nómina'); }
+  };
   const cargar = useCallback(() => api.get('/asistencia/reporte', { params: rango }).then((r) => setDatos(r.data)).catch((e) => fallar(e, 'No se pudo cargar el reporte')), [rango, fallar]);
   useEffect(() => { void cargar(); }, [cargar]);
 
@@ -162,7 +179,9 @@ export function Reporte({ fallar, avisar }: { fallar: (e: any, d: string) => voi
             <td><button type="button" onClick={() => setAbierta(abierta === f.persona.id ? null : f.persona.id)} className="px-2 text-xs text-orange-300 underline">{abierta === f.persona.id ? 'Ocultar' : 'Ver días'}</button></td>
           </tr>
           {abierta === f.persona.id && <tr><td colSpan={10} className="bg-gray-950 p-3">
-            <div className="mb-2 flex justify-end"><button type="button" onClick={() => setCorreccion({ empleadoId: f.persona.id, nombre: f.persona.nombre, fecha: hoyCo(), entrada: '08:00', salida: '', motivo: '' })} className="flex items-center gap-1 rounded-lg border border-gray-600 px-3 py-1 text-xs"><Plus size={14} /> Agregar marca olvidada</button></div>
+            <div className="mb-2 flex flex-wrap justify-end gap-2">
+              {esAdmin && f.persona.origen === 'PERSONAL' && f.totales.extraDiurna + f.totales.extraNocturna > 0 && <button type="button" disabled={enviadas[f.persona.id]} onClick={() => void enviarNomina(f)} className="rounded-lg bg-orange-500 px-3 py-1 text-xs font-bold disabled:opacity-40">{enviadas[f.persona.id] ? 'Enviada a nómina' : `Enviar ${horas(f.totales.extraDiurna + f.totales.extraNocturna)} h extra a nómina`}</button>}
+              {f.persona.origen === 'HORARIOS' && f.totales.extraDiurna + f.totales.extraNocturna > 0 && <span className="self-center text-xs text-gray-500">Para enviarla a nómina, crea su expediente en Personal y pagos.</span>}<button type="button" onClick={() => setCorreccion({ empleadoId: f.persona.id, nombre: f.persona.nombre, fecha: hoyCo(), entrada: '08:00', salida: '', motivo: '' })} className="flex items-center gap-1 rounded-lg border border-gray-600 px-3 py-1 text-xs"><Plus size={14} /> Agregar marca olvidada</button></div>
             <table className="w-full text-xs"><thead className="text-gray-500"><tr><th className="text-left">Día</th><th>Turno</th><th className="text-left">Marcas (toca para corregir)</th><th>Trabajadas</th><th>Extra</th><th>Novedad</th></tr></thead>
               <tbody>{f.dias.map((d) => <tr key={d.fecha} className="border-t border-gray-800 text-center tabular-nums">
                 <td className="py-1 text-left">{diaCorto(d.fecha)}</td>
@@ -197,6 +216,7 @@ export function Personas({ fallar, avisar }: { fallar: (e: any, d: string) => vo
   const [personas, setPersonas] = useState<Persona[] | null>(null);
   const [form, setForm] = useState({ nombre: '', cargo: '' });
   const [pines, setPines] = useState<Record<string, string>>({});
+  const [valores, setValores] = useState<Record<string, string>>({});
   const cargar = useCallback(() => api.get('/asistencia/personas').then((r) => setPersonas(r.data)).catch((e) => fallar(e, 'No se pudieron cargar las personas')), [fallar]);
   useEffect(() => { void cargar(); }, [cargar]);
   const agregar = async (e: React.FormEvent) => {
@@ -205,6 +225,10 @@ export function Personas({ fallar, avisar }: { fallar: (e: any, d: string) => vo
   };
   const guardarPin = async (p: Persona) => {
     try { await api.post(`/asistencia/personas/${p.id}/pin`, { pin: pines[p.id] }); setPines({ ...pines, [p.id]: '' }); avisar(`PIN de ${p.nombre} guardado. Díselo solo a esa persona.`); await cargar(); } catch (err) { fallar(err, 'No se pudo guardar el PIN'); }
+  };
+  const guardarValor = async (p: Persona) => {
+    const v = valores[p.id] ?? '';
+    try { await api.post('/asistencia/costos', { empleadoId: p.id, valorHora: v === '' ? null : Number(v) }); const resto = { ...valores }; delete resto[p.id]; setValores(resto); avisar(v === '' ? `Valor hora de ${p.nombre} vuelve al calculado` : `Valor hora de ${p.nombre} guardado`); await cargar(); } catch (err) { fallar(err, 'No se pudo guardar el valor hora'); }
   };
   const retirar = async (p: Persona) => {
     if (!window.confirm(`¿Retirar a ${p.nombre} de los horarios? Sus horas pasadas se conservan.`)) return;
@@ -224,6 +248,8 @@ export function Personas({ fallar, avisar }: { fallar: (e: any, d: string) => vo
         <KeyRound size={16} className="text-gray-500" />
         <input aria-label={`Nuevo PIN de ${p.nombre}`} placeholder={p.tienePin ? 'Cambiar PIN' : 'PIN de 4 a 6 números'} inputMode="numeric" autoComplete="off" maxLength={6} value={pines[p.id] ?? ''} onChange={(e) => setPines({ ...pines, [p.id]: e.target.value.replace(/\D/g, '') })} className={`${campo} w-44`} />
         <button type="button" disabled={(pines[p.id] ?? '').length < 4} onClick={() => void guardarPin(p)} className="rounded-lg bg-orange-500 px-3 py-2 text-xs font-bold disabled:opacity-40">Guardar PIN</button>
+        <input aria-label={`Valor hora de ${p.nombre}`} title="Valor hora para calcular el costo de personal" placeholder={p.valorHora ? `$${p.valorHora.toLocaleString('es-CO')}/h${p.valorHoraManual ? '' : ' (salario)'}` : 'Valor hora'} inputMode="numeric" value={valores[p.id] ?? ''} onChange={(e) => setValores({ ...valores, [p.id]: e.target.value.replace(/[^0-9]/g, '') })} className={`${campo} w-36`} />
+        <button type="button" disabled={valores[p.id] === undefined || (valores[p.id] === '' && !p.valorHoraManual)} onClick={() => void guardarValor(p)} className="rounded-lg border border-gray-600 px-3 py-2 text-xs text-gray-200 disabled:opacity-40">{valores[p.id] === '' && p.valorHoraManual ? 'Quitar valor' : 'Guardar valor'}</button>
         {p.origen === 'HORARIOS' && <button type="button" onClick={() => void retirar(p)} className="rounded-lg border border-gray-600 px-3 py-2 text-xs text-gray-300">Retirar</button>}
       </li>)}</ul>}
   </section>;

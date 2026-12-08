@@ -183,3 +183,51 @@ export function codigoQrValido(secreto: string, modo: ModoQr, codigo: unknown, a
   for (let i = 0; i <= VENTANAS_TOLERADAS; i++) if (codigo === codigoQr(secreto, 'DINAMICO', ahora - i * VENTANA_QR_MS)) return true;
   return false;
 }
+
+// ---- Productividad y turnos sugeridos ----
+// Horas laborales al mes con la jornada de 42 h semanales (42 × 52 / 12).
+export const HORAS_MES = 182;
+
+// Reparte minutos trabajados por fecha y hora de Colombia: clave `AAAA-MM-DD|H`.
+export function minutosPorHora(intervalos: Intervalo[]) {
+  const m = new Map<string, number>();
+  for (const { inicio, fin } of intervalos)
+    for (let t = Math.floor(inicio.getTime() / 60000) * 60000; t < fin.getTime(); t += 60000) {
+      const l = local(new Date(t));
+      const k = `${l.fecha}|${Math.floor(l.minuto / 60)}`;
+      m.set(k, (m.get(k) ?? 0) + 1);
+    }
+  return m;
+}
+
+const mediana = (v: number[]) => { if (!v.length) return null; const s = [...v].sort((a, b) => a - b); const i = Math.floor(s.length / 2); return s.length % 2 ? s[i] : (s[i - 1] + s[i]) / 2; };
+
+// Ventas por persona-hora en las horas con gente trabajando y ventas: referencia de productividad del local.
+export function productividadHistorica(ventasHora: Map<string, number>, minutosHora: Map<string, number>) {
+  const v: number[] = [];
+  for (const [k, minutos] of minutosHora) {
+    const ventas = ventasHora.get(k) ?? 0;
+    if (minutos >= 30 && ventas > 0) v.push(ventas / (minutos / 60));
+  }
+  const m = mediana(v);
+  return m === null ? null : Math.round(m);
+}
+
+// Personas sugeridas por día de la semana (0 = domingo) y hora, según las ventas promedio de las últimas semanas.
+export function sugerirPersonal(ventasHora: Map<string, number>, semanas: number, ventasPorPersona: number, minimo = 1) {
+  const suma = new Map<string, number>();
+  for (const [k, ventas] of ventasHora) {
+    const [fecha, hora] = k.split('|');
+    const dia = new Date(`${fecha}T00:00:00Z`).getUTCDay();
+    const clave = `${dia}|${hora}`;
+    suma.set(clave, (suma.get(clave) ?? 0) + ventas);
+  }
+  const salida: { dia: number; hora: number; ventasEsperadas: number; personas: number }[] = [];
+  for (const [k, total] of suma) {
+    const [dia, hora] = k.split('|').map(Number);
+    const esperadas = total / Math.max(1, semanas);
+    if (esperadas <= 0) continue;
+    salida.push({ dia, hora, ventasEsperadas: Math.round(esperadas), personas: Math.max(minimo, Math.ceil(esperadas / ventasPorPersona)) });
+  }
+  return salida.sort((a, b) => a.dia - b.dia || a.hora - b.hora);
+}

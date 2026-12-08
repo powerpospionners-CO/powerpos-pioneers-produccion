@@ -21,7 +21,7 @@ const RUTAS_PANEL = [
   '/inventario', '/clientes', '/financiero', '/reportes', '/configuracion',
   '/mi-tienda', '/fidelizacion', '/consumo-empleados', '/cliente', '/llamado',
   '/registro', '/catalogo', '/reservas', '/seguridad', '/caja', '/distribuidores', '/distribuidor', '/suscripcion', '/compras', '/administracion', '/estadisticas',
-  '/mesas', '/costos', '/dueno', '/contabilidad', '/ayuda', '/tarjetas-regalo', '/horarios', '/marcar', '/marcar-qr',
+  '/mesas', '/costos', '/dueno', '/contabilidad', '/ayuda', '/tarjetas-regalo', '/horarios', '/marcar', '/marcar-qr', '/conteo-inventario', '/recetas', '/mesa-qr',
 ];
 
 // La tienda pública lleva una firma nueva en cada respuesta; el panel, la política fija.

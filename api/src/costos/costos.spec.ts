@@ -104,4 +104,30 @@ describe('Servicio de costos', () => {
     expect(r.items.find((x: any) => x.tipo === 'PRODUCTO')).toBeUndefined();
     expect(r.total).toBe(12000);
   });
+  it('agrupa la compra por proveedor habitual y envía el pedido por correo', async () => {
+    const guardado: any = { items: { 'INGREDIENTE:7': 3, 'PRODUCTO:9': 99 } };
+    const ajustes: any = { leer: jest.fn(async () => guardado), guardar: jest.fn(async (_e: number, _s: number, _c: string, d: any) => Object.assign(guardado, d)) };
+    const notificaciones: any = { enviarPedidoProveedor: jest.fn(async () => true) };
+    const db: any = {
+      ...prisma,
+      proveedor: {
+        findMany: jest.fn(async () => [{ id: 3, nombre: 'Carnes del Valle', email: 'pedidos@carnes.test', telefono: null }]),
+        findFirst: jest.fn(async ({ where }: any) => (where.id === 3 ? { id: 3, nombre: 'Carnes del Valle', email: 'pedidos@carnes.test' } : where.id === 4 ? { id: 4, nombre: 'Sin correo', email: null } : null)),
+      },
+      empresa: { findUnique: jest.fn(async () => ({ nombre: 'Enchila' })) },
+      sucursal: { findFirst: jest.fn(async () => ({ nombre: 'Centro', direccion: 'Cra 1', telefono: '300' })) },
+    };
+    const c = new CostosService(db, ajustes, notificaciones);
+    const r: any = await c.sugerencia(4, 28, 7, 2);
+    expect(r.items.find((x: any) => x.tipo === 'INGREDIENTE').proveedorId).toBe(3);
+    expect(r.proveedores).toHaveLength(1);
+    const u = { id: 1, empresaId: 4, sucursalId: 2 };
+    await expect(c.asignarProveedor(u, { tipo: 'INGREDIENTE', id: 7, proveedorId: 50 })).rejects.toThrow('no existe');
+    await c.asignarProveedor(u, { tipo: 'INGREDIENTE', id: 7, proveedorId: null });
+    expect(guardado.items['INGREDIENTE:7']).toBeUndefined();
+    await expect(c.enviarPedido(u, { proveedorId: 4, items: [{ nombre: 'Carne', cantidad: 1, unidad: 'kg' }] })).rejects.toThrow('no tiene correo');
+    await expect(c.enviarPedido(u, { proveedorId: 3, items: [{ nombre: '', cantidad: 0 }] })).rejects.toThrow('no tiene productos');
+    expect(await c.enviarPedido(u, { proveedorId: 3, items: [{ nombre: 'Carne molida', cantidad: 2.5, unidad: 'kg' }] })).toEqual({ ok: true, correo: 'pedidos@carnes.test' });
+    expect(notificaciones.enviarPedidoProveedor.mock.calls[0][1]).toMatchObject({ empresa: 'Enchila', sede: 'Centro', lineas: ['2,5 kg · Carne molida'] });
+  });
 });

@@ -43,6 +43,7 @@ import { PersonalModule } from './personal/personal.module';
 import { PropinasModule } from './propinas/propinas.module';
 import { TarjetasRegaloModule } from './tarjetas-regalo/tarjetas-regalo.module';
 import { AsistenciaModule } from './asistencia/asistencia.module';
+import { RecetasModule } from './recetas/recetas.module';
 import { MesasModule } from './mesas/mesas.module';
 import { CostosModule } from './costos/costos.module';
 import { DuenoModule } from './dueno/dueno.module';
@@ -58,6 +59,7 @@ import { ContactoSoporteModule } from './ayuda/contacto-soporte';
     PropinasModule,
     TarjetasRegaloModule,
     AsistenciaModule,
+    RecetasModule,
     MesasModule,
     CostosModule,
     DuenoModule,

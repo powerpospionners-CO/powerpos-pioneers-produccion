@@ -1,4 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { AjustesService } from '../ajustes/ajustes.service';
+import { NotificacionesService } from '../notificaciones/notificaciones.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { MovimientoMerma, resumirMermas } from '../inventario/mermas';
 import { ACCION_MENU, armarKardex, precioSugerido, clasificarMenu, costoReceta, EventoKardex, leerConsumos, margen, periodo, sugerirCompra, TipoItem } from './costos.reglas';
@@ -6,11 +8,71 @@ import { ACCION_MENU, armarKardex, precioSugerido, clasificarMenu, costoReceta, 
 const DIA = 86400000;
 const CONCEPTOS: Record<string, string> = { ENTRADA: 'Entrada', SALIDA: 'Salida', AJUSTE: 'Ajuste de conteo' };
 const hoyBogota = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
+// Proveedor habitual de cada insumo o producto, por sede: { "INGREDIENTE:7": 3 }.
+const CLAVE_PROVEEDORES = 'compras.proveedores';
+type Habituales = { items: Record<string, number> };
+const numeroFila = (n: unknown) => { const v = Number(n); return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : NaN; };
 
 // Análisis de costos e inventario: solo lectura sobre ventas, movimientos y recetas existentes.
 @Injectable()
 export class CostosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly ajustes?: AjustesService,
+    @Optional() private readonly notificaciones?: NotificacionesService,
+  ) {}
+
+  private habituales(empresaId: number, sucursalId?: number): Promise<Habituales> {
+    if (!this.ajustes || !sucursalId) return Promise.resolve({ items: {} });
+    return this.ajustes.leer<Habituales>(empresaId, sucursalId, CLAVE_PROVEEDORES, { items: {} });
+  }
+
+  // Asigna (o quita con null) el proveedor habitual de un insumo o producto.
+  async asignarProveedor(usuario: { id: number; empresaId: number; sucursalId: number }, body: any) {
+    if (!this.ajustes) throw new BadRequestException('No disponible');
+    const tipo = body?.tipo;
+    const id = Number(body?.id);
+    if ((tipo !== 'INGREDIENTE' && tipo !== 'PRODUCTO') || !Number.isSafeInteger(id) || id < 1) throw new BadRequestException('Elemento no válido');
+    const actual = await this.habituales(usuario.empresaId, usuario.sucursalId);
+    const items = { ...actual.items };
+    if (body.proveedorId === null || body.proveedorId === '' || body.proveedorId === undefined) delete items[`${tipo}:${id}`];
+    else {
+      const proveedorId = Number(body.proveedorId);
+      const p = Number.isSafeInteger(proveedorId) ? await this.prisma.proveedor.findFirst({ where: { id: proveedorId, empresaId: usuario.empresaId, activo: true }, select: { id: true } }) : null;
+      if (!p) throw new NotFoundException('Ese proveedor no existe o está inactivo');
+      items[`${tipo}:${id}`] = p.id;
+    }
+    await this.ajustes.guardar(usuario.empresaId, usuario.sucursalId, CLAVE_PROVEEDORES, { items }, usuario.id);
+    return { ok: true };
+  }
+
+  // Envía por correo al proveedor el pedido que armó el administrador desde la compra sugerida.
+  async enviarPedido(usuario: { id: number; empresaId: number; sucursalId: number }, body: any) {
+    const proveedorId = Number(body?.proveedorId);
+    const proveedor = Number.isSafeInteger(proveedorId) ? await this.prisma.proveedor.findFirst({ where: { id: proveedorId, empresaId: usuario.empresaId, activo: true } }) : null;
+    if (!proveedor) throw new NotFoundException('Ese proveedor no existe o está inactivo');
+    if (!proveedor.email) throw new BadRequestException('El proveedor no tiene correo. Agrégalo en Administración › Proveedores o comparte el pedido impreso.');
+    const filas = Array.isArray(body?.items) ? body.items.slice(0, 200) : [];
+    const lineas = filas.map((x: any) => ({ nombre: String(x?.nombre ?? '').trim().slice(0, 80), cantidad: numeroFila(x?.cantidad), unidad: String(x?.unidad ?? '').trim().slice(0, 20) }))
+      .filter((x: any) => x.nombre && x.cantidad > 0 && x.cantidad < 1e7);
+    if (!lineas.length) throw new BadRequestException('El pedido no tiene productos');
+    const nota = typeof body?.nota === 'string' ? body.nota.trim().slice(0, 500) : '';
+    const [empresa, sede] = await Promise.all([
+      this.prisma.empresa.findUnique({ where: { id: usuario.empresaId }, select: { nombre: true } }),
+      this.prisma.sucursal.findFirst({ where: { id: usuario.sucursalId, empresaId: usuario.empresaId }, select: { nombre: true, direccion: true, telefono: true } }).catch(() => null),
+    ]);
+    const enviado = await this.notificaciones?.enviarPedidoProveedor(proveedor.email, {
+      empresa: empresa?.nombre || 'Tu cliente',
+      sede: sede?.nombre || '',
+      direccion: (sede as any)?.direccion || '',
+      telefono: (sede as any)?.telefono || '',
+      proveedor: proveedor.nombre,
+      lineas: lineas.map((x: any) => `${x.cantidad.toLocaleString('es-CO')} ${x.unidad} · ${x.nombre}`.replace(/\s+/g, ' ')),
+      nota,
+    });
+    if (!enviado) throw new BadRequestException('No se pudo enviar el correo. Intenta de nuevo o comparte el pedido impreso.');
+    return { ok: true, correo: proveedor.email };
+  }
 
   // Ventas válidas desde una fecha, con su consumo de inventario.
   private ventas(empresaId: number, desde: Date) {
@@ -145,27 +207,30 @@ export class CostosService {
   }
 
   // Compra sugerida según el consumo promedio de los últimos días.
-  async sugerencia(empresaId: number, dias: unknown, cobertura: unknown) {
+  async sugerencia(empresaId: number, dias: unknown, cobertura: unknown, sucursalId?: number) {
     const d = [7, 14, 28, 56].includes(Number(dias)) ? Number(dias) : 28;
     const c = Number.isSafeInteger(Number(cobertura)) && Number(cobertura) >= 1 && Number(cobertura) <= 60 ? Number(cobertura) : 7;
     const desde = new Date(Date.now() - d * DIA);
-    const [ingredientes, productos, ventas] = await Promise.all([
+    const [ingredientes, productos, ventas, habituales, proveedores] = await Promise.all([
       this.prisma.ingrediente.findMany({ where: { empresaId, activo: true }, select: { id: true, nombre: true, unidad: true, unidadCompra: true, factorConversion: true, stock: true, stockMinimo: true, costoUnitario: true } }),
       this.prisma.producto.findMany({ where: { empresaId, activo: true, controlaStock: true, esCombo: false }, select: { id: true, nombre: true, stockActual: true, stockMinimo: true, costo: true } }),
       this.ventas(empresaId, desde),
+      this.habituales(empresaId, sucursalId),
+      sucursalId ? this.prisma.proveedor.findMany({ where: { empresaId, activo: true }, select: { id: true, nombre: true, email: true, telefono: true }, orderBy: { nombre: 'asc' }, take: 500 }) : Promise.resolve([]),
     ]);
+    const proveedorDe = (tipo: TipoItem, id: number) => { const p = habituales.items[`${tipo}:${id}`]; return proveedores.some((x: any) => x.id === p) ? p : null; };
     const consumo = new Map<string, number>();
     for (const v of ventas) for (const x of leerConsumos(v.consumoInventario)) consumo.set(`${x.tipo}:${x.id}`, (consumo.get(`${x.tipo}:${x.id}`) || 0) + x.cantidad);
     const fila = (tipo: TipoItem, x: any, stock: number, minimo: number, costo: number, unidad: string, compra?: { unidad: string; factor: number }) => {
       const s = sugerirCompra(stock, minimo, consumo.get(`${tipo}:${x.id}`) || 0, d, c);
       const enCompra = compra && compra.factor > 0 ? Math.ceil(s.sugerido / compra.factor) : null;
-      return { tipo, id: x.id, nombre: x.nombre, unidad, stock, minimo, ...s, enUnidadCompra: enCompra, unidadCompra: compra?.unidad || null, costoEstimado: Math.round(s.sugerido * costo * 100) / 100 };
+      return { tipo, id: x.id, nombre: x.nombre, unidad, stock, minimo, ...s, enUnidadCompra: enCompra, unidadCompra: compra?.unidad || null, costoEstimado: Math.round(s.sugerido * costo * 100) / 100, proveedorId: proveedorDe(tipo, x.id) };
     };
     const lista = [
       ...ingredientes.map((i: any) => fila('INGREDIENTE', i, Number(i.stock), Number(i.stockMinimo), Number(i.costoUnitario ?? 0), i.unidad, i.unidadCompra && i.factorConversion ? { unidad: i.unidadCompra, factor: Number(i.factorConversion) } : undefined)),
       ...productos.map((p: any) => fila('PRODUCTO', p, p.stockActual, p.stockMinimo, Number(p.costo ?? 0), 'und')),
     ].filter((x) => x.sugerido > 0 || (x.diasCobertura !== null && x.diasCobertura < c));
     lista.sort((a, b) => (a.diasCobertura ?? Infinity) - (b.diasCobertura ?? Infinity) || b.costoEstimado - a.costoEstimado);
-    return { dias: d, cobertura: c, fecha: hoyBogota(), items: lista, total: Math.round(lista.reduce((s, x) => s + x.costoEstimado, 0) * 100) / 100 };
+    return { dias: d, cobertura: c, fecha: hoyBogota(), items: lista, proveedores, total: Math.round(lista.reduce((s, x) => s + x.costoEstimado, 0) * 100) / 100 };
   }
 }

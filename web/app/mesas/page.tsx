@@ -17,6 +17,7 @@ import { Volume2, VolumeX } from 'lucide-react';
 import DividirCuenta from '@/components/DividirCuenta';
 import ListaEspera, { type EstadoEspera, type GrupoEspera } from '@/components/ListaEspera';
 import { precioHoraFeliz, reglaParaProducto, type ConfigHoraFeliz } from '@/lib/horaFeliz';
+import { ConfigQrMesas, SolicitudesQr, type SolicitudQr } from '@/components/MesaQr';
 
 type Producto = { id: number; nombre: string; precio: number | string; categoria?: { id: number; nombre: string; parentId?: number | null } | null };
 const boton = 'rounded-lg border border-gray-600 px-3 py-2 text-sm text-gray-200 hover:border-gray-400 disabled:opacity-40';
@@ -53,6 +54,8 @@ function Mesas() {
   const [propinas, setPropinas] = useState<{ habilitado: boolean; porcentaje: number } | null>(null);
   const [modoPreparacion, setModoPreparacion] = useState('KDS');
   const [editandoPlano, setEditandoPlano] = useState(false);
+  const [configQr, setConfigQr] = useState(false);
+  const [solicitudes, setSolicitudes] = useState<SolicitudQr[]>([]);
   const [ocupado, setOcupado] = useState(false);
   // Aviso al mesero cuando la cocina marca una ronda como lista (el mesero, solo de sus mesas).
   const sonido = useAvisoSonoro('powerpos-sonido-mesas');
@@ -60,6 +63,8 @@ function Mesas() {
   const listas = useMemo(() => mesas?.flatMap((m) => m.cuenta && m.cuenta.listas > 0 && (!soloMias || m.cuenta.meseroNombre === soloMias)
     ? Array.from({ length: m.cuenta.listas }, (_, i) => `${m.cuenta!.id}-${i}`) : []) ?? null, [mesas, soloMias]);
   useAvisarNuevos(listas, useCallback(() => { if (sonido.activo) sonar('listo'); }, [sonido.activo]));
+  // Pedido nuevo desde el QR de una mesa: suena aunque el aviso de platos listos esté apagado en otra pestaña.
+  useAvisarNuevos(useMemo(() => solicitudes.map((s) => s.id), [solicitudes]), useCallback(() => { if (sonido.activo) sonar('nuevo'); }, [sonido.activo]));
 
   const cargar = useCallback(async () => {
     try {
@@ -68,6 +73,7 @@ function Mesas() {
       setEspera(data.espera ?? null);
       setPuedeCobrar(data.puedeCobrar);
       setSupervisor(data.supervisor);
+      api.get('/mesas/qr/solicitudes').then((r) => setSolicitudes(r.data)).catch(() => setSolicitudes([]));
     } catch (e) {
       aviso(error(e, 'No se pudieron cargar las mesas'), 'error');
       setMesas((m) => m ?? []);
@@ -118,15 +124,29 @@ function Mesas() {
     setNota('');
   });
 
-  const enviar = () => cuenta && accion(async () => {
-    const { data } = await api.post(`/mesas/cuentas/${cuenta.id}/enviar`);
-    setCuenta(data.cuenta);
+  const imprimirComanda = async (data: any) => {
     if (modoPreparacion !== 'COMANDAS') { aviso('Enviado a cocina.', 'exito'); return; }
     let fallas = 0;
     for (const comanda of prepararComandas(data.comanda, usuario?.empresaId, productos)) {
       try { if (!(await api.post('/impresion/comanda', comanda)).data.impreso) fallas++; } catch { fallas++; }
     }
     aviso(fallas ? 'Enviado a cocina, pero no se imprimió la comanda. La cocina lo ve en su pantalla.' : 'Enviado a cocina.', fallas ? 'error' : 'exito');
+  };
+  const enviar = () => cuenta && accion(async () => {
+    const { data } = await api.post(`/mesas/cuentas/${cuenta.id}/enviar`);
+    setCuenta(data.cuenta);
+    await imprimirComanda(data);
+  });
+  const aceptarSolicitud = (s: SolicitudQr) => accion(async () => {
+    const { data } = await api.post(`/mesas/qr/solicitudes/${s.id}/aceptar`);
+    setSolicitudes((xs) => xs.filter((x) => x.id !== s.id));
+    if (cuenta?.mesa === s.mesa) setCuenta(data.cuenta);
+    await imprimirComanda(data);
+  });
+  const rechazarSolicitud = (s: SolicitudQr) => accion(async () => {
+    if (!(await confirmar(`El pedido de la mesa ${s.mesa} no se enviará a cocina.`, { titulo: 'Rechazar pedido del QR', textoConfirmar: 'Rechazar' }))) return;
+    await api.post(`/mesas/qr/solicitudes/${s.id}/rechazar`, { motivo: '' });
+    setSolicitudes((xs) => xs.filter((x) => x.id !== s.id));
   });
 
   const quitar = (lineaId: string, enviada: boolean) => cuenta && accion(async () => {
@@ -254,6 +274,7 @@ function Mesas() {
   }, [productos, busqueda]);
 
   if (!mesas) return <p className="p-6 text-gray-400">Cargando mesas…</p>;
+  if (configQr) return <ConfigQrMesas onCerrar={() => setConfigQr(false)} avisar={aviso} />;
   if (editandoPlano) return <EditorPlano mesas={mesas} onListo={() => { setEditandoPlano(false); void cargar(); }} />;
 
   return (
@@ -267,9 +288,11 @@ function Mesas() {
               {sonido.activo ? <Volume2 size={15} /> : <VolumeX size={15} />}
               {sonido.activo ? 'Aviso de platos listos' : sonido.pendiente ? 'Toca para reactivar el aviso' : 'Avisarme cuando esté listo'}
             </button>
+            {supervisor && <button type="button" className={boton} onClick={() => setConfigQr(true)}>QR para pedir</button>}
             {supervisor && <button type="button" className={boton} onClick={() => setEditandoPlano(true)}>Configurar mesas</button>}
           </div>
         </div>
+        <SolicitudesQr solicitudes={solicitudes} ocupado={ocupado} onAceptar={(s) => void aceptarSolicitud(s)} onRechazar={(s) => void rechazarSolicitud(s)} />
         {mesas.length > 0 && espera && <ListaEspera espera={espera} mesas={mesas} ocupado={ocupado} onAnotar={anotarEspera} onSentar={(id, m) => void sentarEspera(id, m)} onRetirar={(g) => void retirarEspera(g)} />}
         {!mesas.length && <p className="rounded-xl border border-gray-800 p-6 text-gray-400">{supervisor ? 'Todavía no hay mesas. Usa "Configurar mesas" para crearlas.' : 'El administrador todavía no ha configurado las mesas.'}</p>}
         {agruparPorZona(mesas).map(([zona, lista]) => (
