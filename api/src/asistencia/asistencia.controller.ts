@@ -1,10 +1,26 @@
-import { Body, CanActivate, Controller, Delete, ExecutionContext, ForbiddenException, Get, Injectable, Param, Patch, Post, Query, Request, UseGuards } from '@nestjs/common';
+import { Body, CanActivate, Controller, Delete, ExecutionContext, ForbiddenException, Get, HttpException, Injectable, Param, Patch, Post, Query, Request, UseGuards } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { LimitePublico, LimitePublicoGuard } from '../tienda/limite-publico.guard';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { AsistenciaService } from './asistencia.service';
+
+// Un PIN mal escrito o una marca repetida son parte normal de marcar: se responden con 200 y
+// { ok: false, mensaje } para que el navegador no los muestre como errores en la consola.
+const ESPERADOS = [400, 403, 409, 429];
+export async function resultadoMarca<T>(fn: () => Promise<T>): Promise<T | { ok: false; mensaje: string }> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof HttpException && ESPERADOS.includes(e.getStatus())) {
+      const r: any = e.getResponse();
+      const m = typeof r === 'string' ? r : r?.message;
+      return { ok: false, mensaje: Array.isArray(m) ? m.join('. ') : String(m || e.message) };
+    }
+    throw e;
+  }
+}
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('asistencia')
@@ -14,7 +30,7 @@ export class AsistenciaController {
   // Cualquier persona de la sede marca con su PIN desde el equipo del local.
   @Post('marcar')
   @Roles('ADMIN_EMPRESA', 'GERENTE', 'CAJERO')
-  marcar(@Request() r: any, @Body() b: any) { return this.asistencia.marcar(r.user, b); }
+  marcar(@Request() r: any, @Body() b: any) { return resultadoMarca(() => this.asistencia.marcar(r.user, b)); }
 
   @Get('personas')
   @Roles('ADMIN_EMPRESA', 'GERENTE')
@@ -113,6 +129,6 @@ export class MarcacionPublicaController {
   @Post()
   @LimitePublico('marcacion', 20)
   marcar(@Request() r: any, @Body() b: any) {
-    return this.asistencia.marcarConQr(r.actorMarcacion, b, { ip: String(r.ip || ''), agente: String(r.headers?.['user-agent'] || '') });
+    return resultadoMarca(() => this.asistencia.marcarConQr(r.actorMarcacion, b, { ip: String(r.ip || ''), agente: String(r.headers?.['user-agent'] || '') }));
   }
 }

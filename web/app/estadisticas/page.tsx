@@ -300,7 +300,7 @@ function EstadisticasContenido() {
                       ventas.
                     </p>
                     <div className="h-72">
-                      <ResponsiveContainer width="100%" height="100%">
+                      <ResponsiveContainer initialDimension={{ width: 1, height: 1 }} width="100%" height="100%">
                         <LineChart data={datos.horas}>
                           <CartesianGrid
                             stroke={claro ? "#e2e8f0" : "#27272a"}
@@ -340,7 +340,7 @@ function EstadisticasContenido() {
                   <article className={tarjeta}>
                     <h2 className="mb-3 font-semibold">Ventas por día</h2>
                     <div className="h-80">
-                      <ResponsiveContainer width="100%" height="100%">
+                      <ResponsiveContainer initialDimension={{ width: 1, height: 1 }} width="100%" height="100%">
                         <BarChart data={datos.diarias}>
                           <CartesianGrid
                             stroke={claro ? "#e2e8f0" : "#27272a"}
@@ -371,7 +371,7 @@ function EstadisticasContenido() {
                   <article className={tarjeta}>
                     <h2 className="mb-3 font-semibold">Ventas por sucursal</h2>
                     <div className="h-72">
-                      <ResponsiveContainer width="100%" height="100%">
+                      <ResponsiveContainer initialDimension={{ width: 1, height: 1 }} width="100%" height="100%">
                         <BarChart data={datos.sucursales} layout="vertical">
                           <CartesianGrid
                             stroke={claro ? "#e2e8f0" : "#27272a"}

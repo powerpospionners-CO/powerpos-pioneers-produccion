@@ -40,7 +40,7 @@ export default function AntiguedadCuentas() {
         {([['Por cobrar', datos.totalCobrar], ['Por pagar', datos.totalPagar], ['Cobros vencidos', datos.vencidoCobrar], ['Pagos vencidos', datos.vencidoPagar]] as [string, number][]).map(([label, value]) => <div key={label} className="rounded-lg border border-gray-700 p-4"><p className="text-sm text-gray-400">{label}</p><strong>{cop(value)}</strong></div>)}
       </div>
       <div className="h-80" aria-label="Gráfica de saldos por antigüedad">
-        <ResponsiveContainer width="100%" height="100%"><BarChart data={datos.filas}>
+        <ResponsiveContainer initialDimension={{ width: 1, height: 1 }} width="100%" height="100%"><BarChart data={datos.filas}>
           <CartesianGrid strokeDasharray="3 3" stroke="#52525b" /><XAxis dataKey="rango" stroke="#a1a1aa" /><YAxis stroke="#a1a1aa" />
           <Tooltip formatter={value => cop(Number(value))} contentStyle={{ background: '#18181b', color: '#fff' }} /><Legend />
           <Bar dataKey="cobrar" name="Por cobrar (COP)" fill="#16a34a" /><Bar dataKey="pagar" name="Por pagar (COP)" fill="#f97316" />

@@ -31,6 +31,7 @@ export default function MarcarConQr({ params }: { params: Promise<{ empresa: str
       const r = await fetch(ruta, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ codigo, pin }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(Array.isArray(d?.message) ? d.message.join('. ') : d?.message || 'No se pudo marcar');
+      if (d?.ok === false) throw new Error(d.mensaje || 'No se pudo marcar');
       setResultado(d);
     } catch (e: any) { setError(e.message); }
     finally { setPin(''); setOcupado(false); }

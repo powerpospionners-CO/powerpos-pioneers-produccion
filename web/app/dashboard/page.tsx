@@ -288,7 +288,7 @@ function RestauranteDashboard() {
               <h3 className="text-white font-semibold mb-4 flex items-center gap-2">
                 <span className="text-xl">📈</span> Ventas últimos 7 días
               </h3>
-              <ResponsiveContainer width="100%" height={250}>
+              <ResponsiveContainer initialDimension={{ width: 1, height: 1 }} width="100%" height={250}>
                 <LineChart data={estadisticas.ventasPorDia}>
                   <CartesianGrid strokeDasharray="3 3" stroke={grafico.grid} />
                   <XAxis dataKey="dia" stroke={grafico.eje} fontSize={12} />
@@ -307,7 +307,7 @@ function RestauranteDashboard() {
               <h3 className="text-white font-semibold mb-4 flex items-center gap-2">
                 <span className="text-xl">📊</span> Evolución de ventas por mes
               </h3>
-              <ResponsiveContainer width="100%" height={250}>
+              <ResponsiveContainer initialDimension={{ width: 1, height: 1 }} width="100%" height={250}>
                 <BarChart data={estadisticas.ventasPorMes}>
                   <CartesianGrid strokeDasharray="3 3" stroke={grafico.grid} />
                   <XAxis dataKey="mes" stroke={grafico.eje} fontSize={12} />
@@ -326,7 +326,7 @@ function RestauranteDashboard() {
               <h3 className="text-white font-semibold mb-4 flex items-center gap-2">
                 <span className="text-xl">🏆</span> Productos más vendidos
               </h3>
-              <ResponsiveContainer width="100%" height={250}>
+              <ResponsiveContainer initialDimension={{ width: 1, height: 1 }} width="100%" height={250}>
                 <BarChart data={estadisticas.productosMasVendidos} layout="vertical" margin={{ left: 20 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={grafico.grid} horizontal={false} />
                   <XAxis type="number" stroke={grafico.eje} fontSize={12} />
@@ -342,7 +342,7 @@ function RestauranteDashboard() {
               <h3 className="text-white font-semibold mb-4 flex items-center gap-2">
                 <span className="text-xl">💳</span> Ventas por método de pago
               </h3>
-              <ResponsiveContainer width="100%" height={250}>
+              <ResponsiveContainer initialDimension={{ width: 1, height: 1 }} width="100%" height={250}>
                 <PieChart>
                   <Pie
                     data={estadisticas.ventasPorMetodoPago}
@@ -371,7 +371,7 @@ function RestauranteDashboard() {
               <h3 className="text-white font-semibold mb-4 flex items-center gap-2">
                 <span className="text-xl">🍽️</span> Ventas por categoría
               </h3>
-              <ResponsiveContainer width="100%" height={250}>
+              <ResponsiveContainer initialDimension={{ width: 1, height: 1 }} width="100%" height={250}>
                 <PieChart>
                   <Pie
                     data={estadisticas.ventasPorCategoria}
@@ -402,7 +402,7 @@ function RestauranteDashboard() {
               <h3 className="text-white font-semibold mb-4 flex items-center gap-2">
                 <span className="text-xl">💰</span> Ingresos vs Egresos
               </h3>
-              <ResponsiveContainer width="100%" height={220}>
+              <ResponsiveContainer initialDimension={{ width: 1, height: 1 }} width="100%" height={220}>
                 <BarChart data={datosIngresosEgresos}>
                   <CartesianGrid strokeDasharray="3 3" stroke={grafico.grid} />
                   <XAxis dataKey="nombre" stroke={grafico.eje} fontSize={12} />
