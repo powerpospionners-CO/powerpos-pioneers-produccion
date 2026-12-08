@@ -3,11 +3,32 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { MesasService } from './mesas.service';
+import { MesaQrService } from './mesa-qr.service';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('mesas')
 export class MesasController {
-  constructor(private readonly mesas: MesasService) {}
+  constructor(private readonly mesas: MesasService, private readonly qr: MesaQrService) {}
+
+  @Get('qr')
+  @Roles('ADMIN_EMPRESA', 'GERENTE')
+  verQr(@Request() req: any) { return this.qr.verConfig(req.user); }
+
+  @Put('qr')
+  @Roles('ADMIN_EMPRESA', 'GERENTE')
+  configurarQr(@Request() req: any, @Body() body: any) { return this.qr.configurar(req.user, body); }
+
+  @Get('qr/solicitudes')
+  @Roles('ADMIN_EMPRESA', 'GERENTE', 'CAJERO')
+  solicitudes(@Request() req: any) { return this.qr.solicitudes(req.user); }
+
+  @Post('qr/solicitudes/:id/aceptar')
+  @Roles('ADMIN_EMPRESA', 'GERENTE', 'CAJERO')
+  aceptar(@Request() req: any, @Param('id') id: string) { return this.qr.aceptar(req.user, id); }
+
+  @Post('qr/solicitudes/:id/rechazar')
+  @Roles('ADMIN_EMPRESA', 'GERENTE', 'CAJERO')
+  rechazar(@Request() req: any, @Param('id') id: string, @Body() body: any) { return this.qr.rechazar(req.user, id, body?.motivo); }
 
   @Get()
   @Roles('ADMIN_EMPRESA', 'GERENTE', 'CAJERO')
