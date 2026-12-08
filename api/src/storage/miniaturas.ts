@@ -9,7 +9,8 @@ const sharp: typeof import('sharp').default = require('sharp');
 // Las fotos se suben tal cual (hasta 8 MB, casi siempre PNG de 2–3 MB). En una tarjeta se ven de
 // ~300 px: aquí se sirven reducidas a WebP, se guardan en disco la primera vez y el navegador las
 // conserva un año (el nombre de cada foto es único, así que nunca queda una versión vieja).
-export const ANCHOS_MINIATURA = [160, 400, 800] as const;
+// 1600 para portadas a todo el ancho y fotos ampliadas en pantallas de alta densidad.
+export const ANCHOS_MINIATURA = [160, 400, 800, 1600] as const;
 const CARPETAS = ['catalogo', 'productos', 'logos', 'anuncios'] as const;
 type Carpeta = (typeof CARPETAS)[number];
 // Solo nombres que el propio sistema genera: sin barras, puntos extra ni rutas relativas.
@@ -55,7 +56,7 @@ export async function miniatura(r: NonNullable<ReturnType<typeof rutaMiniatura>>
     const datos = await sharp(await readFile(r.original), { limitInputPixels: 40_000_000, animated: false })
       .rotate()
       .resize({ width: r.ancho, height: r.ancho, fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 78, effort: 4 })
+      .webp({ quality: r.ancho >= 1600 ? 82 : 78, effort: 4 })
       .toBuffer();
     await mkdir(join(directorioUploads(), 'miniaturas'), { recursive: true });
     const temporal = `${r.destino}.${process.pid}.tmp`;
