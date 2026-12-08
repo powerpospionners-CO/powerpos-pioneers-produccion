@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, ClipboardList, Plus, RotateCcw, Search, Send, Trash2 } from 'lucide-react';
 import api from '@/lib/api';
+import { useDialogo } from '@/components/DialogoConfirmar';
 
 type Dif = { cantidad: number; valor: number } | null;
 type Item = { k: string; tipo: 'INGREDIENTE' | 'PRODUCTO'; id: number; nombre: string; unidad: string; grupo: string; codigo: string | null; contado: number | null; por: string | null; en: string | null; esperado?: number; alContar?: number | null; costo?: number; diferencia?: Dif };
@@ -74,6 +75,7 @@ export default function ConteoFisico({ supervisor }: { supervisor: boolean }) {
 }
 
 function Contar({ conteo, supervisor, fallar, alEnviar }: { conteo: Conteo; supervisor: boolean; fallar: (e: any, d: string) => void; alEnviar: () => void }) {
+  const { confirmar, pedirMotivo, dialogo } = useDialogo();
   const [items, setItems] = useState<Item[]>(conteo.items ?? []);
   const [buscar, setBuscar] = useState('');
   const [filtro, setFiltro] = useState<'PENDIENTES' | 'CONTADOS' | 'TODOS'>('PENDIENTES');
@@ -107,11 +109,11 @@ function Contar({ conteo, supervisor, fallar, alEnviar }: { conteo: Conteo; supe
 
   const enviar = async () => {
     const faltan = items.length - contados;
-    if (!window.confirm(faltan ? `Faltan ${faltan} por contar. ¿Enviar así a revisión?` : '¿Enviar el conteo a revisión?')) return;
+    if (!(await confirmar(faltan ? `Faltan ${faltan} por contar. ¿Enviar así a revisión?` : '¿Enviar el conteo a revisión?'))) return;
     try { await api.post(`/inventario/conteos/${conteo.id}/enviar`, { nota }); alEnviar(); } catch (e) { fallar(e, 'No se pudo enviar'); }
   };
 
-  return <div className="space-y-3 pb-28">
+  return <div className="space-y-3 pb-28">{dialogo}
     <header>
       <h2 className="text-xl font-bold">{conteo.nombre}</h2>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-gray-800"><div className="h-full bg-orange-500 transition-[width]" style={{ width: `${items.length ? (contados / items.length) * 100 : 0}%` }} /></div>
@@ -146,18 +148,19 @@ function Contar({ conteo, supervisor, fallar, alEnviar }: { conteo: Conteo; supe
 }
 
 function Revisar({ conteo, supervisor, fallar, alCambiar }: { conteo: Conteo; supervisor: boolean; fallar: (e: any, d: string) => void; alCambiar: (t: string) => Promise<void> }) {
+  const { confirmar, pedirMotivo, dialogo } = useDialogo();
   const [soloDif, setSoloDif] = useState(true);
   const [ocupado, setOcupado] = useState(false);
   const items = (conteo.items ?? []).filter((i) => !soloDif || (i.diferencia && i.diferencia.cantidad !== 0));
   const r = conteo.resumen;
   const accion = async (ruta: string, pregunta: string, listo: string) => {
-    if (!window.confirm(pregunta)) return;
+    if (!(await confirmar(pregunta))) return;
     setOcupado(true);
     try { await api.post(`/inventario/conteos/${conteo.id}/${ruta}`); await alCambiar(listo); } catch (e) { fallar(e, 'No se pudo completar'); }
     finally { setOcupado(false); }
   };
   if (!supervisor) return <p className="rounded-2xl border border-gray-800 p-6 text-center text-sm text-gray-400">Este conteo ya se envió ({ESTADO[conteo.estado][0].toLowerCase()}). El administrador revisa las diferencias.</p>;
-  return <div className="space-y-3">
+  return <div className="space-y-3">{dialogo}
     <header className="flex flex-wrap items-center gap-2"><h2 className="flex-1 text-xl font-bold">{conteo.nombre}</h2><span className={`rounded-full px-2 py-0.5 text-xs ${ESTADO[conteo.estado][1]}`}>{ESTADO[conteo.estado][0]}</span></header>
     {conteo.nota && <p className="rounded-xl border border-gray-800 bg-gray-900 p-3 text-sm text-gray-300">Nota: {conteo.nota}</p>}
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

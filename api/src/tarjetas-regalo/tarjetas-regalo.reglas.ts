@@ -35,7 +35,19 @@ export function validarEmision(body: any) {
   return { monto, metodoPago: body.metodoPago as string, clave, para: texto(body?.para, 60), de: texto(body?.de, 60), mensaje: texto(body?.mensaje, 160) };
 }
 
-export const venceEn = (emitida: Date) => new Date(emitida.getTime() + DIAS_VIGENCIA * 86400000);
+// Lote de tarjetas en blanco para mandar a imprimir: no valen nada hasta que se activan en la caja.
+export const MAX_LOTE = 1000;
+export function validarLote(body: any) {
+  const cantidad = Number(body?.cantidad);
+  if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > MAX_LOTE) throw new BadRequestException(`La cantidad debe ser un número entero entre 1 y ${MAX_LOTE}`);
+  const fijo = body?.valorFijo === null || body?.valorFijo === undefined || body?.valorFijo === '' ? null : Number(body.valorFijo);
+  if (fijo !== null && (!Number.isInteger(fijo) || fijo < MONTO_MINIMO || fijo > MONTO_MAXIMO)) throw new BadRequestException(`El valor impreso debe estar entre $${MONTO_MINIMO.toLocaleString('es-CO')} y $${MONTO_MAXIMO.toLocaleString('es-CO')}, o dejarse vacío para valor libre`);
+  const clave = typeof body?.claveIdempotencia === 'string' ? body.claveIdempotencia.slice(0, 64) : '';
+  if (clave.length < 8) throw new BadRequestException('Falta la clave de la operación');
+  return { cantidad, valorFijo: fijo, nombre: texto(body?.nombre, 60), clave };
+}
+
+export const venceEn =(emitida: Date) => new Date(emitida.getTime() + DIAS_VIGENCIA * 86400000);
 export const vencida = (datos: { vence?: string }, ahora = new Date()) => !!datos?.vence && new Date(datos.vence).getTime() < ahora.getTime();
 
 // Parte de la venta pagada con tarjeta; en una venta solo se admite una tarjeta.

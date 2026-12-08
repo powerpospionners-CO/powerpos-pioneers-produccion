@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { motorBase } from '../prisma/mysql-adapter';
 import { bloquearCajaSucursal } from '../caja/caja-lock';
-import { generarCodigo, MEDIO_TARJETA, normalizarCodigo, resumirVentasCaja, ResumenTarjetasCaja, SIN_TARJETAS, validarEmision, vencida, venceEn } from './tarjetas-regalo.reglas';
+import { generarCodigo, MEDIO_TARJETA, normalizarCodigo, resumirVentasCaja, ResumenTarjetasCaja, SIN_TARJETAS, validarEmision, validarLote, vencida, venceEn } from './tarjetas-regalo.reglas';
 
 export type ActorTarjeta = { id: number; nombre?: string; rol: string; empresaId: number; sucursalId: number };
 const SUPERVISOR = ['ADMIN_EMPRESA', 'GERENTE'];
@@ -69,7 +69,8 @@ export class TarjetasRegaloService {
     return {
       codigo: r.clave, saldo: Number(r.monto), saldoInicial: Number(d.saldoInicial ?? r.monto), estado: r.estado,
       vence: d.vence ?? null, vencida: vencida(d), para: d.para || '', de: d.de || '', mensaje: d.mensaje || '',
-      emitidaEn: d.emitidaEn ?? r.creadoEn, emitidaPor: d.emitidaPor || '',
+      emitidaEn: d.emitidaEn ?? (r.estado === 'SIN_ACTIVAR' ? null : r.creadoEn), emitidaPor: d.emitidaPor || '',
+      lote: d.lote ?? null, valorFijo: d.valorFijo ?? null,
     };
   }
 
@@ -80,7 +81,8 @@ export class TarjetasRegaloService {
   }
 
   // Venta de una tarjeta: el dinero entra a la caja abierta, pero no es una venta hasta que se redime.
-  async emitir(a: ActorTarjeta, body: unknown) {
+  // Con `impresa`, activa una tarjeta física de un lote en vez de generar un código nuevo.
+  async emitir(a: ActorTarjeta, body: unknown, impresa?: string) {
     const datos = validarEmision(body);
     await this.preparar();
     const clave = `emision:${datos.clave}`;
@@ -91,6 +93,7 @@ export class TarjetasRegaloService {
       const caja = await tx.caja.findFirst({ where: { sucursalId: a.sucursalId, sucursal: { empresaId: a.empresaId }, estado: 'ABIERTA' }, select: { id: true, usuarioId: true } });
       if (!caja) throw new BadRequestException('Abre la caja antes de vender una tarjeta de regalo');
       if (caja.usuarioId !== a.id && !SUPERVISOR.includes(a.rol)) throw new ForbiddenException('La caja abierta está asignada a otro cajero');
+      if (impresa) return this.activarImpresa(tx, a, caja, impresa, datos, clave);
       let codigo = generarCodigo();
       for (let i = 0; i < 5 && (await tx.tarjetaRegaloRegistro.findUnique({ where: { empresaId_tipo_clave: { empresaId: a.empresaId, tipo: 'TARJETA', clave: codigo } } })); i++) codigo = generarCodigo();
       const ahora = new Date();
@@ -110,14 +113,146 @@ export class TarjetasRegaloService {
     return this.vista(r);
   }
 
+  private async activarImpresa(tx: any, a: ActorTarjeta, caja: { id: number }, codigo: string, datos: ReturnType<typeof validarEmision>, clave: string) {
+    const t = await this.tarjeta(a.empresaId, codigo, tx);
+    if (t.sucursalId !== a.sucursalId) throw new BadRequestException('Esa tarjeta es de otra sede');
+    if (t.estado === 'ACTIVA') throw new ConflictException(`Esa tarjeta ya está activa, con saldo de $${Number(t.monto).toLocaleString('es-CO')}`);
+    if (t.estado === 'BLOQUEADA') throw new BadRequestException('Esa tarjeta está bloqueada (reportada como perdida o robada)');
+    if (t.estado !== 'SIN_ACTIVAR') throw new BadRequestException('Esa tarjeta no se puede activar');
+    const fijo = t.datos?.valorFijo;
+    if (fijo && fijo !== datos.monto) throw new BadRequestException(`Esta tarjeta tiene impreso el valor de $${Number(fijo).toLocaleString('es-CO')}`);
+    const ahora = new Date();
+    const n = await tx.tarjetaRegaloRegistro.updateMany({
+      where: { id: t.id, estado: 'SIN_ACTIVAR' },
+      data: {
+        estado: 'ACTIVA', monto: datos.monto, metodoPago: datos.metodoPago, cajaId: caja.id, usuarioId: a.id,
+        datos: { ...t.datos, saldoInicial: datos.monto, venta: clave, para: datos.para, de: datos.de, mensaje: datos.mensaje, emitidaEn: ahora.toISOString(), vence: venceEn(ahora).toISOString(), emitidaPor: a.nombre || '' },
+      },
+    });
+    if (!n.count) throw new ConflictException('La tarjeta cambió mientras se activaba. Intenta de nuevo.');
+    await tx.tarjetaRegaloRegistro.create({
+      data: { id: randomUUID(), empresaId: a.empresaId, sucursalId: a.sucursalId, tipo: 'VENTA', clave, cajaId: caja.id, usuarioId: a.id, metodoPago: datos.metodoPago, monto: datos.monto, estado: 'ACTIVA', datos: { codigo } },
+    });
+    await tx.eventoCaja.create({ data: { cajaId: caja.id, usuarioId: a.id, tipo: 'MOVIMIENTO', descripcion: `Tarjeta de regalo impresa ${codigo} activada por $${datos.monto.toLocaleString('es-CO')} (${datos.metodoPago.toLowerCase()})`, esAlerta: false } });
+    return tx.tarjetaRegaloRegistro.findUnique({ where: { id: t.id } });
+  }
+
+  async activar(a: ActorTarjeta, codigo: unknown, body: unknown) {
+    return this.emitir(a, body, normalizarCodigo(codigo));
+  }
+
+  // Crea tarjetas en blanco para mandar a imprimir. Sin valor hasta que se activan en la caja.
+  async crearLote(a: ActorTarjeta, body: unknown) {
+    if (!SUPERVISOR.includes(a.rol)) throw new ForbiddenException('Solo el administrador o el gerente crean lotes de tarjetas');
+    const datos = validarLote(body);
+    await this.preparar();
+    return this.prisma.$transaction(async (tx: any) => {
+      const previo = await tx.tarjetaRegaloRegistro.findUnique({ where: { empresaId_tipo_clave: { empresaId: a.empresaId, tipo: 'LOTE', clave: datos.clave } } });
+      if (previo) return this.vistaLote(previo, []);
+      const numero = (await tx.tarjetaRegaloRegistro.findMany({ where: { empresaId: a.empresaId, sucursalId: a.sucursalId, tipo: 'LOTE' }, select: { id: true } })).length + 1;
+      const codigos = new Set<string>();
+      for (let intento = 0; codigos.size < datos.cantidad && intento < 10; intento++) {
+        const nuevos: string[] = [];
+        while (codigos.size + nuevos.length < datos.cantidad) { const c = generarCodigo(); if (!codigos.has(c) && !nuevos.includes(c)) nuevos.push(c); }
+        const usados = new Set((await tx.tarjetaRegaloRegistro.findMany({ where: { empresaId: a.empresaId, tipo: 'TARJETA', clave: { in: nuevos } }, select: { clave: true } })).map((r: any) => r.clave));
+        nuevos.filter((c) => !usados.has(c)).forEach((c) => codigos.add(c));
+      }
+      if (codigos.size < datos.cantidad) throw new ConflictException('No se pudieron generar códigos únicos. Intenta de nuevo.');
+      const lista = [...codigos];
+      const ahora = new Date().toISOString();
+      const lote = await tx.tarjetaRegaloRegistro.create({
+        data: {
+          id: randomUUID(), empresaId: a.empresaId, sucursalId: a.sucursalId, tipo: 'LOTE', clave: datos.clave, usuarioId: a.id, monto: 0, estado: 'ACTIVA',
+          datos: { numero, nombre: datos.nombre || `Lote ${numero}`, cantidad: datos.cantidad, valorFijo: datos.valorFijo, codigos: lista, creadoEn: ahora, creadoPor: a.nombre || '' },
+        },
+      });
+      await tx.tarjetaRegaloRegistro.createMany({
+        data: lista.map((clave) => ({ id: randomUUID(), empresaId: a.empresaId, sucursalId: a.sucursalId, tipo: 'TARJETA', clave, usuarioId: a.id, monto: 0, estado: 'SIN_ACTIVAR', datos: { lote: lote.id, valorFijo: datos.valorFijo, creadaEn: ahora } })),
+      });
+      return this.vistaLote(lote, lista.map((clave) => ({ clave, estado: 'SIN_ACTIVAR', monto: 0, datos: {} })));
+    });
+  }
+
+  private vistaLote(l: any, tarjetas: any[]) {
+    const d = l.datos || {};
+    const conteo = { sinActivar: 0, activas: 0, agotadas: 0, bloqueadas: 0, vencidas: 0, anuladas: 0 };
+    for (const t of tarjetas) {
+      if (t.estado === 'SIN_ACTIVAR') conteo.sinActivar++;
+      else if (t.estado === 'BLOQUEADA') conteo.bloqueadas++;
+      else if (t.estado === 'ANULADA') conteo.anuladas++;
+      else if (vencida(t.datos)) conteo.vencidas++;
+      else if (Number(t.monto) <= 0) conteo.agotadas++;
+      else conteo.activas++;
+    }
+    return { id: l.id, numero: d.numero ?? null, nombre: d.nombre || '', cantidad: d.cantidad ?? 0, valorFijo: d.valorFijo ?? null, creadoEn: d.creadoEn ?? l.creadoEn, creadoPor: d.creadoPor || '', ...conteo };
+  }
+
+  private async tarjetasDe(empresaId: number, codigos: string[]) {
+    const filas: any[] = [];
+    for (let i = 0; i < codigos.length; i += 1000) {
+      filas.push(...(await this.prisma.tarjetaRegaloRegistro.findMany({ where: { empresaId, tipo: 'TARJETA', clave: { in: codigos.slice(i, i + 1000) } }, select: { clave: true, estado: true, monto: true, datos: true } }) as any[]));
+    }
+    return filas;
+  }
+
+  async lotes(a: ActorTarjeta) {
+    if (!SUPERVISOR.includes(a.rol)) throw new ForbiddenException('Solo el administrador o el gerente ven los lotes');
+    const lotes: any[] = await this.leer(() => this.db().tarjetaRegaloRegistro.findMany({ where: { empresaId: a.empresaId, sucursalId: a.sucursalId, tipo: 'LOTE' }, orderBy: { creadoEn: 'desc' }, take: 20 }), []);
+    const tarjetas = await this.tarjetasDe(a.empresaId, lotes.flatMap((l) => l.datos?.codigos || []));
+    const porClave = new Map(tarjetas.map((t) => [t.clave, t]));
+    return lotes.map((l) => this.vistaLote(l, (l.datos?.codigos || []).map((c: string) => porClave.get(c)).filter(Boolean)));
+  }
+
+  // Los códigos del lote, en el orden en que se generaron (el consecutivo que imprime la imprenta).
+  async lote(a: ActorTarjeta, id: string) {
+    if (!SUPERVISOR.includes(a.rol)) throw new ForbiddenException('Solo el administrador o el gerente ven los lotes');
+    const l = await this.leer(() => this.db().tarjetaRegaloRegistro.findUnique({ where: { id: String(id).slice(0, 36) } }), null);
+    if (!l || l.tipo !== 'LOTE' || l.empresaId !== a.empresaId || l.sucursalId !== a.sucursalId) throw new NotFoundException('No existe ese lote');
+    const codigos: string[] = l.datos?.codigos || [];
+    const tarjetas = await this.tarjetasDe(a.empresaId, codigos);
+    const porClave = new Map(tarjetas.map((t) => [t.clave, t]));
+    return {
+      ...this.vistaLote(l, tarjetas),
+      codigos: codigos.map((c, i) => { const t = porClave.get(c); return { consecutivo: i + 1, codigo: c, estado: t?.estado ?? 'ANULADA', saldo: Number(t?.monto ?? 0) }; }),
+    };
+  }
+
+  // Tarjeta perdida o robada: deja de servir para pagar o activarse hasta que se desbloquee.
+  async bloquear(a: ActorTarjeta, codigo: unknown, motivo: unknown) {
+    if (!SUPERVISOR.includes(a.rol)) throw new ForbiddenException('Solo el administrador o el gerente bloquean una tarjeta');
+    const texto = typeof motivo === 'string' ? motivo.trim() : '';
+    if (texto.length < 5 || texto.length > 200) throw new BadRequestException('Escribe el motivo (5 a 200 caracteres)');
+    const c = normalizarCodigo(codigo);
+    const t = await this.tarjeta(a.empresaId, c);
+    if (t.sucursalId !== a.sucursalId) throw new BadRequestException('Esa tarjeta es de otra sede');
+    if (!['ACTIVA', 'SIN_ACTIVAR'].includes(t.estado)) throw new ConflictException('Esa tarjeta no se puede bloquear');
+    const n = await this.prisma.tarjetaRegaloRegistro.updateMany({ where: { id: t.id, estado: t.estado }, data: { estado: 'BLOQUEADA', datos: { ...t.datos, bloqueo: { estadoPrevio: t.estado, por: a.nombre || a.id, motivo: texto, en: new Date().toISOString() } } } });
+    if (!n.count) throw new ConflictException('La tarjeta cambió mientras se bloqueaba. Intenta de nuevo.');
+    return this.vista(await this.tarjeta(a.empresaId, c));
+  }
+
+  async desbloquear(a: ActorTarjeta, codigo: unknown) {
+    if (!SUPERVISOR.includes(a.rol)) throw new ForbiddenException('Solo el administrador o el gerente desbloquean una tarjeta');
+    const c = normalizarCodigo(codigo);
+    const t = await this.tarjeta(a.empresaId, c);
+    if (t.sucursalId !== a.sucursalId) throw new BadRequestException('Esa tarjeta es de otra sede');
+    if (t.estado !== 'BLOQUEADA') throw new ConflictException('Esa tarjeta no está bloqueada');
+    const { bloqueo, ...resto } = t.datos || {};
+    const n = await this.prisma.tarjetaRegaloRegistro.updateMany({ where: { id: t.id, estado: 'BLOQUEADA' }, data: { estado: bloqueo?.estadoPrevio === 'SIN_ACTIVAR' ? 'SIN_ACTIVAR' : 'ACTIVA', datos: { ...resto, desbloqueo: { por: a.nombre || a.id, en: new Date().toISOString(), motivoBloqueo: bloqueo?.motivo || '' } } } });
+    if (!n.count) throw new ConflictException('La tarjeta cambió mientras se desbloqueaba. Intenta de nuevo.');
+    return this.vista(await this.tarjeta(a.empresaId, c));
+  }
+
   async consultar(a: ActorTarjeta, codigo: unknown) {
     return this.vista(await this.tarjeta(a.empresaId, normalizarCodigo(codigo)));
   }
 
   async listar(a: ActorTarjeta) {
-    const filas: any[] = await this.leer(() => this.db().tarjetaRegaloRegistro.findMany({ where: { empresaId: a.empresaId, sucursalId: a.sucursalId, tipo: 'TARJETA' }, orderBy: { creadoEn: 'desc' }, take: 300 }), []);
+    // Las tarjetas impresas que siguen en blanco no se listan: se ven en su lote.
+    const filas: any[] = await this.leer(() => this.db().tarjetaRegaloRegistro.findMany({ where: { empresaId: a.empresaId, sucursalId: a.sucursalId, tipo: 'TARJETA', estado: { not: 'SIN_ACTIVAR' } }, orderBy: { actualizadoEn: 'desc' }, take: 300 }), []);
     const tarjetas = filas.map((r) => this.vista(r));
-    const activas = tarjetas.filter((t) => t.estado === 'ACTIVA' && !t.vencida);
+    // Una tarjeta bloqueada con saldo se sigue debiendo al cliente.
+    const activas = tarjetas.filter((t) => (t.estado === 'ACTIVA' || t.estado === 'BLOQUEADA') && !t.vencida);
     return {
       tarjetas,
       // Saldo pendiente: dinero ya recibido que se debe en productos.
@@ -139,10 +274,16 @@ export class TarjetasRegaloService {
       if (Number(t.monto) !== Number(t.datos?.saldoInicial)) throw new BadRequestException('La tarjeta ya se usó: no se puede anular');
       const caja = t.cajaId ? await tx.caja.findFirst({ where: { id: t.cajaId, sucursalId: a.sucursalId } }) : null;
       if (!caja || caja.estado !== 'ABIERTA') throw new BadRequestException('Solo se anula mientras siga abierta la caja donde se vendió');
-      const n = await tx.tarjetaRegaloRegistro.updateMany({ where: { id: t.id, estado: 'ACTIVA', monto: t.monto }, data: { estado: 'ANULADA', datos: { ...t.datos, anulada: { por: a.nombre || a.id, motivo: texto, en: new Date().toISOString() } } } });
+      const anulada = { por: a.nombre || a.id, motivo: texto, en: new Date().toISOString(), monto: Number(t.monto) };
+      // Una tarjeta impresa vuelve a quedar en blanco: la misma tarjeta física se puede vender otra vez.
+      const d = t.datos || {};
+      const data = d.lote
+        ? { estado: 'SIN_ACTIVAR', monto: 0, metodoPago: null, cajaId: null, datos: { lote: d.lote, valorFijo: d.valorFijo ?? null, creadaEn: d.creadaEn, anulaciones: [...(d.anulaciones || []), { ...anulada, venta: d.venta }] } }
+        : { estado: 'ANULADA', datos: { ...d, anulada } };
+      const n = await tx.tarjetaRegaloRegistro.updateMany({ where: { id: t.id, estado: 'ACTIVA', monto: t.monto }, data });
       if (!n.count) throw new ConflictException('La tarjeta cambió mientras se anulaba. Intenta de nuevo.');
       // El cobro de la emisión sale del cuadre de la caja: el dinero se devuelve al cliente.
-      const venta = await tx.tarjetaRegaloRegistro.updateMany({ where: { empresaId: a.empresaId, tipo: 'VENTA', clave: t.datos?.venta, estado: 'ACTIVA' }, data: { estado: 'ANULADA' } });
+      const venta = await tx.tarjetaRegaloRegistro.updateMany({ where: { empresaId: a.empresaId, tipo: 'VENTA', clave: d.venta, estado: 'ACTIVA' }, data: { estado: 'ANULADA' } });
       if (!venta.count) throw new ConflictException('No se encontró el cobro de esa tarjeta. Requiere conciliación.');
       await tx.eventoCaja.create({ data: { cajaId: caja.id, usuarioId: a.id, tipo: 'ANULACION', descripcion: `Tarjeta de regalo ${c} anulada: se devuelven $${Number(t.monto).toLocaleString('es-CO')} (${t.metodoPago?.toLowerCase()}). ${texto}`, esAlerta: false } });
       return tx.tarjetaRegaloRegistro.findUnique({ where: { id: t.id } });
@@ -161,6 +302,8 @@ export class TarjetasRegaloService {
       if (e instanceof NotFoundException) throw new BadRequestException('No existe una tarjeta de regalo con ese código');
       throw e;
     }
+    if (t.estado === 'SIN_ACTIVAR') throw new BadRequestException('Esa tarjeta de regalo no se ha activado: se activa al venderla en Tarjetas de regalo');
+    if (t.estado === 'BLOQUEADA') throw new BadRequestException('Esa tarjeta de regalo está bloqueada');
     if (t.estado !== 'ACTIVA') throw new BadRequestException('Esa tarjeta de regalo no está activa');
     if (t.sucursalId !== pedido.sucursalId) throw new BadRequestException('Esa tarjeta de regalo es de otra sede');
     if (vencida(t.datos)) throw new BadRequestException('Esa tarjeta de regalo está vencida');

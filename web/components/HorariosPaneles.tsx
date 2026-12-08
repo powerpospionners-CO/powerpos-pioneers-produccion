@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Copy, Download, KeyRound, Maximize, Plus, Pr
 import QRCode from 'qrcode';
 import api from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
+import { useDialogo } from '@/components/DialogoConfirmar';
 
 type Persona = { id: string; nombre: string; cargo: string; origen: 'PERSONAL' | 'HORARIOS'; tienePin: boolean; valorHora?: number | null; valorHoraManual?: boolean };
 type Turno = { id: string; empleadoId: string; fecha: string; inicio: string; fin: string; nota: string };
@@ -52,6 +53,7 @@ export function Hoy({ fallar }: { fallar: (e: any, d: string) => void }) {
 }
 
 export function Semana({ fallar, avisar }: { fallar: (e: any, d: string) => void; avisar: (t: string) => void }) {
+  const { confirmar, pedirMotivo, dialogo } = useDialogo();
   const [lunes, setLunes] = useState(() => lunesDe(hoyCo()));
   const [datos, setDatos] = useState<{ personas: Persona[]; turnos: Turno[] } | null>(null);
   const [nuevo, setNuevo] = useState<{ empleadoId: string; fecha: string; inicio: string; fin: string } | null>(null);
@@ -65,7 +67,7 @@ export function Semana({ fallar, avisar }: { fallar: (e: any, d: string) => void
     try { await api.post('/asistencia/turnos', nuevo); setNuevo(null); await cargar(); } catch (e) { fallar(e, 'No se pudo guardar el turno'); } finally { setOcupado(false); }
   };
   const borrar = async (t: Turno) => {
-    if (!window.confirm(`¿Quitar el turno de ${t.inicio} a ${t.fin}?`)) return;
+    if (!(await confirmar(`¿Quitar el turno de ${t.inicio} a ${t.fin}?`, { aceptar: 'Quitar', peligro: true }))) return;
     try { await api.delete(`/asistencia/turnos/${t.id}`); await cargar(); } catch (e) { fallar(e, 'No se pudo quitar el turno'); }
   };
   const copiar = async () => {
@@ -75,7 +77,7 @@ export function Semana({ fallar, avisar }: { fallar: (e: any, d: string) => void
   };
   const horasPersona = (id: string) => datos?.turnos.filter((t) => t.empleadoId === id).reduce((s, t) => { const [a, b] = [t.inicio, t.fin].map((h) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3))); return s + (b > a ? b - a : b + 1440 - a); }, 0) ?? 0;
 
-  return <section className="space-y-3">
+  return <section className="space-y-3">{dialogo}
     <div className="flex flex-wrap items-center gap-2">
       <button type="button" aria-label="Semana anterior" onClick={() => setLunes(sumarDias(lunes, -7))} className="rounded-lg bg-gray-800 p-2"><ChevronLeft size={18} /></button>
       <p className="min-w-52 text-center font-semibold">Semana del {diaCorto(lunes)} al {diaCorto(sumarDias(lunes, 6))}</p>
@@ -114,6 +116,7 @@ export function Semana({ fallar, avisar }: { fallar: (e: any, d: string) => void
 }
 
 export function Reporte({ fallar, avisar }: { fallar: (e: any, d: string) => void; avisar: (t: string) => void }) {
+  const { confirmar, pedirMotivo, dialogo } = useDialogo();
   const [rango, setRango] = useState(() => { const h = hoyCo(); return { desde: `${h.slice(0, 8)}01`, hasta: h }; });
   const [datos, setDatos] = useState<{ filas: FilaReporte[] } | null>(null);
   const [abierta, setAbierta] = useState<string | null>(null);
@@ -125,9 +128,9 @@ export function Reporte({ fallar, avisar }: { fallar: (e: any, d: string) => voi
   const enviarNomina = async (f: FilaReporte) => {
     const extra = f.totales.extraDiurna + f.totales.extraNocturna;
     const detalle = `Desde Horarios (${rango.desde} a ${rango.hasta}): extra diurnas ${hrs(f.totales.extraDiurna)} h, extra nocturnas ${hrs(f.totales.extraNocturna)} h, nocturnas ordinarias ${hrs(f.totales.nocturnas)} h, en domingo o festivo ${hrs(f.totales.descanso)} h. Trabajadas ${hrs(f.totales.total)} h de ${hrs(f.programado)} h programadas.`;
-    if (!window.confirm(`Enviar a nómina ${hrs(extra)} h extra de ${f.persona.nombre}?
+    if (!(await confirmar(`Enviar a nómina ${hrs(extra)} h extra de ${f.persona.nombre}?
 
-${detalle}`)) return;
+${detalle}`, { titulo: 'Enviar a nómina', aceptar: 'Enviar' }))) return;
     try {
       await api.post('/personal/novedades', { empleadoId: f.persona.id, tipo: 'HORAS_EXTRA', desde: rango.desde, hasta: rango.hasta, horas: hrs(extra), observacion: detalle, revisado: true, clave: `horarios-${f.persona.id}-${rango.desde}-${rango.hasta}` });
       setEnviadas((e) => ({ ...e, [f.persona.id]: true }));
@@ -158,7 +161,7 @@ ${detalle}`)) return;
     URL.revokeObjectURL(a.href);
   };
 
-  return <section className="space-y-3">
+  return <section className="space-y-3">{dialogo}
     <div className="flex flex-wrap items-end gap-2">
       <label className="text-sm text-gray-300">Desde<input type="date" value={rango.desde} onChange={(e) => setRango({ ...rango, desde: e.target.value })} className={`${campo} mt-1 block`} /></label>
       <label className="text-sm text-gray-300">Hasta<input type="date" value={rango.hasta} onChange={(e) => setRango({ ...rango, hasta: e.target.value })} className={`${campo} mt-1 block`} /></label>
@@ -213,6 +216,7 @@ ${detalle}`)) return;
 }
 
 export function Personas({ fallar, avisar }: { fallar: (e: any, d: string) => void; avisar: (t: string) => void }) {
+  const { confirmar, pedirMotivo, dialogo } = useDialogo();
   const [personas, setPersonas] = useState<Persona[] | null>(null);
   const [form, setForm] = useState({ nombre: '', cargo: '' });
   const [pines, setPines] = useState<Record<string, string>>({});
@@ -231,10 +235,10 @@ export function Personas({ fallar, avisar }: { fallar: (e: any, d: string) => vo
     try { await api.post('/asistencia/costos', { empleadoId: p.id, valorHora: v === '' ? null : Number(v) }); const resto = { ...valores }; delete resto[p.id]; setValores(resto); avisar(v === '' ? `Valor hora de ${p.nombre} vuelve al calculado` : `Valor hora de ${p.nombre} guardado`); await cargar(); } catch (err) { fallar(err, 'No se pudo guardar el valor hora'); }
   };
   const retirar = async (p: Persona) => {
-    if (!window.confirm(`¿Retirar a ${p.nombre} de los horarios? Sus horas pasadas se conservan.`)) return;
+    if (!(await confirmar(`¿Retirar a ${p.nombre} de los horarios? Sus horas pasadas se conservan.`, { aceptar: 'Retirar', peligro: true }))) return;
     try { await api.post(`/asistencia/personas/${p.id}/retirar`); await cargar(); } catch (err) { fallar(err, 'No se pudo retirar'); }
   };
-  return <section className="space-y-3">
+  return <section className="space-y-3">{dialogo}
     <form onSubmit={agregar} className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-800 bg-gray-900 p-3">
       <UserPlus size={18} className="text-gray-400" />
       <input aria-label="Nombre" placeholder="Nombre" required maxLength={80} value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} className={`${campo} min-w-48 flex-1`} />
@@ -259,6 +263,7 @@ type DatosQr = { empresaId: number; sucursalId: number; modo: 'FIJO' | 'DINAMICO
 
 // QR para que cada persona marque desde su celular, sin abrir la sesión de caja.
 export function CodigoQr({ fallar, avisar }: { fallar: (e: any, d: string) => void; avisar: (t: string) => void }) {
+  const { confirmar, pedirMotivo, dialogo } = useDialogo();
   const [datos, setDatos] = useState<DatosQr | null>(null);
   const [imagen, setImagen] = useState('');
   const [grande, setGrande] = useState(false);
@@ -292,7 +297,7 @@ export function CodigoQr({ fallar, avisar }: { fallar: (e: any, d: string) => vo
   };
 
   if (!datos) return <p className="text-sm text-gray-400">Cargando…</p>;
-  return <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+  return <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">{dialogo}
     <div className="space-y-3 rounded-xl border border-gray-800 bg-gray-900 p-4 text-sm text-gray-300">
       <h2 className="flex items-center gap-2 text-base font-semibold text-white"><QrCode size={18} /> Marcar desde el celular</h2>
       <p>Cada persona escanea este QR con la cámara de su celular, escribe su PIN y queda marcada. No necesita cuenta ni abrir la sesión de caja.</p>
@@ -306,7 +311,7 @@ export function CodigoQr({ fallar, avisar }: { fallar: (e: any, d: string) => vo
       <div className="flex flex-wrap gap-2">
         {datos.modo === 'FIJO' && <button type="button" disabled={!imagen} onClick={imprimir} className="flex items-center gap-2 rounded-lg bg-orange-500 px-3 py-2 font-bold text-white disabled:opacity-40"><Printer size={16} /> Imprimir</button>}
         {datos.modo === 'DINAMICO' && <button type="button" onClick={() => setGrande(true)} className="flex items-center gap-2 rounded-lg bg-orange-500 px-3 py-2 font-bold text-white"><Maximize size={16} /> Mostrar en pantalla completa</button>}
-        <button type="button" onClick={() => { if (window.confirm('El QR actual dejará de funcionar. ¿Generar uno nuevo?')) void cambiar({ renovar: true }, 'Se generó un QR nuevo; el anterior ya no sirve.'); }} className="flex items-center gap-2 rounded-lg border border-gray-600 px-3 py-2"><RefreshCw size={16} /> Generar uno nuevo</button>
+        <button type="button" onClick={async () => { if (await confirmar('El QR actual dejará de funcionar. ¿Generar uno nuevo?')) void cambiar({ renovar: true }, 'Se generó un QR nuevo; el anterior ya no sirve.'); }} className="flex items-center gap-2 rounded-lg border border-gray-600 px-3 py-2"><RefreshCw size={16} /> Generar uno nuevo</button>
       </div>
       <p className="text-xs text-gray-500">Cada marca queda con la hora del servidor, no la del celular. Las personas necesitan PIN (pestaña «Personas y PIN»).</p>
     </div>

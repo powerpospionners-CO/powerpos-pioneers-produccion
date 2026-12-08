@@ -5,6 +5,7 @@ import QRCode from 'qrcode';
 import { Check, Printer, QrCode, RefreshCw, X } from 'lucide-react';
 import api from '@/lib/api';
 import { moneda } from '@/lib/formato';
+import { useDialogo } from '@/components/DialogoConfirmar';
 
 export type SolicitudQr = { id: string; mesa: number; nombre: string; nota: string; total: number; creadaEn: string; items: { productoId: number; nombre: string; cantidad: number; observacion: string }[] };
 type ConfigQr = { activo: boolean; modo: 'CONFIRMAR' | 'DIRECTO'; version: number; empresaId: number; sucursalId: number; mesas: { numero: number; nombre: string; zona: string; codigo: string }[] };
@@ -35,6 +36,7 @@ export function SolicitudesQr({ solicitudes, ocupado, onAceptar, onRechazar }: {
 
 // Configuración y hoja imprimible con el QR de cada mesa.
 export function ConfigQrMesas({ onCerrar, avisar }: { onCerrar: () => void; avisar: (t: string, tipo: 'exito' | 'error') => void }) {
+  const { confirmar, pedirMotivo, dialogo } = useDialogo();
   const [cfg, setCfg] = useState<ConfigQr | null>(null);
   const [imagenes, setImagenes] = useState<Record<number, string>>({});
   const [ocupado, setOcupado] = useState(false);
@@ -53,7 +55,7 @@ export function ConfigQrMesas({ onCerrar, avisar }: { onCerrar: () => void; avis
     try { setCfg((await api.put('/mesas/qr', cambio)).data); avisar(texto, 'exito'); } catch (e: any) { avisar(e?.response?.data?.message || 'No se pudo guardar', 'error'); }
     finally { setOcupado(false); }
   };
-  const renovar = () => { if (window.confirm('Los QR impresos dejarán de funcionar y tendrás que imprimir los nuevos. ¿Continuar?')) void guardar({ renovar: true }, 'Códigos renovados. Imprime los nuevos QR.'); };
+  const renovar = async () => { if (await confirmar('Los QR impresos dejarán de funcionar y tendrás que imprimir los nuevos. ¿Continuar?')) void guardar({ renovar: true }, 'Códigos renovados. Imprime los nuevos QR.'); };
 
   const imprimir = () => {
     if (!cfg) return;
@@ -75,7 +77,7 @@ export function ConfigQrMesas({ onCerrar, avisar }: { onCerrar: () => void; avis
     setTimeout(() => { v.focus(); v.print(); }, 300);
   };
 
-  return <main className="mx-auto max-w-4xl space-y-4 p-4 text-white">
+  return <main className="mx-auto max-w-4xl space-y-4 p-4 text-white">{dialogo}
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h1 className="flex items-center gap-2 text-2xl font-bold"><QrCode className="text-orange-300" /> Pedir desde la mesa</h1>
       <button type="button" className={boton} onClick={onCerrar}>Volver a las mesas</button>

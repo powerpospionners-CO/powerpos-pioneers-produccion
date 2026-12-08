@@ -212,7 +212,7 @@ export default function ModalCobro({ total, procesando, onConfirmar, onCancelar,
                 className="w-40 rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 font-mono tracking-widest text-white" />
               <button type="button" disabled={procesando || codigoLimpio.length !== 8} onClick={() => void consultarTarjeta()} className="rounded-lg border border-fuchsia-400/60 px-3 py-2 text-sm text-fuchsia-100 disabled:opacity-40">Consultar saldo</button>
               {saldoTarjeta && <span className={`text-sm ${saldoTarjeta.estado !== 'ACTIVA' || saldoTarjeta.vencida || saldoTarjeta.saldo < montoTarjeta ? 'font-semibold text-red-300' : 'text-emerald-300'}`}>
-                {saldoTarjeta.vencida ? 'Tarjeta vencida' : saldoTarjeta.estado !== 'ACTIVA' ? `Tarjeta ${saldoTarjeta.estado.toLowerCase()}` : `Saldo ${moneda(saldoTarjeta.saldo)}${saldoTarjeta.saldo < montoTarjeta ? ' · no alcanza: divide el pago' : ''}`}
+                {saldoTarjeta.vencida ? 'Tarjeta vencida' : saldoTarjeta.estado === 'SIN_ACTIVAR' ? 'Tarjeta sin activar: véndela primero en Tarjetas de regalo' : saldoTarjeta.estado !== 'ACTIVA' ? `Tarjeta ${saldoTarjeta.estado.toLowerCase()}` : `Saldo ${moneda(saldoTarjeta.saldo)}${saldoTarjeta.saldo < montoTarjeta ? ' · no alcanza: divide el pago' : ''}`}
               </span>}
               {errorTarjeta && <span className="text-sm text-red-300">{errorTarjeta}</span>}
             </div>
