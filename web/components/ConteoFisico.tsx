@@ -167,14 +167,14 @@ function Revisar({ conteo, supervisor, fallar, alCambiar }: { conteo: Conteo; su
       <Dato t="Diferencia neta" v={pesos(r.neto ?? 0)} c={(r.neto ?? 0) < 0 ? 'text-red-300' : 'text-emerald-300'} />
     </div>
     <label className="flex items-center gap-2 text-sm text-gray-300"><input type="checkbox" checked={soloDif} onChange={(e) => setSoloDif(e.target.checked)} /> Ver solo los que tienen diferencia ({r.conDiferencia ?? 0})</label>
-    <div className="overflow-x-auto rounded-2xl border border-gray-800"><table className="w-full text-sm">
-      <thead className="bg-gray-900 text-left text-xs uppercase text-gray-400"><tr><th className="p-2">Producto</th><th className="text-right">Sistema</th><th className="text-right">Contado</th><th className="text-right">Diferencia</th><th className="p-2 text-right">Valor</th></tr></thead>
+    <div className="overflow-x-auto rounded-2xl border border-gray-800"><table className="w-full min-w-[480px] text-sm">
+      <thead className="bg-gray-900 text-left text-xs uppercase text-gray-400"><tr><th className="p-2">Producto</th><th className="p-2 text-right">Sistema</th><th className="p-2 text-right">Contado</th><th className="p-2 text-right">Dif.</th><th className="p-2 text-right">Valor</th></tr></thead>
       <tbody className="divide-y divide-gray-800 tabular-nums">{items.map((i) => <tr key={i.k} className={i.contado === null ? 'text-gray-500' : ''}>
         <td className="p-2">{i.nombre}<span className="block text-xs text-gray-500">{i.grupo}{i.por ? ` · contó ${i.por}` : ''}</span></td>
-        <td className="text-right">{i.alContar != null ? num(i.alContar) : num(i.esperado ?? 0)}</td>
-        <td className="text-right">{i.contado === null ? 'sin contar' : `${num(i.contado)} ${i.unidad}`}</td>
-        <td className={`text-right font-semibold ${!i.diferencia || i.diferencia.cantidad === 0 ? '' : i.diferencia.cantidad < 0 ? 'text-red-300' : 'text-sky-300'}`}>{i.diferencia ? `${i.diferencia.cantidad > 0 ? '+' : ''}${num(i.diferencia.cantidad)}` : '—'}</td>
-        <td className="p-2 text-right">{i.diferencia ? pesos(i.diferencia.valor) : '—'}</td>
+        <td className="p-2 text-right">{i.alContar != null ? num(i.alContar) : num(i.esperado ?? 0)}</td>
+        <td className="p-2 text-right">{i.contado === null ? 'sin contar' : `${num(i.contado)} ${i.unidad}`}</td>
+        <td className={`p-2 text-right font-semibold ${!i.diferencia || i.diferencia.cantidad === 0 ? '' : i.diferencia.cantidad < 0 ? 'text-red-300' : 'text-sky-300'}`}>{i.diferencia ? `${i.diferencia.cantidad > 0 ? '+' : ''}${num(i.diferencia.cantidad)}` : '—'}</td>
+        <td className="whitespace-nowrap p-2 text-right">{i.diferencia ? pesos(i.diferencia.valor) : '—'}</td>
       </tr>)}</tbody>
     </table>{items.length === 0 && <p className="p-6 text-center text-sm text-gray-400">{soloDif ? 'Todo cuadra: no hay diferencias.' : 'Sin productos.'}</p>}</div>
     {(conteo.estado === 'REVISION' || conteo.estado === 'ABIERTO') && <div className="flex flex-wrap gap-2">

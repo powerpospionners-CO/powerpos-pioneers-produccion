@@ -131,7 +131,7 @@ export default function PedirDesdeLaMesa({ params }: { params: Promise<{ empresa
               <b className="w-4 text-center tabular-nums">{l.cantidad}</b>
               <button type="button" aria-label="Agregar uno" onClick={() => cambiar(l.producto, 1)} className="flex h-8 w-8 items-center justify-center rounded-full bg-stone-100"><Plus size={14} /></button>
               <span className="w-20 text-right tabular-nums">{pesos(l.cantidad * l.producto.precio)}</span></div>
-            <input aria-label={`Indicaciones para ${l.producto.nombre}`} placeholder="Indicaciones (ej. sin cebolla)" maxLength={120} value={l.observacion} onChange={(e) => observar(l.producto.id, e.target.value)} className="mt-2 w-full rounded-xl border border-stone-200 px-3 py-2 text-sm" />
+            <input aria-label={`Indicaciones para ${l.producto.nombre}`} placeholder="Indicaciones (ej. sin cebolla)" maxLength={120} value={l.observacion} onChange={(e) => observar(l.producto.id, e.target.value)} className="mt-2 w-full rounded-xl border border-stone-200 px-3 py-2 text-base" />
           </li>)}</ul>
           <input aria-label="Tu nombre (opcional)" placeholder="Tu nombre (opcional)" maxLength={40} value={nombre} onChange={(e) => setNombre(e.target.value)} className="mt-3 w-full rounded-xl border border-stone-200 px-3 py-2" />
           <input aria-label="Nota para el mesero" placeholder="Nota para el mesero (opcional)" maxLength={200} value={nota} onChange={(e) => setNota(e.target.value)} className="mt-2 w-full rounded-xl border border-stone-200 px-3 py-2" />
