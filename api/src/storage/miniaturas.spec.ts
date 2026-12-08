@@ -33,6 +33,7 @@ describe('fotos reducidas y subidas seguras', () => {
     ])
       expect(rutaMiniatura(a, c, f)).toBeNull();
     expect(rutaMiniatura('400', 'catalogo', 'catalogo-123-456.png')).not.toBeNull();
+    expect(rutaMiniatura('1600', 'catalogo', 'catalogo-123-456.png')).not.toBeNull();
   });
 
   it('entrega la foto en WebP mucho más liviana y la guarda para la próxima vez', async () => {

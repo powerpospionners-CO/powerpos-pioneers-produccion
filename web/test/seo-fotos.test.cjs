@@ -22,7 +22,7 @@ test('las fotos subidas se piden reducidas y lo demás queda igual',()=>{
 
 test('tarjetas, ficha, carrito y vista previa de WhatsApp usan el tamaño justo',()=>{
  const t=fs.readFileSync('app/tienda/[slug]/TiendaFigma.tsx','utf8');
- assert.ok(t.includes('foto(product.image, className.includes("detail-photo") ? 800 : 400)'));
+ assert.ok(t.includes('foto(product.image, className.includes("detail-photo") ? 1600 : 800)'));
  assert.ok(t.includes('foto(item.image, 160)'));
  assert.ok(fs.readFileSync('app/tienda/[slug]/[seccion]/[productoId]/page.tsx','utf8').includes('foto(producto!.imagen, 800)'));
 });

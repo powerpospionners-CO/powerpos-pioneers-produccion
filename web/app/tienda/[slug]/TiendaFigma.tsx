@@ -245,7 +245,7 @@ function ProductImage({
       className={`product-photo ${className}`}
       style={{
         backgroundImage: product.image
-          ? `url(${JSON.stringify(foto(product.image, className.includes("detail-photo") ? 800 : 400))})`
+          ? `url(${JSON.stringify(foto(product.image, className.includes("detail-photo") ? 1600 : 800))})`
           : "none",
         backgroundPosition: "center",
         backgroundSize: "contain",
@@ -359,7 +359,7 @@ function App({
     "--paper": "color-mix(in srgb, var(--orange) 2%, white)",
     "--green": tema["--store-secondary"],
     "--brand-on": tema["--store-on-brand"],
-    "--hero-image": `url(${JSON.stringify(foto(portada, 800))})`,
+    "--hero-image": `url(${JSON.stringify(foto(portada, 1600))})`,
   } as CSSProperties;
   const [mobileMenu, setMobileMenu] = useState(false);
   const [search, setSearch] = useState("");
