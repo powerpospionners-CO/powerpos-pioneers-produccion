@@ -33,8 +33,8 @@ export class DistribuidoresController {
   }
 
   @Get('resumen-ventas')
-  resumenVentas(@Request() req: any) {
-    return this.service.resumenVentas(req.user.empresaId);
+  resumenVentas(@Request() req: any, @Query('mes') mes?: string) {
+    return this.service.resumenVentas(req.user.empresaId, mes);
   }
 
   @Get(':id/ventas')

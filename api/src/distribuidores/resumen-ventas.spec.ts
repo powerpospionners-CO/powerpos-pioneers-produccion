@@ -29,7 +29,7 @@ describe('Ventas y comisiones visibles para el administrador', () => {
       auditoria: { findMany: jest.fn().mockResolvedValue(pedidos.map(p => ({ entidadId: p.id, detalle: { pedidoCajaId: p.id + 1000 } }))) },
       pedido: { findMany: jest.fn().mockResolvedValue(pedidos.map(p => ({ id: p.id + 1000, estado: 'ENTREGADO', cuentaCredito: null, operacionesCaja: [] }))) },
     };
-    const resultado = await new DistribuidoresService(db).resumenVentas(2);
+    const resultado = await new DistribuidoresService(db).resumenVentas(2, '2026-10');
     expect(resultado[0]).toMatchObject({ cantidadVentas: 205, ventasEntregadas: 20500, comisionPendiente: 2050 });
     expect(db.pedidoDistribuidor.findMany.mock.calls[0][0].where).toEqual({ empresaId: 2, estado: { not: 'ANULADO' } });
     expect(db.pedidoDistribuidor.findMany.mock.calls[0][0].take).toBeUndefined();
@@ -44,5 +44,22 @@ describe('Ventas y comisiones visibles para el administrador', () => {
     await expect(servicio.ventasDistribuidor(8, 2)).rejects.toThrow('no encontrado');
     expect(db.pedidoDistribuidor.findMany).toHaveBeenCalledTimes(1);
     await expect(servicio.ventasDistribuidor(7, 2, 0)).rejects.toThrow('Página');
+  });
+  it('cuenta las ventas entregadas del mes pero conserva la comisión pendiente de meses anteriores', () => {
+    const oct = { ...pedido, entregadoEn: new Date('2026-10-31T23:00:00Z') }; // 31 oct 6 p. m. en Colombia
+    const nov = { ...pedido, total: 200, comisionMonto: 20, entregadoEn: new Date('2026-11-01T05:00:00Z') };
+    const [r] = resumirVentasDistribuidores([oct, nov, { ...pedido, total: 400, estadoGestion: 'PENDIENTE_RETIRO', comisionDisponible: false }], '2026-11');
+    expect(r).toMatchObject({ ventasEntregadas: 200, cantidadVentas: 1, comisionPendiente: 30, ventasPorLiquidar: 300, pendienteRetiro: 400 });
+    expect(resumirVentasDistribuidores([oct, nov], '2026-10')[0]).toMatchObject({ ventasEntregadas: 100, comisionPendiente: 30 });
+  });
+  it('agrega la meta del mes y rechaza un mes inválido', async () => {
+    const db: any = {
+      pedidoDistribuidor: { findMany: jest.fn().mockResolvedValue([]) }, auditoria: { findMany: jest.fn().mockResolvedValue([]) }, pedido: { findMany: jest.fn() },
+      ajusteRegistro: { findMany: jest.fn().mockResolvedValue([{ clave: 'META_DIST:7:2026-12', datos: { monto: 900000 } }]) },
+    };
+    const r = await new DistribuidoresService(db).resumenVentas(2, '2026-12');
+    expect(r).toEqual([expect.objectContaining({ distribuidorId: 7, ventasEntregadas: 0, meta: 900000, mes: '2026-12' })]);
+    expect(db.ajusteRegistro.findMany.mock.calls[0][0].where).toEqual({ empresaId: 2, clave: { startsWith: 'META_DIST:', endsWith: ':2026-12' } });
+    await expect(new DistribuidoresService(db).resumenVentas(2, '2026-13')).rejects.toThrow('mes válido');
   });
 });
