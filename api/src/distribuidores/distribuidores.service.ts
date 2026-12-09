@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
 import { monto } from '../tienda/reglas';
-import { resumirVentasDistribuidores } from './resumen-ventas';
+import { mesColombia, resumirVentasDistribuidores } from './resumen-ventas';
 import { gestionPedidos } from './gestion-pedidos';
 import { CONSECUTIVO_DISTRIBUIDOR, siguienteCodigo, dominioDistribuidor, correoDistribuidor } from './alta-distribuidor';
 import { fechaDia } from '../administracion/administracion.service';
@@ -79,12 +79,24 @@ export class DistribuidoresService {
     return { siguienteCodigo: siguienteCodigo(alta.codigos, Number((ultimo?.detalle as any)?.numero ?? 0)).codigo, dominioCorreo: dominioDistribuidor(alta.nombreEmpresa, alta.correos) };
   }
 
-  async resumenVentas(empresaId: number) {
+  // Ventas entregadas del mes indicado (por defecto el actual), con la meta de ese mes si existe.
+  async resumenVentas(empresaId: number, mes?: unknown) {
+    const periodo = mes === undefined || mes === '' ? mesColombia(new Date()) : mes;
+    if (typeof periodo !== 'string' || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(periodo)) throw new BadRequestException('Selecciona un mes válido');
     const registros = await this.prisma.pedidoDistribuidor.findMany({
       where: { empresaId, estado: { not: 'ANULADO' } },
       select: { id: true, distribuidorId: true, estado: true, total: true, comisionMonto: true, liquidacionId: true, creadoEn: true },
     });
-    return resumirVentasDistribuidores(await gestionPedidos(this.prisma, empresaId, registros));
+    const resumen = resumirVentasDistribuidores(await gestionPedidos(this.prisma, empresaId, registros), periodo);
+    const metas = new Map<number, number>();
+    try {
+      const filas: any[] = await (this.prisma as any).ajusteRegistro.findMany({ where: { empresaId, clave: { startsWith: 'META_DIST:', endsWith: `:${periodo}` } }, select: { clave: true, datos: true } });
+      for (const f of filas) { const id = Number(String(f.clave).split(':')[1]); const monto = Number(f.datos?.monto || 0); if (Number.isSafeInteger(id) && monto > 0) metas.set(id, monto); }
+    } catch { /* sin tabla de ajustes todavía: sin metas */ }
+    const conMeta = resumen.map((r) => ({ ...r, mes: periodo, meta: metas.get(r.distribuidorId) ?? null }));
+    // Un distribuidor con meta y sin pedidos también se muestra con su meta.
+    for (const [distribuidorId, meta] of metas) if (!conMeta.some((r) => r.distribuidorId === distribuidorId)) conMeta.push({ distribuidorId, ventasEntregadas: 0, cantidadVentas: 0, pendienteRetiro: 0, cantidadRetiro: 0, comisionPendiente: 0, ventasPorLiquidar: 0, cantidadLiquidable: 0, cantidadRevision: 0, primeraVentaLiquidable: null, mes: periodo, meta });
+    return conMeta;
   }
 
   async ventasDistribuidor(id: number, empresaId: number, pagina = 1) {

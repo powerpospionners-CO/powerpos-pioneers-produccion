@@ -13,10 +13,12 @@ type Distribuidor = {
   id: number; codigo: string; nombre: string; zona: string | null; porcentajeComision: string; activo: boolean; sucursalId: number;
   sucursal: { nombre: string }; usuario: { email: string; activo: boolean } | null;
 };
-type ResumenVentas = { distribuidorId: number; ventasEntregadas: number; cantidadVentas: number; pendienteRetiro: number; cantidadRetiro: number; comisionPendiente: number; ventasPorLiquidar: number; cantidadLiquidable: number; cantidadRevision: number; primeraVentaLiquidable: string | null };
+type ResumenVentas = { distribuidorId: number; meta?: number | null; mes?: string; ventasEntregadas: number; cantidadVentas: number; pendienteRetiro: number; cantidadRetiro: number; comisionPendiente: number; ventasPorLiquidar: number; cantidadLiquidable: number; cantidadRevision: number; primeraVentaLiquidable: string | null };
 type VentaDistribuidor = { id: number; numero: string; total: string; comisionMonto: string; creadoEn: string; clienteReferencia: string | null; liquidacionId: number | null; estadoGestion: string; saldoPendiente: number | null; comisionDisponible: boolean };
 type PaginaVentas = { pedidos: VentaDistribuidor[]; pagina: number; paginas: number; total: number };
-const resumenVacio = { ventasEntregadas: 0, cantidadVentas: 0, pendienteRetiro: 0, cantidadRetiro: 0, comisionPendiente: 0, ventasPorLiquidar: 0, cantidadLiquidable: 0, cantidadRevision: 0, primeraVentaLiquidable: null };
+const mesActual = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date()).slice(0, 7);
+const nombreMes = (mes: string) => new Date(`${mes}-15T12:00:00Z`).toLocaleDateString('es-CO', { month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(/^./, (c) => c.toUpperCase());
+const resumenVacio = { meta: null, ventasEntregadas: 0, cantidadVentas: 0, pendienteRetiro: 0, cantidadRetiro: 0, comisionPendiente: 0, ventasPorLiquidar: 0, cantidadLiquidable: 0, cantidadRevision: 0, primeraVentaLiquidable: null };
 const estadoVenta = (estado: string) => ({ PENDIENTE_RETIRO: 'Pendiente de retiro', PENDIENTE_PAGO: 'Pendiente de pago', PAGADO: 'Pagado', ANULADO: 'Anulado', EN_REVISION: 'Por revisar', HISTORICO: 'Histórico' }[estado] || estado);
 
 type Sucursal = { id: number; nombre: string };
@@ -57,16 +59,17 @@ export default function DistribuidoresPage() {
   const [errorVentas, setErrorVentas] = useState('');
 
 
+  const [mes, setMes] = useState(mesActual);
   const cargar = useCallback(async () => {
     const version = ++versionCarga.current;
     setCargando(true);
     try {
-      const [perfiles, resumen] = await Promise.all([api.get('/distribuidores'), api.get('/distribuidores/resumen-ventas')]);
+      const [perfiles, resumen] = await Promise.all([api.get('/distribuidores'), api.get('/distribuidores/resumen-ventas', { params: { mes } })]);
       if (version !== versionCarga.current) return;
       setDistribuidores(perfiles.data); setResumenes(resumen.data); setErrorCarga(''); setDatosCargados(true);
     } catch (e: any) { if (version === versionCarga.current) setErrorCarga(e?.response?.data?.message || 'No se pudieron actualizar las ventas y comisiones.'); }
     finally { if (version === versionCarga.current) setCargando(false); }
-  }, []);
+  }, [mes]);
 
   useEffect(() => {
     void cargar();
@@ -197,21 +200,24 @@ export default function DistribuidoresPage() {
 
           {errorCarga && <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{errorCarga} Los datos anteriores pueden estar desactualizados.</p>}
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl border border-gray-800 bg-gray-900 p-4"><p className="text-sm text-gray-400">Ventas entregadas · acumulado</p><p className="mt-1 text-xl font-bold">{!datosCargados ? (cargando ? '…' : '—') : moneda(totales.ventas)}</p></div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900 p-4"><p className="text-sm text-gray-400">Ventas entregadas · {nombreMes(mes)}</p><p className="mt-1 text-xl font-bold">{!datosCargados ? (cargando ? '…' : '—') : moneda(totales.ventas)}</p></div>
             <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4"><p className="text-sm text-gray-400">Pedidos pendientes de retiro</p><p className="mt-1 text-xl font-bold text-amber-300">{!datosCargados ? (cargando ? '…' : '—') : moneda(totales.retiro)}</p></div>
             <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4"><p className="text-sm text-gray-400">Comisión pendiente por liquidar</p><p className="mt-1 text-xl font-bold text-emerald-300">{!datosCargados ? (cargando ? '…' : '—') : moneda(totales.comision)}</p></div>
           </div>
           <section className="rounded-2xl border border-gray-800 bg-gray-900 p-5">
-            <p className="mb-4 text-xs text-gray-400">Acumulado de todos los períodos. La comisión pendiente solo incluye pedidos entregados y pagados, sin liquidación. Los pedidos anulados y en revisión no suman ventas entregadas.</p>
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+              <p className="max-w-3xl text-xs text-gray-400">Las ventas entregadas son las de <b>{nombreMes(mes).toLowerCase()}</b>, según la fecha de entrega. Lo pendiente por retirar y la comisión por liquidar incluyen también los meses anteriores, porque aún se deben. Los pedidos anulados y en revisión no suman ventas entregadas.</p>
+              <label className="text-xs text-gray-400">Mes<input type="month" aria-label="Mes de las ventas" value={mes} max={mesActual()} onChange={(e) => e.target.value && setMes(e.target.value)} className="ml-2 rounded-lg border border-gray-700 bg-gray-950 px-2 py-1 text-sm text-white" /></label>
+            </div>
             <div className="overflow-x-auto"><table className="w-full min-w-[1050px] text-left text-sm">
-              <thead className="border-b border-gray-800 text-gray-400"><tr><th className="pb-2">Código</th><th className="pb-2">Distribuidor</th><th className="pb-2">Zona / Sucursal</th><th className="pb-2 text-right">Ventas entregadas</th><th className="pb-2 text-right">Por retirar</th><th className="pb-2 text-right">Comisión pendiente</th><th className="pb-2 text-center">Estado</th><th className="pb-2 text-right">Acciones</th></tr></thead>
+              <thead className="border-b border-gray-800 text-gray-400"><tr><th className="pb-2">Código</th><th className="pb-2">Distribuidor</th><th className="pb-2">Zona / Sucursal</th><th className="pb-2 text-right">Ventas del mes</th><th className="pb-2 text-right">Por retirar</th><th className="pb-2 text-right">Comisión pendiente</th><th className="pb-2 text-center">Estado</th><th className="pb-2 text-right">Acciones</th></tr></thead>
               <tbody>
                 {distribuidores.map((d) => { const r = resumenDe(d.id); return (
                   <tr key={d.id} className={`border-b border-gray-800 ${!d.activo ? 'opacity-60' : ''}`}>
                     <td className="py-3 pr-3 font-semibold">{d.codigo}</td>
                     <td className="py-3 pr-3">{d.nombre}<p className="text-xs text-gray-500">{d.usuario?.email}</p></td>
                     <td className="py-3 pr-3 text-gray-400">{d.zona || '—'}<p className="text-xs text-gray-500">{d.sucursal?.nombre}</p></td>
-                    <td className="py-3 pr-3 text-right"><strong className="whitespace-nowrap">{moneda(r.ventasEntregadas)}</strong><p className="text-xs text-gray-500">{r.cantidadVentas} venta(s)</p></td>
+                    <td className="py-3 pr-3 text-right"><strong className="whitespace-nowrap">{moneda(r.ventasEntregadas)}</strong><p className="text-xs text-gray-500">{r.cantidadVentas} venta(s)</p>{r.meta ? <div className="ml-auto mt-1 w-32" title={`Meta ${moneda(r.meta)}`}><div className="h-1.5 overflow-hidden rounded-full bg-gray-800"><div className={`h-full rounded-full ${r.ventasEntregadas >= r.meta ? 'bg-emerald-400' : 'bg-orange-400'}`} style={{ width: `${Math.min(100, (r.ventasEntregadas / r.meta) * 100)}%` }} /></div><p className="mt-0.5 text-[11px] text-gray-400">{Math.floor((r.ventasEntregadas / r.meta) * 100)}% de {moneda(r.meta)}</p></div> : null}</td>
                     <td className="py-3 pr-3 text-right text-amber-300"><span className="whitespace-nowrap">{moneda(r.pendienteRetiro)}</span><p className="text-xs text-gray-500">{r.cantidadRetiro} pedido(s)</p></td>
                     <td className="py-3 pr-3 text-right"><strong className="whitespace-nowrap text-emerald-300">{moneda(r.comisionPendiente)}</strong><p className="text-xs text-gray-500">{r.cantidadLiquidable} venta(s) · {Number(d.porcentajeComision)}% actual</p>{r.cantidadRevision > 0 && <p className="text-xs text-amber-300">{r.cantidadRevision} por revisar</p>}</td>
                     <td className="py-3 text-center text-xs">{d.activo ? 'Activo' : 'Inactivo'}</td>
