@@ -24,7 +24,7 @@ export class PedidosDistribuidorService {
   private async guardarPedido(datos: any, distribuidorId: number, sucursalId: number, empresaId: number, usuarioId: number, editarId?: number) {
     const { items, clienteReferencia } = datos;
     if (!['PAGO_ANTES','COBRO_POSTERIOR'].includes(datos.modalidad) || typeof datos.clave !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(datos.clave)) throw new BadRequestException('Actualiza la aplicación y selecciona la modalidad de retiro.');
-    if (!Array.isArray(items) || items.length < 1 || items.length > 100 || items.some((i: any) => !i || !Number.isInteger(i.cantidad) || i.cantidad < 1 || i.cantidad > 999999 || !Number.isInteger(i.productoId) || (i.presentacionId != null && (!Number.isInteger(i.presentacionId) || i.presentacionId < 1)))) {
+    if (!Array.isArray(items) || items.length < 1 || items.length > 100 || items.some((i: any) => !i || !Number.isInteger(i.cantidad) || i.cantidad < 1 || i.cantidad > 999999 || !Number.isInteger(i.productoId) || (i.presentacionId != null && (!Number.isInteger(i.presentacionId) || i.presentacionId < 1)) || (i.codigoVarianteId != null && (!Number.isInteger(i.codigoVarianteId) || i.codigoVarianteId < 1 || i.presentacionId != null)))) {
       throw new BadRequestException('Productos o cantidades no válidos');
     }
 
@@ -72,7 +72,14 @@ export class PedidosDistribuidorService {
           presentacion = await tx.productoPresentacion.findFirst({ where: { id: Number(item.presentacionId), productoId: producto.id, activo: true } });
           if (!presentacion) throw new NotFoundException('La presentación seleccionada no está disponible');
         }
-        const detalleAnterior = original?.detalles.find(d => d.productoId === producto.id && d.presentacionId === (presentacion?.id ?? null));
+        // Referencia (sabor, color, talla…) del producto: se guarda su nombre en la línea, sin presentación.
+        let referencia: string | null = null;
+        if (item.codigoVarianteId != null) {
+          const variante = await tx.productoCodigoBarras.findFirst({ where: { id: item.codigoVarianteId, empresaId, productoId: producto.id }, select: { sabor: true } });
+          if (!variante) throw new NotFoundException(`La referencia elegida de ${producto.nombre} ya no está disponible`);
+          referencia = variante.sabor;
+        }
+        const detalleAnterior = original?.detalles.find(d => d.productoId === producto.id && d.presentacionId === (presentacion?.id ?? null) && (d.presentacionId != null || (d.presentacionNombre ?? null) === referencia));
         const precioUnitario = detalleAnterior ? Number(detalleAnterior.precioUnitario) : presentacion ? Number(presentacion.precio) : Number(producto.precio);
         const factorUnidades = detalleAnterior?.factorUnidades ?? (presentacion ? presentacion.factorUnidades : 1);
         const itemSubtotal = precioUnitario * item.cantidad;
@@ -80,7 +87,7 @@ export class PedidosDistribuidorService {
 
         itemsValidados.push({
           producto, cantidad: item.cantidad,
-          presentacionId: presentacion?.id ?? null, presentacionNombre: presentacion?.nombre ?? null,
+          presentacionId: presentacion?.id ?? null, presentacionNombre: presentacion?.nombre ?? referencia,
           factorUnidades, precioUnitario, subtotal: itemSubtotal,
         });
       }
@@ -169,7 +176,8 @@ export class PedidosDistribuidorService {
       include: { detalles: { include: { producto: { select: { nombre: true } } } }, distribuidor: { select: { codigo: true, nombre: true } } },
     });
     if (!pedido) throw new NotFoundException('Pedido no encontrado');
-    return (await gestionPedidos(this.prisma, empresaId, [pedido]))[0];
+    const [gestion] = await gestionPedidos(this.prisma, empresaId, [pedido]);
+    return { ...gestion, detalles: await conReferencias(this.prisma, empresaId, gestion.detalles) };
   }
 
   async entregar(id: number, datos: any, actor: { id: number; empresaId: number; sucursalId?: number; rol: string }) {
@@ -213,7 +221,7 @@ export class PedidosDistribuidorService {
       const precios = Object.fromEntries(p.detalles.map(d=>[`${d.productoId}:${d.presentacionId || 0}`,Number(d.precioUnitario)]));
       const factores = Object.fromEntries(p.detalles.map(d=>[`${d.productoId}:${d.presentacionId || 0}`,d.factorUnidades]));
       const claveIdempotencia = createHash('sha256').update(`entrega-distribuidor:${actor.empresaId}:${id}`).digest('hex');
-      const venta = await this.pedidos.crearEnTransaccion({ sucursalId:p.sucursalId,claveIdempotencia,clienteId,descuento,metodoPago:datos.metodoPago,pagos:datos.pagos,condicionPago:datos.condicionPago,vencimientoCredito:datos.vencimientoCredito,cambio:datos.cambio,observacion:`Pedido distribuidor ${p.numero} · ${p.distribuidor.nombre}${p.clienteReferencia?` · Referencia: ${p.clienteReferencia}`:''}`,items:p.detalles.map(d=>({productoId:d.productoId,presentacionId:d.presentacionId,cantidad:d.cantidad})) },actor.id,actor.empresaId,tx,0,{precios,factores});
+      const venta = await this.pedidos.crearEnTransaccion({ sucursalId:p.sucursalId,claveIdempotencia,clienteId,descuento,metodoPago:datos.metodoPago,pagos:datos.pagos,condicionPago:datos.condicionPago,vencimientoCredito:datos.vencimientoCredito,cambio:datos.cambio,observacion:`Pedido distribuidor ${p.numero} · ${p.distribuidor.nombre}${p.clienteReferencia?` · Referencia: ${p.clienteReferencia}`:''}`,items:(await conReferencias(tx,actor.empresaId,p.detalles)).map(d=>({productoId:d.productoId,presentacionId:d.presentacionId,cantidad:d.cantidad,...(d.codigoVarianteId?{codigoVarianteId:d.codigoVarianteId}:{})})) },actor.id,actor.empresaId,tx,0,{precios,factores});
       if (Math.round(Number(venta.total)*100)!==Math.round(totalFinal*100)) throw new BadRequestException('El total del pedido cambió; revisa sus presentaciones antes de entregar.');
       if (descuento > 0) await tx.pedidoDistribuidor.update({ where: { id }, data: { total: totalFinal, comisionMonto: Math.round(totalFinal * Number(p.comisionPorcentaje)) / 100 } });
       await tx.auditoria.create({data:{empresaId:actor.empresaId,usuarioId:actor.id,entidad:CONTROL_DISTRIBUIDOR,entidadId:id,accion:'ENTREGAR',detalle:{...control,clienteId:clienteId ?? null,responsableCredito:creditoCliente?'CLIENTE':aCredito?'DISTRIBUIDOR':null,totalAntesDescuento,descuento,pedidoCajaId:venta.id,claveEntrega:datos.clave,solicitudEntrega:solicitud,entregadoEn:new Date().toISOString()}}});
@@ -490,4 +498,12 @@ export class PedidosDistribuidorService {
       return { id, estado: 'ANULADO', yaCancelado: false };
     });
   }
+}
+
+// Las líneas con referencia guardan su nombre en presentacionNombre y no tienen presentación.
+// Se busca la referencia del producto con ese nombre (la más antigua si hubiera dos iguales).
+export async function conReferencias<T extends { productoId: number; presentacionId: number | null; presentacionNombre?: string | null }>(db: any, empresaId: number, detalles: T[]): Promise<(T & { codigoVarianteId: number | null })[]> {
+  const conNombre = detalles.filter(d => d.presentacionId == null && d.presentacionNombre);
+  const variantes = conNombre.length ? await db.productoCodigoBarras.findMany({ where: { empresaId, productoId: { in: [...new Set(conNombre.map(d => d.productoId))] } }, select: { id: true, productoId: true, sabor: true }, orderBy: { id: 'asc' } }) : [];
+  return detalles.map(d => ({ ...d, codigoVarianteId: d.presentacionId == null && d.presentacionNombre ? (variantes.find((v: any) => v.productoId === d.productoId && v.sabor === d.presentacionNombre)?.id ?? null) : null }));
 }

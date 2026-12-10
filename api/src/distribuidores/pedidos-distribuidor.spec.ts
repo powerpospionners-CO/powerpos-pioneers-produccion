@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { PedidosDistribuidorService } from './pedidos-distribuidor.service';
+import { PedidosDistribuidorService, conReferencias } from './pedidos-distribuidor.service';
 
 function escenario(stockActualizado = 1) {
   const tx: any = {
@@ -51,6 +51,18 @@ describe('Pedidos de distribuidor', () => {
     const items = [{ productoId: 5, cantidad: 2, presentacionId: 2 }, { productoId: 5, cantidad: 200 }];
     expect(await service.crearPedido({ ...datos, items }, 7, 2, 1, 9)).toMatchObject({ total: 52000 });
     await expect(service.crearPedido({ ...datos, items: [...items, { productoId: 5, cantidad: 1 }] }, 7, 2, 1, 9)).rejects.toThrow('Existencias insuficientes');
+  });
+
+  it('guarda la referencia que pide el cliente y la recupera para la entrega', async () => {
+    const { tx, service } = escenario();
+    tx.productoCodigoBarras = { findFirst: jest.fn(async ({ where }: any) => where.id === 31 ? { sabor: 'Mango biche' } : null) };
+    const items = [{ productoId: 5, cantidad: 2, codigoVarianteId: 31 }, { productoId: 5, cantidad: 1 }];
+    await service.crearPedido({ ...datos, items }, 7, 2, 1, 9);
+    expect(tx.pedidoDistribuidor.create.mock.calls[0][0].data.detalles.create.map((d: any) => [d.presentacionId, d.presentacionNombre, d.cantidad])).toEqual([[null, 'Mango biche', 2], [null, null, 1]]);
+    await expect(service.crearPedido({ ...datos, clave: 'pedido-prueba-2', items: [{ productoId: 5, cantidad: 1, codigoVarianteId: 99 }] }, 7, 2, 1, 9)).rejects.toThrow('ya no está disponible');
+    await expect(service.crearPedido({ ...datos, clave: 'pedido-prueba-3', items: [{ productoId: 5, cantidad: 1, codigoVarianteId: 31, presentacionId: 2 }] }, 7, 2, 1, 9)).rejects.toThrow('no válidos');
+    const db = { productoCodigoBarras: { findMany: jest.fn(async () => [{ id: 31, productoId: 5, sabor: 'Mango biche' }]) } };
+    expect((await conReferencias(db, 1, [{ productoId: 5, presentacionId: null, presentacionNombre: 'Mango biche' }, { productoId: 5, presentacionId: 2, presentacionNombre: 'Bolsa' }, { productoId: 5, presentacionId: null, presentacionNombre: null }])).map(d => d.codigoVarianteId)).toEqual([31, null, null]);
   });
 
   it('calcula el total y comisión sin descontar inventario ni inventar dinero recibido', async () => {
