@@ -193,7 +193,7 @@ export class FinancieroService {
 
   private async validarMovimientoAdministrativo(tx: import('@prisma/client').Prisma.TransactionClient, id: number) {
     const movimiento = await tx.movimientoFinanciero.findUnique({where:{id},select:{comprobante:true}});
-    if (movimiento?.comprobante?.startsWith('personal-pago:')) throw new ForbiddenException('Este pago laboral conserva evidencia inmutable y no se puede editar ni eliminar desde Financiero');
+    if (movimiento?.comprobante?.startsWith('personal-pago:') || movimiento?.comprobante?.startsWith('seguridad-social:')) throw new ForbiddenException('Este pago laboral conserva evidencia inmutable y no se puede editar ni eliminar desde Financiero');
     const [abono, conciliacion, comision] = await Promise.all([
       tx.abonoAdministrativo.findUnique({ where: { movimientoId: id }, select: { id: true } }),
       tx.conciliacionAdministrativa.findUnique({ where: { movimientoId: id }, select: { id: true } }),
@@ -234,7 +234,7 @@ export class FinancieroService {
       take: sinLimite ? undefined : 100,
     });
     const marcados = await idsGastosRecaudo(this.prisma, empresaId, movimientos.map(m => m.id));
-    return movimientos.map(m => ({ ...m, protegido: !!(m.pedidoId || m.compraGastoId || m.abonoAdministrativo || m.conciliacionAdministrativa || m.liquidacionDistribuidor || m.comprobante?.startsWith('personal-pago:')), pagadoConRecaudo: marcados.has(m.id), costoCompleto: m.categoria === 'COSTO_VENTA' ? m.pedido?.costoVentaHistorico !== null && m.pedido?.costoVentaHistorico !== undefined : undefined }));
+    return movimientos.map(m => ({ ...m, protegido: !!(m.pedidoId || m.compraGastoId || m.abonoAdministrativo || m.conciliacionAdministrativa || m.liquidacionDistribuidor || m.comprobante?.startsWith('personal-pago:') || m.comprobante?.startsWith('seguridad-social:')), pagadoConRecaudo: marcados.has(m.id), costoCompleto: m.categoria === 'COSTO_VENTA' ? m.pedido?.costoVentaHistorico !== null && m.pedido?.costoVentaHistorico !== undefined : undefined }));
   }
 
   private async ventasPorMetodoPagoEnRango(empresaId: number, fechaDesde?: string, fechaHasta?: string) {

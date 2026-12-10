@@ -1,5 +1,6 @@
 "use client";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import SeguridadSocial from "@/components/SeguridadSocial";
 import SelectorArchivoPersonal from "@/components/SelectorArchivoPersonal";
 import AlertaSistema from "@/components/AlertaSistema";
 import { iniciarGuardado, terminarCarga } from "@/lib/cargas";
@@ -429,6 +430,7 @@ function Contenido() {
                       ["empleados", "Empleados"],
                       ["agenda", "Calendario y novedades"],
                       ["pagos", "Periodos y pagos"],
+                      ["seguridad", "Seguridad social"],
                       ["contratos", "Contratos"],
                       ["config", "Privacidad"],
                       ["afiliaciones", "Configuración laboral"],
@@ -866,6 +868,7 @@ function Contenido() {
                       </div>
                     </>
                   )}
+                  {tab === "seguridad" && <SeguridadSocial />}
                   {tab === "afiliaciones" && (
                     <section className="space-y-4">
                       <p>
