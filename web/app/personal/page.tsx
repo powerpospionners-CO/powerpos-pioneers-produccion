@@ -209,7 +209,10 @@ function diasComerciales(desde: string, hasta: string) {
 }
 
 function importeCop(valor: unknown) {
-  const limpio = String(valor ?? "").replace(/[^\d.,]/g, "").replace(/\./g, "");
+  const texto = String(valor ?? "").replace(/[^\d.,]/g, "");
+  // "70036.20" (como lo calcula el asistente de aportes) ya es un número con decimales.
+  if (/^\d+\.\d{1,2}$/.test(texto)) return texto;
+  const limpio = texto.replace(/\./g, "");
   const partes = limpio.split(",");
   // Una sola coma con uno o dos dígitos detrás es decimal; si no, también es separador de miles.
   return partes.length === 2 && partes[1].length <= 2 ? `${partes[0]}.${partes[1]}` : partes.join("");
