@@ -97,6 +97,8 @@ export class SeguridadSocialService {
     };
   }
 
+  conciliar(a: ActorPersonal, mes: unknown) { return conciliarPlanilla(this, this.store, a, mes); }
+
   // Registra la planilla ya pagada: abona las deducciones del trabajador y registra el aporte de la empresa como gasto.
   async pagar(a: ActorPersonal, d: any) {
     const mes = mesValido(d?.mes);
@@ -136,12 +138,52 @@ export class SeguridadSocialService {
         empresaId: a.empresaId, sucursalId: a.sucursalId, usuarioId: a.id, tipo: 'EGRESO', categoria: 'NOMINA', monto: empresa / 100, fecha: cuando, comprobante,
         descripcion: `Aportes de la empresa a seguridad social ${mes} · planilla ${planilla}${operador ? ` (${operador})` : ''}: salud ${pesos(liq.filas.reduce((s, f) => s + f.aportes.saludEmpresa, 0))}, pensión ${pesos(liq.filas.reduce((s, f) => s + f.aportes.pensionEmpresa, 0))}, ARL ${pesos(liq.totales.arl)}, caja ${pesos(liq.totales.caja)}, ICBF ${pesos(liq.totales.icbf)}, SENA ${pesos(liq.totales.sena)}${liq.totales.noRetenidoCentavos ? `, parte del trabajador no descontada ${pesos(liq.totales.noRetenidoCentavos)}` : ''}${diferencia ? `, diferencia con lo calculado ${diferencia > 0 ? '+' : '-'}${pesos(Math.abs(diferencia))}` : ''}`,
       } }) : null;
-      const resumen = { mes, planilla, operador, fechaPago, registradoEn: new Date().toISOString(), totalPlanillaCentavos: liq.totalPlanillaCentavos + diferencia, calculadoCentavos: liq.totalPlanillaCentavos, diferenciaCentavos: diferencia, empresaCentavos: empresa, deduccionesAbonadasCentavos: liq.totales.porPagarDeduccionesCentavos, movimientos: [...abonos, ...(gasto ? [gasto.id] : [])] };
+      const resumen = { mes, planilla, operador, fechaPago, registradoEn: new Date().toISOString(), totalPlanillaCentavos: liq.totalPlanillaCentavos + diferencia, calculadoCentavos: liq.totalPlanillaCentavos, diferenciaCentavos: diferencia, empresaCentavos: empresa, deduccionesAbonadasCentavos: liq.totales.porPagarDeduccionesCentavos, movimientos: [...abonos, ...(gasto ? [gasto.id] : [])], gastoId: gasto?.id ?? null };
       const r = await this.store.crear(a, 'PLANILLA_SS', { resumen, filas: liq.filas, totales: liq.totales, config: liq.config }, { llave: `ss:${mes}`, estado: 'PAGADA' }, tx);
       await this.store.evento(a, r.id, 'PLANILLA_SEGURIDAD_SOCIAL', { mes, planilla }, tx);
       return resumen;
     });
   }
+}
+
+// Planilla registrada antes de que existieran (o se corrigieran) las deducciones de la nómina del mes:
+// lo que se pagó como «parte del trabajador no descontada» pasa a saldar esas deducciones. No sale
+// dinero nuevo: el gasto de la empresa baja en lo mismo que se abona a las deducciones.
+export async function conciliarPlanilla(service: SeguridadSocialService, store: PersonalStore, a: ActorPersonal, mesBruto: unknown) {
+  const mes = mesValido(mesBruto);
+  await store.preparar();
+  return store.prisma.$transaction(async (tx: any) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(73103, ${a.empresaId}::integer)`;
+    const crudo = await tx.personalRegistro.findFirst({ where: { ...store.scope(a), tipo: 'PLANILLA_SS', llave: `ss:${mes}` } });
+    if (!crudo) throw new BadRequestException(`La planilla de ${mes} no se ha registrado`);
+    const registro = store.abrir(crudo);
+    const resumen = registro.datos.resumen;
+    const gastoId = resumen.gastoId ?? (resumen.empresaCentavos > 0 ? resumen.movimientos[resumen.movimientos.length - 1] : null);
+    const disponible = (registro.datos.totales?.noRetenidoCentavos || 0) - (registro.datos.conciliadoCentavos || 0);
+    const liq = await service.liquidar(a, mes, undefined, tx);
+    const pendientes = liq.filas.flatMap((f) => f.deducciones.filter((x) => x.cuentaId && x.saldoCentavos > 0));
+    const total = pendientes.reduce((n, x) => n + x.saldoCentavos, 0);
+    if (!total) throw new BadRequestException('No hay deducciones pendientes de este mes');
+    if (!gastoId || total > disponible)
+      throw new BadRequestException(`La planilla registrada no cubre estas deducciones (${pesos(total)}); lo pagado como parte del trabajador fue ${pesos(Math.max(0, disponible))}`);
+    const gasto = await tx.movimientoFinanciero.findFirst({ where: { id: gastoId, empresaId: a.empresaId } });
+    if (!gasto || Math.round(Number(gasto.monto) * 100) < total) throw new BadRequestException('El gasto de la planilla cambió; revísalo en Financiero');
+    const comprobante = gasto.comprobante;
+    const movimientos: number[] = [];
+    for (const x of pendientes) {
+      const monto = x.saldoCentavos / 100;
+      const n = await tx.cuentaAdministrativa.updateMany({ where: { id: x.cuentaId, empresaId: a.empresaId, anulada: false, saldo: monto }, data: { saldo: { decrement: monto } } });
+      if (!n.count) throw new BadRequestException('Una deducción cambió mientras se aplicaba la planilla. Intenta de nuevo.');
+      const mov = await tx.movimientoFinanciero.create({ data: { empresaId: a.empresaId, sucursalId: a.sucursalId, usuarioId: a.id, tipo: 'EGRESO', categoria: 'NOMINA', monto, fecha: gasto.fecha, descripcion: `Aporte del trabajador (${x.tipo === 'SALUD' ? 'salud' : 'pensión'}) · planilla ${resumen.planilla}`, comprobante } });
+      await tx.abonoAdministrativo.create({ data: { cuentaId: x.cuentaId, usuarioId: a.id, monto, referencia: `Planilla ${resumen.planilla}`.slice(0, 100), clave: `ss:${a.sucursalId}:${mes}:${x.cuentaId}`, movimientoId: mov.id } });
+      movimientos.push(mov.id);
+    }
+    await tx.movimientoFinanciero.update({ where: { id: gasto.id }, data: { monto: (Math.round(Number(gasto.monto) * 100) - total) / 100, descripcion: `${gasto.descripcion} · ${pesos(total)} aplicados a deducciones de los empleados` } });
+    const nuevoResumen = { ...resumen, gastoId, empresaCentavos: resumen.empresaCentavos - total, deduccionesAbonadasCentavos: (resumen.deduccionesAbonadasCentavos || 0) + total, movimientos: [...resumen.movimientos, ...movimientos] };
+    await store.actualizar(a, registro, { ...registro.datos, resumen: nuevoResumen, conciliadoCentavos: (registro.datos.conciliadoCentavos || 0) + total }, registro.estado, tx);
+    await store.evento(a, registro.id, 'PLANILLA_APLICADA_A_DEDUCCIONES', { mes, totalCentavos: total }, tx);
+    return nuevoResumen;
+  });
 }
 
 @Controller('personal/seguridad-social')
@@ -153,4 +195,5 @@ export class SeguridadSocialController {
   @Post('calcular') @Header('Cache-Control', 'no-store, private') calcular(@Request() r: any, @Body() d: any) { return this.service.liquidar(r.user, d?.mes, d?.ajustes); }
   @Post('config') guardarConfig(@Request() r: any, @Body() d: any) { return this.service.guardarConfig(r.user, d); }
   @Post('pago') pagar(@Request() r: any, @Body() d: any) { return this.service.pagar(r.user, d); }
+  @Post('conciliar') conciliar(@Request() r: any, @Body() d: any) { return this.service.conciliar(r.user, d?.mes); }
 }

@@ -66,7 +66,11 @@ function entorno() {
       findMany: jest.fn(async ({ where }: any) => cuentas.filter((c) => where.documento.in.includes(c.documento)).map((c) => ({ ...c }))),
       updateMany: jest.fn(async ({ where, data }: any) => { const c = cuentas.find((x) => x.id === where.id && x.saldo === where.saldo); if (!c) return { count: 0 }; c.saldo -= data.saldo.decrement; return { count: 1 }; }),
     },
-    movimientoFinanciero: { create: jest.fn(async ({ data }: any) => { const m = { id: movimientos.length + 1, ...data }; movimientos.push(m); return m; }) },
+    movimientoFinanciero: {
+      create: jest.fn(async ({ data }: any) => { const m = { id: movimientos.length + 1, ...data }; movimientos.push(m); return m; }),
+      findFirst: jest.fn(async ({ where }: any) => movimientos.find((m) => m.id === where.id) || null),
+      update: jest.fn(async ({ where, data }: any) => Object.assign(movimientos.find((m) => m.id === where.id), data)),
+    },
     abonoAdministrativo: { create: jest.fn(async ({ data }: any) => { abonos.push(data); return data; }) },
     saldoInicialCuenta: { findUnique: jest.fn(async () => ({ desde: new Date('2026-01-01') })) },
     $executeRaw: jest.fn(),
@@ -84,7 +88,7 @@ function entorno() {
     crear: jest.fn(async (_a: any, tipo: string, datos: any, o: any) => { const r = { id: `r${registros.length}`, tipo, datos, version: 1, llave: o.llave, estado: o.estado }; registros.push(r); return r; }),
     actualizar: jest.fn(async (_a: any, r: any, datos: any) => { r.datos = datos; r.version++; return r; }),
   };
-  return { s: new SeguridadSocialService(store), db, cuentas, movimientos, abonos };
+  return { s: new SeguridadSocialService(store), db, cuentas, movimientos, abonos, registros };
 }
 const admin = { id: 9, empresaId: 1, sucursalId: 2, rol: 'ADMIN_EMPRESA' };
 
@@ -126,5 +130,25 @@ describe('Planilla de seguridad social', () => {
     const otro = entorno();
     await expect(otro.s.pagar(admin, { mes: '2026-11', planilla: '9004', fechaPago: '2026-12-05', revisado: true, totalPagado: 1000 })).rejects.toThrow('menor que lo descontado');
     await expect(otro.s.pagar(admin, { mes: '2026-11', planilla: '9004', fechaPago: '2026-12-05', revisado: true, totalPagado: 'abc' })).rejects.toThrow('total pagado');
+  });
+  it('aplica una planilla registrada antes de la nómina a las deducciones que se crearon después', async () => {
+    const { s, cuentas, movimientos, abonos, registros } = entorno();
+    // Se registra la planilla sin periodos en noviembre: toda la parte del trabajador queda a cargo de la empresa.
+    const periodo = registros.find((r) => r.id === 'p1');
+    registros.splice(registros.indexOf(periodo), 1);
+    const r = await s.pagar(admin, { mes: '2026-11', planilla: '77', fechaPago: '2026-12-05', revisado: true });
+    expect(r.deduccionesAbonadasCentavos).toBe(0);
+    const gastoAntes = movimientos[0].monto;
+    await expect(s.conciliar(admin, '2026-11')).rejects.toThrow('No hay deducciones pendientes');
+    // Después se crea la nómina con sus deducciones.
+    registros.push(periodo);
+    const c = await s.conciliar(admin, '2026-11');
+    expect(cuentas.map((x) => x.saldo)).toEqual([0, 0]);
+    expect(abonos).toHaveLength(2);
+    expect(movimientos[0].monto).toBe(gastoAntes - 120_000);
+    expect(movimientos.slice(1).reduce((n, m) => n + m.monto, 0)).toBe(120_000);
+    expect(c).toMatchObject({ deduccionesAbonadasCentavos: COP(120_000), empresaCentavos: r.empresaCentavos - COP(120_000) });
+    expect((await s.liquidar(admin, '2026-11')).totales.porPagarDeduccionesCentavos).toBe(0);
+    await expect(s.conciliar(admin, '2026-11')).rejects.toThrow('No hay deducciones pendientes');
   });
 });

@@ -63,6 +63,18 @@ export default function SeguridadSocial() {
     finally { setOcupado(false); }
   };
 
+  const aplicar = async () => {
+    if (!liq || ocupado) return;
+    if (!(await confirmar(`Las deducciones de salud y pensión de ${nombreMes(mes)} (${c(liq.totales.porPagarDeduccionesCentavos)}) quedarán pagadas con la planilla ${liq.pago?.planilla}. No sale dinero nuevo: el gasto de la empresa baja en ese mismo valor. ¿Continuar?`, { titulo: 'Aplicar planilla a las deducciones', aceptar: 'Aplicar' }))) return;
+    setOcupado(true); setError(''); setAviso('');
+    try {
+      await api.post('/personal/seguridad-social/conciliar', { mes });
+      setAviso('Listo: las deducciones quedaron pagadas en Administración.');
+      await calcular(ajustes);
+    } catch (err) { setError(mensaje(err, 'No se pudo aplicar la planilla')); }
+    finally { setOcupado(false); }
+  };
+
   const t = liq?.totales;
   const pagada = !!liq?.pago;
   return <section className="space-y-4">
@@ -126,10 +138,15 @@ export default function SeguridadSocial() {
       </div>
       <p className="text-xs text-gray-500">Cada aporte se aproxima al múltiplo de $100 superior, como en la PILA. El IBC sale de la nómina del mes (la base que usó el asistente de salud y pensión); si alguien entró, salió o tuvo una incapacidad, ajústalo antes de registrar. Compara el total con el que te da el operador antes de pagar.</p>
 
-      {liq.pago ? <div className="flex items-start gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-100">
+      {liq.pago && <div className="flex items-start gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-100">
         <CheckCircle2 className="mt-0.5 shrink-0 text-emerald-300" />
         <p>Planilla <b>{liq.pago.planilla}</b>{liq.pago.operador ? ` (${liq.pago.operador})` : ''} registrada como pagada el {liq.pago.fechaPago} por {c(liq.pago.totalPlanillaCentavos)}{liq.pago.diferenciaCentavos ? ` (diferencia con lo calculado: ${c(liq.pago.diferenciaCentavos)})` : ''}. Aporte de la empresa: {c(liq.pago.empresaCentavos)}; deducciones abonadas: {c(liq.pago.deduccionesAbonadasCentavos)}.</p>
-      </div> : <form onSubmit={registrar} className="space-y-3 rounded-xl border border-gray-800 bg-gray-900 p-4">
+      </div>}
+      {liq.pago && t!.porPagarDeduccionesCentavos > 0 && <div role="alert" className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-100">
+        <p>Hay {c(t!.porPagarDeduccionesCentavos)} de deducciones de salud y pensión de este mes que siguen pendientes en Administración. Pasa cuando la nómina se registra o se corrige después de la planilla: esa parte quedó como gasto de la empresa.</p>
+        <button type="button" disabled={ocupado} onClick={() => void aplicar()} className="rounded-lg bg-orange-500 px-4 py-2 font-bold text-white disabled:opacity-40">Aplicar la planilla a las deducciones</button>
+      </div>}
+      {!liq.pago && <form onSubmit={registrar} className="space-y-3 rounded-xl border border-gray-800 bg-gray-900 p-4">
         <h3 className="font-semibold">Registrar el pago de la planilla</h3>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="text-sm text-gray-300">Número de planilla<input required maxLength={40} value={pago.planilla} onChange={(e) => setPago({ ...pago, planilla: e.target.value })} className={`${campo} mt-1 w-full`} /></label>
