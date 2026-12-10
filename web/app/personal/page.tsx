@@ -677,7 +677,7 @@ function Contenido() {
                             automáticamente, salvo los aportes preparados con el asistente de abajo.
                           </p>
                           <CatalogoConceptosNomina catalogo={data.catalogoNomina} onGuardado={cargar} />
-                          <AportesNomina onAplicar={(aportes) => setConceptos((cs) => [
+                          <AportesNomina conceptos={conceptos.map((c) => ({ ...c, monto: importeCop(c.monto) }))} onAplicar={(aportes) => setConceptos((cs) => [
                             ...cs.filter((c: any) => !c.codigoLegal), ...aportes,
                           ])} />
                           <p className="text-sm font-semibold">Devengado: {money(conceptos.filter(c => c.tipo === "DEVENGADO").reduce((n, c) => n + Math.round(Number(c.monto || 0) * 100), 0))} · Deducciones: {money(conceptos.filter(c => c.tipo === "DEDUCCION").reduce((n, c) => n + Math.round(Number(c.monto || 0) * 100), 0))} · Neto: {money(conceptos.reduce((n, c) => n + (c.tipo === "DEVENGADO" ? 1 : -1) * Math.round(Number(c.monto || 0) * 100), 0))}</p>
