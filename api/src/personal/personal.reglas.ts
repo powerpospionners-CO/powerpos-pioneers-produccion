@@ -109,7 +109,9 @@ export function validarPeriodo(d: any) {
   const conceptos = d.conceptos.map((c: any) => {
     if (!['DEVENGADO', 'DEDUCCION'].includes(c.tipo))
       throw new BadRequestException('Tipo de concepto inválido');
-    const montoCentavos = centavos(c.monto);
+    let montoCentavos: number;
+    try { montoCentavos = centavos(c.monto); }
+    catch { throw new BadRequestException(`Revisa el importe de "${String(c.nombre || 'un concepto').slice(0, 60)}": escribe solo números, sin puntos ni signos`); }
     if (montoCentavos <= 0)
       throw new BadRequestException(
         'Cada concepto debe tener un importe positivo',

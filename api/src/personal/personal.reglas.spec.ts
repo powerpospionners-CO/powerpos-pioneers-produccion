@@ -90,6 +90,7 @@ describe('Expedientes privados laborales', () => {
       ],
     };
     expect(validarPeriodo(revisado).totalCentavos).toBe(95000);
+    expect(() => validarPeriodo({ ...revisado, conceptos: [{ ...revisado.conceptos[0], nombre: 'Salario', monto: '711.750' }] })).toThrow('Revisa el importe de "Salario"');
     expect(() => validarPeriodo({ ...revisado, revisado: false })).toThrow();
   });
 });
