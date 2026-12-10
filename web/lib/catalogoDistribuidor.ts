@@ -5,6 +5,7 @@ type ProductoCatalogo = {
   stockActual?: number;
   ventaGranel?: boolean;
   unidadGranel?: string | null;
+  codigosBarras?: { codigoBarras: string; sabor: string }[];
 };
 
 type LineaExistencias = { key: string; productoId: number; presentacionId: number | null; cantidad: number };
@@ -30,7 +31,9 @@ export function buscarProductosDistribuidor<T extends ProductoCatalogo>(producto
   const q = busqueda.trim().toLocaleLowerCase('es-CO');
   if (!q) return [];
   return productos.filter(p => p.disponible && tieneExistenciasDistribuidor(p) && (
-    p.nombre.toLocaleLowerCase('es-CO').includes(q) || (p.codigoBarras || '').includes(q)
+    p.nombre.toLocaleLowerCase('es-CO').includes(q) || (p.codigoBarras || '').includes(q) ||
+    // También por el código o el nombre de una de sus referencias (sabor, color, talla…).
+    (p.codigosBarras || []).some(r => r.codigoBarras.includes(q) || r.sabor.toLocaleLowerCase('es-CO').includes(q))
   )).slice(0, 15);
 }
 

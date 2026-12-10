@@ -22,15 +22,19 @@ type Producto = {
   stockActual: number;
   categoria: { nombre: string };
   presentaciones?: Presentacion[];
+  codigosBarras?: Referencia[];
 };
-type ItemCarrito = { key: string; productoId: number; presentacionId: number | null; nombre: string; precio: number; cantidad: number };
+// Referencia del producto (sabor, color, talla…) que pide el cliente.
+type Referencia = { id: number; codigoBarras: string; sabor: string };
+type ItemCarrito = { key: string; productoId: number; presentacionId: number | null; codigoVarianteId?: number | null; nombre: string; precio: number; cantidad: number };
+const claveLinea = (productoId: number, presentacionId: number | null, codigoVarianteId?: number | null) => codigoVarianteId ? `${productoId}:ref:${codigoVarianteId}` : `${productoId}:${presentacionId ?? 'base'}`;
 type Pedido = {
   id: number; numero: string; estado: string; total: string; comisionMonto: string; comisionPorcentaje: string;
   descuento?: number; totalAntesDescuento?: number;
   responsableCredito?: string; modalidad?: string; revision?: number; estadoGestion?: string; saldoPendiente?: number; entregado?: boolean; comisionDisponible?: boolean;
   clienteId?: number; liquidacionId: number | null; clienteReferencia: string | null; creadoEn: string;
 };
-type DetallePedido = Pedido & { detalles: { id: number; productoId: number; presentacionId: number | null; cantidad: number; precioUnitario: string; subtotal: string; presentacionNombre: string | null; producto: { nombre: string } }[] };
+type DetallePedido = Pedido & { detalles: { id: number; productoId: number; presentacionId: number | null; codigoVarianteId?: number | null; cantidad: number; precioUnitario: string; subtotal: string; presentacionNombre: string | null; producto: { nombre: string } }[] };
 
 export default function DistribuidorPage() {
   const { usuario } = useAuthStore();
@@ -99,19 +103,19 @@ export default function DistribuidorPage() {
   const unidadLinea = (linea: ItemCarrito) => unidadVentaDistribuidor(productos.find(p => p.id === linea.productoId), linea.presentacionId);
   const maximoLinea = (linea: ItemCarrito, actual = carrito) => maximoCantidadDistribuidor(productos.find(p => p.id === linea.productoId), linea, actual);
 
-  const agregar = (producto: Producto, presentacion: Presentacion | null) => {
+  const agregar = (producto: Producto, presentacion: Presentacion | null, referencia: Referencia | null = null) => {
     const unidadesEnCarrito = carrito.filter(l => l.productoId === producto.id).reduce((s, l) => s + l.cantidad * (producto.presentaciones?.find(p => p.id === l.presentacionId)?.factorUnidades ?? 1), 0);
     if (!tieneExistenciasDistribuidor({ stockActual: Number(producto.stockActual) - unidadesEnCarrito }, presentacion?.factorUnidades ?? 1)) {
       aviso('No hay existencias suficientes para agregar más de este producto.', 'error'); return;
     }
-    const key = `${producto.id}:${presentacion?.id ?? 'base'}`;
+    const key = claveLinea(producto.id, presentacion?.id ?? null, referencia?.id);
     setUltimoAgregado({ key });
     setCarrito((actual) => {
       const existe = actual.find((l) => l.key === key);
       if (existe) return actual.map((l) => (l.key === key ? { ...l, cantidad: Math.min(maximoLinea(l, actual), l.cantidad + 1) } : l));
       return [...actual, {
-        key, productoId: producto.id, presentacionId: presentacion?.id ?? null,
-        nombre: presentacion ? `${producto.nombre} — ${presentacion.nombre}` : producto.nombre,
+        key, productoId: producto.id, presentacionId: presentacion?.id ?? null, codigoVarianteId: referencia?.id ?? null,
+        nombre: presentacion ? `${producto.nombre} — ${presentacion.nombre}` : referencia ? `${producto.nombre} — ${referencia.sabor}` : producto.nombre,
         precio: edicion?.precios?.[key] ?? Number(presentacion ? presentacion.precio : producto.precio),
         cantidad: 1,
       }];
@@ -141,7 +145,7 @@ export default function DistribuidorPage() {
         if (excedida) throw new Error('Revisa la cantidad de ' + excedida.nombre + ': las existencias disponibles cambiaron. Ajusta la cantidad o retira el producto.');
       }
       const datos = borrador.almacen.getSnapshot().datos.solicitud ?? {
-        items: carrito.map((l) => ({ productoId: l.productoId, presentacionId: l.presentacionId, cantidad: l.cantidad })),
+        items: carrito.map((l) => ({ productoId: l.productoId, presentacionId: l.presentacionId, ...(l.codigoVarianteId ? { codigoVarianteId: l.codigoVarianteId } : {}), cantidad: l.cantidad })),
         clienteReferencia: clienteReferencia || undefined,
         clienteId: clienteId || undefined,
         ...(edicion ? { revision: edicion.revision, pedidoEdicionId: edicion.id } : {}),
@@ -201,12 +205,12 @@ export default function DistribuidorPage() {
       const { data } = await api.get<DetallePedido>(`/pedidos-distribuidor/${pedido.id}`);
       if (data.estadoGestion !== 'PENDIENTE_RETIRO') { aviso('Este pedido ya no está pendiente de retiro. Actualiza la lista.', 'error'); await cargarPedidos(); return; }
       borrador.almacen.reiniciar();
-      setCarrito(data.detalles.map(d => ({ key: `${d.productoId}:${d.presentacionId ?? 'base'}`, productoId: d.productoId, presentacionId: d.presentacionId, cantidad: d.cantidad, precio: Number(d.precioUnitario), nombre: d.producto.nombre + (d.presentacionNombre ? ` — ${d.presentacionNombre}` : '') })));
+      setCarrito(data.detalles.map(d => ({ key: claveLinea(d.productoId, d.presentacionId, d.codigoVarianteId), productoId: d.productoId, presentacionId: d.presentacionId, codigoVarianteId: d.codigoVarianteId ?? null, cantidad: d.cantidad, precio: Number(d.precioUnitario), nombre: d.producto.nombre + (d.presentacionNombre ? ` — ${d.presentacionNombre}` : '') })));
       setClienteReferencia(data.clienteReferencia || '');
       setClienteId(data.clienteId || 0);
       setModalidad(data.modalidad || 'PAGO_ANTES');
       setVista('nuevo');
-      setEdicion({ id: data.id, numero: data.numero, revision: data.revision ?? 0, precios: Object.fromEntries(data.detalles.map(d => [`${d.productoId}:${d.presentacionId ?? 'base'}`, Number(d.precioUnitario)])), comisionPorcentaje: Number(data.comisionPorcentaje) });
+      setEdicion({ id: data.id, numero: data.numero, revision: data.revision ?? 0, precios: Object.fromEntries(data.detalles.map(d => [claveLinea(d.productoId, d.presentacionId, d.codigoVarianteId), Number(d.precioUnitario)])), comisionPorcentaje: Number(data.comisionPorcentaje) });
       setCantidadesEditadas({}); setUltimoAgregado(null); setError(''); setBusqueda('');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch { aviso('No se pudo abrir el pedido para editar.', 'error'); }
@@ -274,7 +278,7 @@ export default function DistribuidorPage() {
             </div>
             <label className="my-3 block text-sm text-gray-400">Categoría<select aria-label="Categoría de productos" className="ml-3 rounded-lg border border-gray-700 bg-gray-800 p-2" value={filtroCategoria} onChange={e => setFiltroCategoria(e.target.value)}><option value="">Todas</option>{[...new Set(productos.map(p => p.categoria?.nombre).filter(Boolean))].sort().map(c => <option key={c}>{c}</option>)}</select></label>
             <div className="pp-product-grid">
-              {productosVisibles.map(p => <article className="pp-product-card" key={p.id}><div className="pp-product-photo">{p.imagen ? <img src={p.imagen} alt={p.nombre} loading="lazy" /> : <Package size={32} aria-label="Sin fotografía" />}</div><h3>{p.nombre}</h3><p>Existencias: {Number(p.stockActual).toLocaleString('es-CO')} {unidadVentaDistribuidor(p) || 'unidades'}</p><strong className="text-orange-400">{moneda(Number(p.precio))}{unidadVentaDistribuidor(p) ? '/'+unidadVentaDistribuidor(p) : ''}</strong><button type="button" className="pp-button" onClick={() => agregar(p,null)}><Plus size={15} />Agregar</button>{p.presentaciones?.filter(pr => tieneExistenciasDistribuidor(p,pr.factorUnidades)).map(pr => <button className="pp-button" type="button" key={pr.id} onClick={() => agregar(p,pr)}>{pr.nombre} · {moneda(Number(pr.precio))}</button>)}</article>)}
+              {productosVisibles.map(p => <article className="pp-product-card" key={p.id}><div className="pp-product-photo">{p.imagen ? <img src={p.imagen} alt={p.nombre} loading="lazy" /> : <Package size={32} aria-label="Sin fotografía" />}</div><h3>{p.nombre}</h3><p>Existencias: {Number(p.stockActual).toLocaleString('es-CO')} {unidadVentaDistribuidor(p) || 'unidades'}</p><strong className="text-orange-400">{moneda(Number(p.precio))}{unidadVentaDistribuidor(p) ? '/'+unidadVentaDistribuidor(p) : ''}</strong>{p.codigosBarras?.length && !p.ventaGranel ? <div className="mt-1 w-full"><p className="mb-1 text-xs text-gray-400">Elige la referencia:</p><div className="flex flex-wrap gap-1">{p.codigosBarras.map(r => <button type="button" className="pp-button" key={r.id} onClick={() => agregar(p,null,r)}><Plus size={14} />{r.sabor}</button>)}</div></div> : <button type="button" className="pp-button" onClick={() => agregar(p,null)}><Plus size={15} />Agregar</button>}{p.presentaciones?.filter(pr => tieneExistenciasDistribuidor(p,pr.factorUnidades)).map(pr => <button className="pp-button" type="button" key={pr.id} onClick={() => agregar(p,pr)}>{pr.nombre} · {moneda(Number(pr.precio))}</button>)}</article>)}
             </div>
             {!productosVisibles.length && <SinDatos titulo="No hay productos disponibles con estos filtros" descripcion="Prueba otra búsqueda o categoría. Solo se muestran productos con existencias." />}
             <p className="mt-3 text-xs text-gray-400">Se muestran hasta 24 productos. Busca por nombre o código para encontrar los demás.</p>
