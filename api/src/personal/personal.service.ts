@@ -3,7 +3,7 @@ import { CONCEPTOS_NOMINA, validarCatalogoNomina, aplicarCatalogoNomina } from '
 import { prepararAportes } from './nomina-aportes';
 import { logoComprobante } from './logo-comprobante';
 import { comprobanteNomina, AVISO_CLAVE_NOMINA } from './comprobante-nomina.pdf';
-import { crearCuentasNomina, abonarNetoNomina } from './nomina-financiera';
+import { crearCuentasNomina, abonarNetoNomina, reemplazarCuentasNomina } from './nomina-financiera';
 import {
   ConflictException,
   BadRequestException,
@@ -360,6 +360,38 @@ export class PersonalService {
       await this.store.evento(a, id, 'EDITAR_PRIMA', { anteriorCentavos: p.datos.totalCentavos, nuevoCentavos: datos.totalCentavos, desde: datos.desde, hasta: datos.hasta }, tx);
       return actualizado;
     });
+  }
+  // Corrige fechas, fecha programada y conceptos de un periodo, aunque ya tenga pagos: lo pagado se conserva
+  // y el saldo por pagar se recalcula. El empleado no cambia y los comprobantes ya emitidos quedan como estaban.
+  async editarPeriodo(a: ActorPersonal, id: string, d: any) {
+    await this.store.preparar();
+    const original = await this.store.obtener(a, texto(id, 'periodo', 36), 'PERIODO');
+    if (original.datos.tipoPeriodo === 'PRIMA') throw new BadRequestException('Edita la prima desde su propio formulario');
+    const catalogo = (await this.catalogoNomina(a)).conceptos;
+    const datos = validarPeriodo({ ...d, conceptos: aplicarCatalogoNomina(d.conceptos, catalogo) });
+    for (const c of datos.conceptos)
+      if (c.soporteId) await this.store.obtener(a, c.soporteId, 'ARCHIVO');
+    try {
+      return await this.store.prisma.$transaction(async (tx) => {
+        await this.store.bloquear(a, original.datos.empleadoId, tx);
+        await this.store.bloquear(a, original.id, tx);
+        const p = await this.store.obtener(a, original.id, 'PERIODO', tx);
+        if (!['PENDIENTE', 'PARCIAL', 'PAGO_REGISTRADO'].includes(p.estado)) throw new BadRequestException('Este periodo no se puede editar');
+        const pagado = p.datos.pagadoCentavos || 0;
+        if ((await this.store.listar(a, 'PERIODO', p.datos.empleadoId, tx)).some((otro: any) => otro.id !== p.id && seCruzanPeriodos(otro.datos, datos)))
+          throw new BadRequestException('Ya existe un periodo que se cruza con estas fechas');
+        const nuevo = { ...p, datos: { ...p.datos, ...datos, revisionPor: a.id } };
+        const cuentas = await reemplazarCuentasNomina(tx, a, p, nuevo);
+        const llave = p.llave ? `${p.datos.empleadoId}:${datos.desde}:${datos.hasta}` : undefined;
+        const estado = pagado === 0 ? 'PENDIENTE' : pagado === datos.totalCentavos ? 'PAGO_REGISTRADO' : 'PARCIAL';
+        const actualizado = await this.store.actualizar(a, p, { ...nuevo.datos, ...cuentas }, estado, tx, llave);
+        await this.store.evento(a, p.id, 'EDITAR_PERIODO', { anteriorCentavos: p.datos.totalCentavos, nuevoCentavos: datos.totalCentavos, pagadoCentavos: pagado, desde: datos.desde, hasta: datos.hasta, conceptosAnteriores: p.datos.conceptos }, tx);
+        return actualizado;
+      });
+    } catch (e: any) {
+      if (e?.code === 'P2002') throw new BadRequestException('Ya existe un periodo con esas fechas');
+      throw e;
+    }
   }
   async periodo(a: ActorPersonal, d: any, esPrima = false) {
     if (!esPrima && (d.tipoPeriodo || d.prima)) throw new BadRequestException('Usa la preparación de prima para este periodo');

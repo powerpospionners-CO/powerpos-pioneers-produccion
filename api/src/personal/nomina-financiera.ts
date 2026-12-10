@@ -22,6 +22,50 @@ export async function crearCuentasNomina(tx: any, a: any, periodo: any) {
   return { cuentaNetoId, cuentasDeduccionesIds };
 }
 
+// Editar un periodo (con o sin pagos): ajusta la cuenta del neto conservando lo ya pagado y
+// reemplaza las deducciones que no se han pagado. Las reemplazadas se anulan (sin borrar) para
+// conservar el rastro en Administración; las ya pagadas deben quedar iguales.
+export async function reemplazarCuentasNomina(tx: any, a: any, anterior: any, nuevo: any) {
+  const d = nuevo.datos;
+  const pagado = anterior.datos.pagadoCentavos || 0;
+  const base = { empresaId: a.empresaId, sucursalId: a.sucursalId, tipo: 'PAGAR' };
+  const descripcion = `Obligación laboral ${d.desde} a ${d.hasta}; referencia privada ${nuevo.id}`;
+  const vencimiento = new Date(`${d.fechaProgramada}T23:59:59.999-05:00`);
+  if (d.totalCentavos < pagado)
+    throw new ConflictException(`Ya se pagaron $${Math.round(pagado / 100).toLocaleString('es-CO')}; el neto del periodo no puede quedar por debajo de eso`);
+  const neto = await tx.cuentaAdministrativa.findFirst({ where: { ...base, id: anterior.datos.cuentaNetoId, documento: `personal-neto:${anterior.id}` } });
+  if (!neto || neto.anulada || Math.round(Number(neto.monto) * 100) !== anterior.datos.totalCentavos || Math.round(Number(neto.saldo) * 100) !== anterior.datos.totalCentavos - pagado)
+    throw new ConflictException('La cuenta por pagar del periodo no cuadra con sus pagos; revísala en Administración antes de editar');
+  const ids: number[] = anterior.datos.cuentasDeduccionesIds || [];
+  const deducciones: any[] = ids.length ? await tx.cuentaAdministrativa.findMany({ where: { ...base, id: { in: ids } }, include: { abonos: true } }) : [];
+  if (deducciones.length !== ids.length) throw new ConflictException('Falta una cuenta de deducción del periodo; revísala en Administración');
+  // Primero se valida todo y después se escribe.
+  const conservadas = new Map<number, number>();
+  for (const c of deducciones) {
+    if (!c.abonos.length) continue;
+    const i = Number(String(c.documento).split(':')[2]);
+    const igual = d.conceptos[i];
+    if (c.anulada || !igual || igual.tipo !== 'DEDUCCION' || igual.montoCentavos !== Math.round(Number(c.monto) * 100) || igual.nombre !== anterior.datos.conceptos[i]?.nombre)
+      throw new ConflictException(`La deducción "${anterior.datos.conceptos[i]?.nombre || ''}" ya se pagó (por ejemplo en la planilla de seguridad social): déjala igual y en el mismo orden`);
+    conservadas.set(i, c.id);
+  }
+  await tx.cuentaAdministrativa.update({ where: { id: neto.id }, data: { monto: d.totalCentavos / 100, saldo: (d.totalCentavos - pagado) / 100, vencimiento, descripcion } });
+  const marca = Date.now();
+  for (const c of deducciones)
+    if (!c.abonos.length && !c.anulada)
+      await tx.cuentaAdministrativa.update({ where: { id: c.id }, data: { anulada: true, saldo: 0, documento: `${c.documento}:editado:${marca}`, descripcion: `${c.descripcion} · reemplazada al editar el periodo` } });
+  const cuentasDeduccionesIds: number[] = [];
+  for (const [i, c] of d.conceptos.entries()) {
+    if (c.tipo !== 'DEDUCCION') continue;
+    const id = conservadas.get(i) ?? (await tx.cuentaAdministrativa.create({ data: {
+      ...base, usuarioId: a.id, categoria: 'NOMINA', tercero: 'Deducción laboral por entregar · expediente privado',
+      documento: `personal-deduccion:${nuevo.id}:${i}`, descripcion, monto: c.montoCentavos / 100, saldo: c.montoCentavos / 100, vencimiento,
+    } })).id;
+    cuentasDeduccionesIds.push(id);
+  }
+  return { cuentaNetoId: neto.id, cuentasDeduccionesIds };
+}
+
 export async function abonarNetoNomina(tx: any, a: any, periodo: any, movimientoId: number, montoCentavos: number, clave: string) {
   const id = periodo.datos.cuentaNetoId;
   // Los pagos históricos conservan el flujo que tenían al ser emitidos.

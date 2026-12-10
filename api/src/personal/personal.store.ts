@@ -99,14 +99,16 @@ export class PersonalStore {
     datos: any,
     estado = r.estado,
     tx?: any,
+    llave?: string,
   ) {
-    const nuevo = { ...r, estado, version: r.version + 1 };
+    const nuevo = { ...r, estado, version: r.version + 1, ...(llave ? { llave } : {}) };
     const actualizado = await this.db(tx).personalRegistro.updateMany({
       where: { id: r.id, ...this.scope(a), version: r.version },
       data: {
         datos: cifrar(datos, identidad(nuevo)),
         estado,
         version: nuevo.version,
+        ...(llave ? { llave } : {}),
       },
     });
     if (actualizado.count !== 1)
