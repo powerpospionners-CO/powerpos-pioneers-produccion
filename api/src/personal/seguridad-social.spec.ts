@@ -1,4 +1,4 @@
-import { aportePila, calcularAportes, CONFIG_VACIA, ibcDelMes, validarConfig } from './seguridad-social.reglas';
+import { aportePila, calcularAportes, CONFIG_VACIA, ibcDelMes, normalizarConfig, validarConfig } from './seguridad-social.reglas';
 import { SeguridadSocialService } from './seguridad-social.service';
 
 const COP = (n: number) => n * 100;
@@ -17,21 +17,29 @@ describe('Reglas de seguridad social', () => {
     expect(r.empleadoCentavos).toBe(COP(120_000));
     expect(calcularAportes(COP(1_500_000), 5, CONFIG_VACIA).aportes.arl).toBe(COP(104_400));
   });
-  it('exonera salud, ICBF y SENA por debajo de 10 salarios mínimos', () => {
-    const cfg = { exonerada: true, salarioMinimoCentavos: COP(1_423_500), riesgos: {} };
-    const r = calcularAportes(COP(1_500_000), 1, cfg);
-    expect(r).toMatchObject({ exonerado: true, empresaCentavos: COP(247_900) });
-    expect(calcularAportes(COP(15_000_000), 1, cfg).exonerado).toBe(false);
-    // Sin el mínimo no se puede comprobar el tope: no se exonera.
-    expect(calcularAportes(COP(1_500_000), 1, { ...cfg, salarioMinimoCentavos: 0 }).exonerado).toBe(false);
+  it('exonera ICBF y SENA, y por separado la salud de la empresa, por debajo de 10 salarios mínimos', () => {
+    const cfg = { sinParafiscales: true, sinSaludEmpresa: true, salarioMinimoCentavos: COP(1_423_500), riesgos: {} };
+    expect(calcularAportes(COP(1_500_000), 1, cfg)).toMatchObject({ exonerado: true, sinSaludEmpresa: true, empresaCentavos: COP(247_900) });
+    // Solo ICBF y SENA: la salud de la empresa sí se paga.
+    const parafiscales = calcularAportes(COP(1_500_000), 1, { ...cfg, sinSaludEmpresa: false });
+    expect(parafiscales).toMatchObject({ exonerado: true, sinSaludEmpresa: false, empresaCentavos: COP(375_400) });
+    expect(parafiscales.aportes).toMatchObject({ icbf: 0, sena: 0, saludEmpresa: COP(127_500) });
+    const alto = calcularAportes(COP(15_000_000), 1, cfg);
+    expect(alto.exonerado).toBe(false);
+    expect(alto.avisos[0]).toContain('10 salarios mínimos');
+    // Sin el mínimo no hay con qué comparar el tope: se respeta la exoneración marcada.
+    expect(calcularAportes(COP(1_500_000), 1, { ...cfg, salarioMinimoCentavos: 0 }).exonerado).toBe(true);
     expect(calcularAportes(COP(1_000_000), 1, cfg).avisos[0]).toContain('menor a un salario mínimo');
+    // La configuración antigua de una sola casilla equivale a las dos.
+    expect(normalizarConfig({ exonerada: true, salarioMinimoCentavos: 5 })).toMatchObject({ sinParafiscales: true, sinSaludEmpresa: true, salarioMinimoCentavos: 5 });
+    expect(normalizarConfig(undefined)).toEqual(CONFIG_VACIA);
   });
   it('toma el IBC de la nómina del mes y valida la configuración', () => {
     const p = (base: number) => ({ datos: { conceptos: [{ codigoLegal: 'SALUD', baseCotizacionCentavos: base }] } });
     expect(ibcDelMes([p(COP(750_000)), p(COP(750_000))], COP(2_000_000))).toEqual({ ibcCentavos: COP(1_500_000), origen: 'NOMINA' });
     expect(ibcDelMes([], COP(2_000_000))).toEqual({ ibcCentavos: COP(2_000_000), origen: 'SALARIO' });
     expect(() => validarConfig({ salarioMinimo: 1423500, riesgos: { a: 6 } })).toThrow('I a V');
-    expect(validarConfig({ salarioMinimo: 1423500, exonerada: true, riesgos: { a: '3' } })).toEqual({ exonerada: true, salarioMinimoCentavos: COP(1_423_500), riesgos: { a: 3 } });
+    expect(validarConfig({ salarioMinimo: 1423500, sinParafiscales: true, riesgos: { a: '3' } })).toEqual({ sinParafiscales: true, sinSaludEmpresa: false, salarioMinimoCentavos: COP(1_423_500), riesgos: { a: 3 } });
   });
 });
 
@@ -106,5 +114,17 @@ describe('Planilla de seguridad social', () => {
     expect(r).toMatchObject({ mes: '2026-11', planilla: '9001', totalPlanillaCentavos: liq.totalPlanillaCentavos });
     expect((await s.liquidar(admin, '2026-11')).pago).toMatchObject({ planilla: '9001' });
     await expect(s.pagar(admin, { mes: '2026-11', planilla: '9002', fechaPago: '2026-12-05', revisado: true })).rejects.toThrow('ya se registró');
+  });
+  it('registra el total cobrado por el operador y lleva la diferencia al aporte de la empresa', async () => {
+    const { s, movimientos } = entorno();
+    const liq = await s.liquidar(admin, '2026-11');
+    const pagado = liq.totalPlanillaCentavos / 100 + 12_300;
+    const r = await s.pagar(admin, { mes: '2026-11', planilla: '9003', fechaPago: '2026-12-05', revisado: true, totalPagado: pagado });
+    expect(r).toMatchObject({ totalPlanillaCentavos: pagado * 100, calculadoCentavos: liq.totalPlanillaCentavos, diferenciaCentavos: COP(12_300) });
+    expect(movimientos[2].monto).toBe((liq.totales.empresaCentavos + COP(160_000) + COP(12_300)) / 100);
+    expect(movimientos[2].descripcion).toContain('diferencia con lo calculado +$12.300');
+    const otro = entorno();
+    await expect(otro.s.pagar(admin, { mes: '2026-11', planilla: '9004', fechaPago: '2026-12-05', revisado: true, totalPagado: 1000 })).rejects.toThrow('menor que lo descontado');
+    await expect(otro.s.pagar(admin, { mes: '2026-11', planilla: '9004', fechaPago: '2026-12-05', revisado: true, totalPagado: 'abc' })).rejects.toThrow('total pagado');
   });
 });

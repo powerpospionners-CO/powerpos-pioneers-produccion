@@ -4,7 +4,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { PersonalStore, ActorPersonal } from './personal.store';
 import { fecha, texto } from './personal.reglas';
-import { calcularAportes, CONFIG_VACIA, ConfigSeguridadSocial, ibcDelMes, mesValido, validarConfig } from './seguridad-social.reglas';
+import { calcularAportes, ConfigSeguridadSocial, ibcDelMes, mesValido, normalizarConfig, validarConfig } from './seguridad-social.reglas';
 
 const pesos = (c: number) => `$${Math.round(c / 100).toLocaleString('es-CO')}`;
 
@@ -14,7 +14,7 @@ export class SeguridadSocialService {
 
   async config(a: ActorPersonal, tx?: any): Promise<ConfigSeguridadSocial & { version: number }> {
     const r = (await this.store.listar(a, 'CONFIG_SS', undefined, tx))[0];
-    return { ...CONFIG_VACIA, ...(r?.datos || {}), version: r?.version || 0 };
+    return { ...normalizarConfig(r?.datos), version: r?.version || 0 };
   }
 
   async guardarConfig(a: ActorPersonal, d: any) {
@@ -105,6 +105,9 @@ export class SeguridadSocialService {
     const fechaPago = fecha(d?.fechaPago);
     if (fechaPago > new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date())) throw new BadRequestException('La fecha de pago no puede ser futura');
     if (d?.revisado !== true) throw new BadRequestException('Confirma que la planilla ya se pagó en el operador');
+    // Total que cobró el operador: puede diferir por intereses de mora, novedades o redondeos.
+    const pagado = d?.totalPagado === undefined || d?.totalPagado === null || d?.totalPagado === '' ? null : Number(d.totalPagado);
+    if (pagado !== null && (!Number.isFinite(pagado) || pagado <= 0 || pagado > 999_999_999 || !/^\d+(\.\d{1,2})?$/.test(String(d.totalPagado)))) throw new BadRequestException('Revisa el total pagado en el operador');
     await this.store.preparar();
     return this.store.prisma.$transaction(async (tx: any) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(73103, ${a.empresaId}::integer)`;
@@ -126,12 +129,14 @@ export class SeguridadSocialService {
         await tx.abonoAdministrativo.create({ data: { cuentaId: x.cuentaId, usuarioId: a.id, monto, referencia: `Planilla ${planilla}`.slice(0, 100), clave: `ss:${a.sucursalId}:${mes}:${x.cuentaId}`, movimientoId: mov.id } });
         abonos.push(mov.id);
       }
-      const empresa = liq.totales.empresaCentavos + liq.totales.noRetenidoCentavos;
+      const diferencia = pagado === null ? 0 : Math.round(pagado * 100) - liq.totalPlanillaCentavos;
+      const empresa = liq.totales.empresaCentavos + liq.totales.noRetenidoCentavos + diferencia;
+      if (empresa < 0) throw new BadRequestException('El total pagado es menor que lo descontado a los empleados; revisa el IBC o el valor pagado');
       const gasto = empresa > 0 ? await tx.movimientoFinanciero.create({ data: {
         empresaId: a.empresaId, sucursalId: a.sucursalId, usuarioId: a.id, tipo: 'EGRESO', categoria: 'NOMINA', monto: empresa / 100, fecha: cuando, comprobante,
-        descripcion: `Aportes de la empresa a seguridad social ${mes} · planilla ${planilla}${operador ? ` (${operador})` : ''}: salud ${pesos(liq.filas.reduce((s, f) => s + f.aportes.saludEmpresa, 0))}, pensión ${pesos(liq.filas.reduce((s, f) => s + f.aportes.pensionEmpresa, 0))}, ARL ${pesos(liq.totales.arl)}, caja ${pesos(liq.totales.caja)}, ICBF ${pesos(liq.totales.icbf)}, SENA ${pesos(liq.totales.sena)}${liq.totales.noRetenidoCentavos ? `, parte del trabajador no descontada ${pesos(liq.totales.noRetenidoCentavos)}` : ''}`,
+        descripcion: `Aportes de la empresa a seguridad social ${mes} · planilla ${planilla}${operador ? ` (${operador})` : ''}: salud ${pesos(liq.filas.reduce((s, f) => s + f.aportes.saludEmpresa, 0))}, pensión ${pesos(liq.filas.reduce((s, f) => s + f.aportes.pensionEmpresa, 0))}, ARL ${pesos(liq.totales.arl)}, caja ${pesos(liq.totales.caja)}, ICBF ${pesos(liq.totales.icbf)}, SENA ${pesos(liq.totales.sena)}${liq.totales.noRetenidoCentavos ? `, parte del trabajador no descontada ${pesos(liq.totales.noRetenidoCentavos)}` : ''}${diferencia ? `, diferencia con lo calculado ${diferencia > 0 ? '+' : '-'}${pesos(Math.abs(diferencia))}` : ''}`,
       } }) : null;
-      const resumen = { mes, planilla, operador, fechaPago, registradoEn: new Date().toISOString(), totalPlanillaCentavos: liq.totalPlanillaCentavos, empresaCentavos: empresa, deduccionesAbonadasCentavos: liq.totales.porPagarDeduccionesCentavos, movimientos: [...abonos, ...(gasto ? [gasto.id] : [])] };
+      const resumen = { mes, planilla, operador, fechaPago, registradoEn: new Date().toISOString(), totalPlanillaCentavos: liq.totalPlanillaCentavos + diferencia, calculadoCentavos: liq.totalPlanillaCentavos, diferenciaCentavos: diferencia, empresaCentavos: empresa, deduccionesAbonadasCentavos: liq.totales.porPagarDeduccionesCentavos, movimientos: [...abonos, ...(gasto ? [gasto.id] : [])] };
       const r = await this.store.crear(a, 'PLANILLA_SS', { resumen, filas: liq.filas, totales: liq.totales, config: liq.config }, { llave: `ss:${mes}`, estado: 'PAGADA' }, tx);
       await this.store.evento(a, r.id, 'PLANILLA_SEGURIDAD_SOCIAL', { mes, planilla }, tx);
       return resumen;
