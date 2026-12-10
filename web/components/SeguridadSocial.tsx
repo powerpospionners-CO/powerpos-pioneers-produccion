@@ -101,7 +101,7 @@ export default function SeguridadSocial() {
         <table className="w-full min-w-[980px] text-sm">
           <thead className="bg-gray-900 text-left text-xs uppercase text-gray-400"><tr>
             <th className="p-2">Empleado</th><th className="p-2">IBC</th><th className="p-2">Riesgo ARL</th>
-            <th className="p-2 text-right">Salud</th><th className="p-2 text-right">Pensión</th><th className="p-2 text-right">ARL</th><th className="p-2 text-right">Caja</th><th className="p-2 text-right">ICBF + SENA</th>
+            <th className="p-2 text-right">Salud<span className="block normal-case text-gray-500">empresa / empleado</span></th><th className="p-2 text-right">Pensión<span className="block normal-case text-gray-500">empresa / empleado</span></th><th className="p-2 text-right">ARL</th><th className="p-2 text-right">Caja</th><th className="p-2 text-right">ICBF + SENA</th>
             <th className="p-2 text-right">Empresa</th><th className="p-2 text-right">Trabajador</th>
           </tr></thead>
           <tbody className="divide-y divide-gray-800 tabular-nums">{liq.filas.map((f) => <tr key={f.empleadoId} className="align-top">
@@ -114,8 +114,8 @@ export default function SeguridadSocial() {
             <td className="p-2"><select aria-label={`Riesgo ARL de ${f.nombre}`} disabled={pagada || ocupado} value={f.riesgo} onChange={(e) => void guardarConfig({ ...liq.config.riesgos, [f.empleadoId]: Number(e.target.value) })} className={`${campo} py-1`}>
               {[1, 2, 3, 4, 5].map((r) => <option key={r} value={r}>{['I', 'II', 'III', 'IV', 'V'][r - 1]}</option>)}
             </select></td>
-            <td className="p-2 text-right">{c(f.aportes.saludEmpresa + f.aportes.saludEmpleado)}</td>
-            <td className="p-2 text-right">{c(f.aportes.pensionEmpresa + f.aportes.pensionEmpleado)}</td>
+            <td className="p-2 text-right"><Partes empresa={f.aportes.saludEmpresa} empleado={f.aportes.saludEmpleado} /></td>
+            <td className="p-2 text-right"><Partes empresa={f.aportes.pensionEmpresa} empleado={f.aportes.pensionEmpleado} /></td>
             <td className="p-2 text-right">{c(f.aportes.arl)}</td>
             <td className="p-2 text-right">{c(f.aportes.caja)}</td>
             <td className="p-2 text-right">{f.exonerado ? <span className="text-xs text-emerald-300">Exonerado</span> : c(f.aportes.icbf + f.aportes.sena)}</td>
@@ -143,6 +143,12 @@ export default function SeguridadSocial() {
       </form>}
     </>}
   </section>;
+}
+
+// Salud y pensión tienen dos partes: la empresa (8,5 % y 12 %) y el empleado (4 % y 4 %, se le descuenta).
+function Partes({ empresa, empleado }: { empresa: number; empleado: number }) {
+  return <><span className="block">{empresa ? c(empresa) : <span className="text-xs text-emerald-300">Exonerada</span>} <span className="text-gray-500">/</span> {c(empleado)}</span>
+    <span className="block text-xs text-gray-500">Total {c(empresa + empleado)}</span></>;
 }
 
 function Dato({ titulo, valor, detalle, clase = '' }: { titulo: string; valor: string; detalle?: string; clase?: string }) {
