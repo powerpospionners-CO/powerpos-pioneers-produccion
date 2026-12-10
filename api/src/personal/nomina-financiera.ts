@@ -33,8 +33,12 @@ export async function reemplazarCuentasNomina(tx: any, a: any, anterior: any, nu
   const vencimiento = new Date(`${d.fechaProgramada}T23:59:59.999-05:00`);
   if (d.totalCentavos < pagado)
     throw new ConflictException(`Ya se pagaron $${Math.round(pagado / 100).toLocaleString('es-CO')}; el neto del periodo no puede quedar por debajo de eso`);
-  const neto = await tx.cuentaAdministrativa.findFirst({ where: { ...base, id: anterior.datos.cuentaNetoId, documento: `personal-neto:${anterior.id}` } });
-  if (!neto || neto.anulada || Math.round(Number(neto.monto) * 100) !== anterior.datos.totalCentavos || Math.round(Number(neto.saldo) * 100) !== anterior.datos.totalCentavos - pagado)
+  // Periodos creados antes de enlazar la nómina con Administración no tienen cuenta del neto:
+  // sus pagos van directo a Financiero y así siguen; solo se crean cuentas para sus deducciones.
+  const antiguo = !anterior.datos.cuentaNetoId;
+  const neto = antiguo ? null : await tx.cuentaAdministrativa.findFirst({ where: { ...base, id: anterior.datos.cuentaNetoId, documento: `personal-neto:${anterior.id}` } });
+  if (!antiguo && !neto) throw new ConflictException('La cuenta por pagar del periodo no cuadra con sus pagos; revísala en Administración antes de editar');
+  if (neto && ( neto.anulada || Math.round(Number(neto.monto) * 100) !== anterior.datos.totalCentavos || Math.round(Number(neto.saldo) * 100) !== anterior.datos.totalCentavos - pagado))
     throw new ConflictException('La cuenta por pagar del periodo no cuadra con sus pagos; revísala en Administración antes de editar');
   const ids: number[] = anterior.datos.cuentasDeduccionesIds || [];
   const deducciones: any[] = ids.length ? await tx.cuentaAdministrativa.findMany({ where: { ...base, id: { in: ids } }, include: { abonos: true } }) : [];
@@ -49,7 +53,7 @@ export async function reemplazarCuentasNomina(tx: any, a: any, anterior: any, nu
       throw new ConflictException(`La deducción "${anterior.datos.conceptos[i]?.nombre || ''}" ya se pagó (por ejemplo en la planilla de seguridad social): déjala igual y en el mismo orden`);
     conservadas.set(i, c.id);
   }
-  await tx.cuentaAdministrativa.update({ where: { id: neto.id }, data: { monto: d.totalCentavos / 100, saldo: (d.totalCentavos - pagado) / 100, vencimiento, descripcion } });
+  if (neto) await tx.cuentaAdministrativa.update({ where: { id: neto.id }, data: { monto: d.totalCentavos / 100, saldo: (d.totalCentavos - pagado) / 100, vencimiento, descripcion } });
   const marca = Date.now();
   for (const c of deducciones)
     if (!c.abonos.length && !c.anulada)
@@ -63,7 +67,7 @@ export async function reemplazarCuentasNomina(tx: any, a: any, anterior: any, nu
     } })).id;
     cuentasDeduccionesIds.push(id);
   }
-  return { cuentaNetoId: neto.id, cuentasDeduccionesIds };
+  return { ...(neto ? { cuentaNetoId: neto.id } : {}), cuentasDeduccionesIds };
 }
 
 export async function abonarNetoNomina(tx: any, a: any, periodo: any, movimientoId: number, montoCentavos: number, clave: string) {
