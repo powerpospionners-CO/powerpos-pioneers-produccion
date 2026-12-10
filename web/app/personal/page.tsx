@@ -200,6 +200,14 @@ function Formulario({
 }
 // Importe en pesos como lo escribe la gente: "$ 711.750", "711.750,50" o "711750".
 // El punto es separador de miles y la coma, de decimales (salvo que separe miles).
+// Días de nómina con meses de 30 días: del 16 al 30 o al 31 son 15, un mes completo son 30.
+function diasComerciales(desde: string, hasta: string) {
+  const [a1, m1, d1] = desde.split("-").map(Number), [a2, m2, d2] = hasta.split("-").map(Number);
+  const finDeMes = new Date(Date.UTC(a2, m2, 0)).getUTCDate() === d2;
+  const dias = (a2 - a1) * 360 + (m2 - m1) * 30 + (finDeMes ? 30 : Math.min(d2, 30)) - Math.min(d1, 30) + 1;
+  return Math.max(0, Math.min(dias, 30));
+}
+
 function importeCop(valor: unknown) {
   const limpio = String(valor ?? "").replace(/[^\d.,]/g, "").replace(/\./g, "");
   const partes = limpio.split(",");
@@ -814,9 +822,21 @@ function Contenido() {
                               type: "checkbox",
                             },
                           ]}
-                          onSubmit={(d) =>
-                            guardar("/personal/periodos", { ...d, conceptos: conceptos.map((c) => ({ ...c, monto: importeCop(c.monto) })) })
-                          }
+                          onSubmit={async (d) => {
+                            const sinImporte = conceptos.find((c) => !(Number(importeCop(c.monto)) > 0));
+                            if (sinImporte) {
+                              // Salario básico vacío: se propone el proporcional a los días del periodo y se pide revisarlo.
+                              const empleado = empleados.find((e) => e.id === d.empleadoId);
+                              const dias = d.desde && d.hasta ? diasComerciales(d.desde, d.hasta) : 0;
+                              if (sinImporte.codigo === "SAL001" && empleado?.datos.salarioCentavos && dias > 0) {
+                                const valor = Math.round((empleado.datos.salarioCentavos / 100) * dias / 30);
+                                setConceptos((cs) => cs.map((c) => (c === sinImporte ? { ...c, monto: String(valor), cantidad: String(dias) } : c)));
+                                throw Error(`Calculamos el salario básico de ${dias} días: ${money(valor * 100)}. Revísalo en los conceptos de arriba y vuelve a guardar.`);
+                              }
+                              throw Error(`Escribe el importe de "${sinImporte.nombre || "un concepto"}" en los conceptos de arriba.`);
+                            }
+                            await guardar("/personal/periodos", { ...d, conceptos: conceptos.map((c) => ({ ...c, monto: importeCop(c.monto) })) });
+                          }}
                         />
                       </div>
                       <section className="space-y-4 rounded-xl border border-gray-700 p-5">
