@@ -200,6 +200,10 @@ function Formulario({
 }
 // Importe en pesos como lo escribe la gente: "$ 711.750", "711.750,50" o "711750".
 // El punto es separador de miles y la coma, de decimales (salvo que separe miles).
+const conceptosIniciales = () => [
+  { tipo: "DEVENGADO", nombre: "Salario básico", codigo: "SAL001", unidad: "DIA", monto: "", fundamento: "", soporteId: "" },
+];
+
 // Días de nómina con meses de 30 días: del 16 al 30 o al 31 son 15, un mes completo son 30.
 function diasComerciales(desde: string, hasta: string) {
   const [a1, m1, d1] = desde.split("-").map(Number), [a2, m2, d2] = hasta.split("-").map(Number);
@@ -238,17 +242,23 @@ function Contenido() {
     [accion, setAccion] = useState<Registro | null>(null),
     [historial, setHistorial] = useState<any>(null),
     [ocupado, setOcupado] = useState(false),
-    [conceptos, setConceptos] = useState<any[]>([
-      {
-        tipo: "DEVENGADO",
-        nombre: "Salario básico",
-        codigo: "SAL001",
-        unidad: "DIA",
-        monto: "",
-        fundamento: "",
-        soporteId: "",
-      },
-    ]);
+    [conceptos, setConceptos] = useState<any[]>(conceptosIniciales),
+    [editandoPeriodo, setEditandoPeriodo] = useState<Registro | null>(null);
+  // Carga un periodo (pagado o no) en el formulario para corregirlo.
+  function abrirEdicionPeriodo(p: Registro) {
+    setEditandoPeriodo(p);
+    setConceptos((p.datos.conceptos || []).map((c: any) => ({
+      tipo: c.tipo, nombre: c.nombre, codigo: c.codigo || "", unidad: c.unidad || "", cantidad: c.cantidad === undefined ? "" : String(c.cantidad),
+      monto: (c.montoCentavos / 100).toFixed(2).replace(/\.00$/, ""), fundamento: c.fundamento || "", soporteId: c.soporteId || "",
+      ...(c.codigoLegal ? { codigoLegal: c.codigoLegal, baseCotizacion: (c.baseCotizacionCentavos / 100).toFixed(2) } : {}),
+    })));
+    setMensaje("");
+    document.getElementById("formulario-periodo")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function cerrarEdicionPeriodo() {
+    setEditandoPeriodo(null);
+    setConceptos(conceptosIniciales());
+  }
   const cargar = useCallback(async () => {
     try {
       setData((await api.get("/personal")).data);
@@ -652,7 +662,12 @@ function Contenido() {
                   {tab === "pagos" && (
                     <>
                       <div className="grid gap-6 lg:grid-cols-2">
-                        <section className="space-y-4">
+                        <section id="formulario-periodo" className="scroll-mt-4 space-y-4">
+                          {editandoPeriodo && <div role="status" className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm text-amber-100">
+                            <p>Editando el periodo de <b>{editandoPeriodo.datos.empleado.nombre}</b> del {editandoPeriodo.datos.desde} al {editandoPeriodo.datos.hasta}.</p>
+                            {editandoPeriodo.datos.pagadoCentavos > 0 && <p className="mt-1">Ya se le pagaron {money(editandoPeriodo.datos.pagadoCentavos)}. Si el neto sube (por ejemplo al agregar un bono), la diferencia queda pendiente y la pagas con «Registrar pago». El comprobante ya enviado no cambia.</p>}
+                            <button type="button" className="mt-2 underline" onClick={cerrarEdicionPeriodo}>Cancelar edición</button>
+                          </div>}
                           <h2 className="text-xl">Conceptos del periodo</h2>
                           <p className="text-sm text-gray-400">Los comprobantes PDF se abren con el documento de identidad del empleado, sin puntos, espacios ni guiones. El correo explica cómo abrirlos sin mostrar su número.</p>
                           <p className="text-sm text-gray-400">
@@ -804,19 +819,23 @@ function Contenido() {
                           </button>
                         </section>
                         <Formulario
-                          title="Crear periodo revisado"
+                          key={editandoPeriodo?.id || "nuevo-periodo"}
+                          title={editandoPeriodo ? "Guardar cambios del periodo" : "Crear periodo revisado"}
+                          submitLabel={editandoPeriodo ? "Guardar cambios" : "Guardar"}
                           campos={[
                             {
                               name: "empleadoId",
                               label: "Empleado",
-                              options: opciones,
+                              options: editandoPeriodo ? opciones.filter((o) => o.value === editandoPeriodo.datos.empleadoId) : opciones,
+                              value: editandoPeriodo?.datos.empleadoId,
                             },
-                            { name: "desde", label: "Desde", type: "date" },
-                            { name: "hasta", label: "Hasta", type: "date" },
+                            { name: "desde", label: "Desde", type: "date", value: editandoPeriodo?.datos.desde },
+                            { name: "hasta", label: "Hasta", type: "date", value: editandoPeriodo?.datos.hasta },
                             {
                               name: "fechaProgramada",
                               label: "Fecha programada del pago",
                               type: "date",
+                              value: editandoPeriodo?.datos.fechaProgramada,
                             },
                             {
                               name: "revisado",
@@ -838,7 +857,11 @@ function Contenido() {
                               }
                               throw Error(`Escribe el importe de "${sinImporte.nombre || "un concepto"}" en los conceptos de arriba.`);
                             }
-                            await guardar("/personal/periodos", { ...d, conceptos: conceptos.map((c) => ({ ...c, monto: importeCop(c.monto) })) });
+                            const cuerpo = { ...d, conceptos: conceptos.map((c) => ({ ...c, monto: importeCop(c.monto) })) };
+                            if (editandoPeriodo) {
+                              await guardar(`/personal/periodos/${editandoPeriodo.id}`, cuerpo, true);
+                              cerrarEdicionPeriodo();
+                            } else await guardar("/personal/periodos", cuerpo);
                           }}
                         />
                       </div>
@@ -893,6 +916,7 @@ function Contenido() {
                                     p.datos.pagadoCentavos,
                                 )}
                               </p>
+                              {p.datos.tipoPeriodo !== "PRIMA" && p.datos.cuentaNetoId && <button type="button" className="pp-button mt-2" onClick={() => abrirEdicionPeriodo(p)}>Editar periodo</button>}
                               {p.datos.cuentaNetoId && <p className="mt-2 text-sm text-gray-400">Cuenta del neto #{p.datos.cuentaNetoId}. Deducciones por entregar: {(p.datos.cuentasDeduccionesIds || []).length ? "#" + p.datos.cuentasDeduccionesIds.join(", #") : "sin deducciones registradas"}. <a className="text-orange-300 underline" href="/administracion">Revisar cuentas por pagar</a></p>}
                             </article>
                           ))}

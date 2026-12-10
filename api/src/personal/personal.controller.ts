@@ -219,6 +219,9 @@ export class PersonalController {
   @Post('primas') prima(@Request() r: any, @Body() d: any) {
     return this.service.prima(r.user, d);
   }
+  @Patch('periodos/:id') editarPeriodo(@Request() r: any, @Param('id') id: string, @Body() d: any) {
+    return this.service.editarPeriodo(r.user, id, d);
+  }
   @Post('periodos') periodo(@Request() r: any, @Body() d: any) {
     return this.service.periodo(r.user, d);
   }
