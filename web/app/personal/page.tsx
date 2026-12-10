@@ -198,6 +198,15 @@ function Formulario({
     </form>
   );
 }
+// Importe en pesos como lo escribe la gente: "$ 711.750", "711.750,50" o "711750".
+// El punto es separador de miles y la coma, de decimales (salvo que separe miles).
+function importeCop(valor: unknown) {
+  const limpio = String(valor ?? "").replace(/[^\d.,]/g, "").replace(/\./g, "");
+  const partes = limpio.split(",");
+  // Una sola coma con uno o dos dígitos detrás es decimal; si no, también es separador de miles.
+  return partes.length === 2 && partes[1].length <= 2 ? `${partes[0]}.${partes[1]}` : partes.join("");
+}
+
 export default function Personal() {
   return (
     <AuthGuard>
@@ -708,7 +717,7 @@ function Contenido() {
                                       setConceptos((cs) =>
                                         cs.map((x, j) =>
                                           j === i
-                                            ? { ...x, [k]: e.target.value }
+                                            ? { ...x, [k]: k === "monto" ? importeCop(e.target.value) : e.target.value }
                                             : x,
                                         ),
                                       )
@@ -806,7 +815,7 @@ function Contenido() {
                             },
                           ]}
                           onSubmit={(d) =>
-                            guardar("/personal/periodos", { ...d, conceptos })
+                            guardar("/personal/periodos", { ...d, conceptos: conceptos.map((c) => ({ ...c, monto: importeCop(c.monto) })) })
                           }
                         />
                       </div>
