@@ -8,8 +8,8 @@ import { useDialogo } from '@/components/DialogoConfirmar';
 
 type Aportes = { saludEmpresa: number; pensionEmpresa: number; arl: number; caja: number; icbf: number; sena: number; saludEmpleado: number; pensionEmpleado: number };
 type Fila = { empleadoId: string; nombre: string; eps: string; fondoPensiones: string; origenIbc: 'NOMINA' | 'SALARIO' | 'AJUSTE'; riesgo: number; ibcCentavos: number; exonerado: boolean; aportes: Aportes; empresaCentavos: number; empleadoCentavos: number; retenidoCentavos: number; noRetenidoCentavos: number; avisos: string[] };
-type Pago = { planilla: string; operador: string; fechaPago: string; totalPlanillaCentavos: number; empresaCentavos: number; deduccionesAbonadasCentavos: number };
-type Liquidacion = { mes: string; config: { exonerada: boolean; salarioMinimoCentavos: number; riesgos: Record<string, number> }; filas: Fila[]; totales: Record<string, number>; totalPlanillaCentavos: number; pago: Pago | null };
+type Pago = { planilla: string; operador: string; fechaPago: string; totalPlanillaCentavos: number; diferenciaCentavos?: number; empresaCentavos: number; deduccionesAbonadasCentavos: number };
+type Liquidacion = { mes: string; config: { sinParafiscales: boolean; sinSaludEmpresa: boolean; salarioMinimoCentavos: number; riesgos: Record<string, number> }; filas: Fila[]; totales: Record<string, number>; totalPlanillaCentavos: number; pago: Pago | null };
 
 const c = (centavos: number) => moneda(centavos / 100);
 const campo = 'rounded-lg border border-gray-700 bg-gray-800 px-3 py-2 text-white focus:border-orange-500 focus:outline-none';
@@ -25,8 +25,8 @@ export default function SeguridadSocial() {
   const [mes, setMes] = useState(mesAnterior);
   const [liq, setLiq] = useState<Liquidacion | null>(null);
   const [ajustes, setAjustes] = useState<Record<string, string>>({});
-  const [cfg, setCfg] = useState({ exonerada: false, salarioMinimo: '' });
-  const [pago, setPago] = useState({ planilla: '', operador: '', fechaPago: hoy(), revisado: false });
+  const [cfg, setCfg] = useState({ sinParafiscales: false, sinSaludEmpresa: false, salarioMinimo: '' });
+  const [pago, setPago] = useState({ planilla: '', operador: '', fechaPago: hoy(), totalPagado: '', revisado: false });
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
@@ -36,14 +36,15 @@ export default function SeguridadSocial() {
     try {
       const { data } = await api.post('/personal/seguridad-social/calcular', { mes, ajustes: aj });
       setLiq(data);
-      setCfg({ exonerada: data.config.exonerada, salarioMinimo: data.config.salarioMinimoCentavos ? String(data.config.salarioMinimoCentavos / 100) : '' });
+      setPago((p) => ({ ...p, totalPagado: String(Math.round(data.totalPlanillaCentavos / 100)) }));
+      setCfg({ sinParafiscales: data.config.sinParafiscales, sinSaludEmpresa: data.config.sinSaludEmpresa, salarioMinimo: data.config.salarioMinimoCentavos ? String(data.config.salarioMinimoCentavos / 100) : '' });
     } catch (e) { setError(mensaje(e, 'No se pudo calcular la planilla')); }
   }, [mes]);
   useEffect(() => { setLiq(null); setAjustes({}); setAviso(''); void calcular({}); }, [calcular]);
 
   const guardarConfig = async (riesgos = liq?.config.riesgos || {}) => {
     setOcupado(true); setError(''); setAviso('');
-    try { await api.post('/personal/seguridad-social/config', { exonerada: cfg.exonerada, salarioMinimo: cfg.salarioMinimo || 0, riesgos }); await calcular(ajustes); setAviso('Configuración guardada.'); }
+    try { await api.post('/personal/seguridad-social/config', { sinParafiscales: cfg.sinParafiscales, sinSaludEmpresa: cfg.sinSaludEmpresa, salarioMinimo: cfg.salarioMinimo || 0, riesgos }); await calcular(ajustes); setAviso('Configuración guardada.'); }
     catch (e) { setError(mensaje(e, 'No se pudo guardar la configuración')); }
     finally { setOcupado(false); }
   };
@@ -51,10 +52,11 @@ export default function SeguridadSocial() {
   const registrar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!liq || ocupado) return;
-    if (!(await confirmar(`Se registrará la planilla ${pago.planilla} de ${nombreMes(mes)} por ${c(liq.totalPlanillaCentavos)}: se abonan las deducciones de salud y pensión de los empleados y el aporte de la empresa (${c(liq.totales.empresaCentavos + liq.totales.noRetenidoCentavos)}) queda como gasto de nómina. ¿Continuar?`, { titulo: 'Registrar planilla', aceptar: 'Registrar pago' }))) return;
+    const diferencia = Math.round(Number(pago.totalPagado || 0) * 100) - liq.totalPlanillaCentavos;
+    if (!(await confirmar(`Se registrará la planilla ${pago.planilla} de ${nombreMes(mes)} por ${c(Number(pago.totalPagado) * 100)}: se abonan las deducciones de salud y pensión de los empleados y el aporte de la empresa (${c(liq.totales.empresaCentavos + liq.totales.noRetenidoCentavos + diferencia)}) queda como gasto de nómina.${diferencia ? ` La diferencia de ${c(Math.abs(diferencia))} con lo calculado se suma al aporte de la empresa.` : ''} ¿Continuar?`, { titulo: 'Registrar planilla', aceptar: 'Registrar pago' }))) return;
     setOcupado(true); setError(''); setAviso('');
     try {
-      await api.post('/personal/seguridad-social/pago', { mes, ...pago, ajustes });
+      await api.post('/personal/seguridad-social/pago', { mes, ...pago, totalPagado: Number(pago.totalPagado), ajustes });
       setAviso('Planilla registrada. El gasto aparece en Financiero y las deducciones quedaron pagadas en Administración.');
       await calcular(ajustes);
     } catch (err) { setError(mensaje(err, 'No se pudo registrar la planilla')); }
@@ -80,8 +82,10 @@ export default function SeguridadSocial() {
       <label className="text-sm text-gray-300">Salario mínimo del año
         <input aria-label="Salario mínimo mensual" inputMode="numeric" placeholder="Ej. 1423500" value={cfg.salarioMinimo} onChange={(e) => setCfg({ ...cfg, salarioMinimo: e.target.value.replace(/\D/g, '') })} className={`${campo} mt-1 block w-44`} />
       </label>
-      <label className="flex max-w-md items-start gap-2 text-sm text-gray-300"><input type="checkbox" checked={cfg.exonerada} onChange={(e) => setCfg({ ...cfg, exonerada: e.target.checked })} className="mt-1 h-4 w-4" />
-        <span>La empresa está exonerada (art. 114-1 del Estatuto Tributario)<span className="block text-xs text-gray-500">Persona jurídica: no paga salud de la empresa, ICBF ni SENA por quienes ganen menos de 10 mínimos. Confírmalo con tu contador.</span></span></label>
+      <label className="flex max-w-xs items-start gap-2 text-sm text-gray-300"><input type="checkbox" checked={cfg.sinParafiscales} onChange={(e) => setCfg({ ...cfg, sinParafiscales: e.target.checked })} className="mt-1 h-4 w-4" />
+        <span>No paga ICBF ni SENA<span className="block text-xs text-gray-500">Exoneración del art. 114-1 del Estatuto Tributario.</span></span></label>
+      <label className="flex max-w-xs items-start gap-2 text-sm text-gray-300"><input type="checkbox" checked={cfg.sinSaludEmpresa} onChange={(e) => setCfg({ ...cfg, sinSaludEmpresa: e.target.checked })} className="mt-1 h-4 w-4" />
+        <span>No paga la salud de la empresa (8,5 %)<span className="block text-xs text-gray-500">Solo si también está exonerada de salud. Las dos aplican a quienes ganan menos de 10 mínimos; confírmalo con tu contador.</span></span></label>
       <button type="submit" disabled={ocupado} className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Guardar</button>
     </form>
 
@@ -124,16 +128,18 @@ export default function SeguridadSocial() {
 
       {liq.pago ? <div className="flex items-start gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-100">
         <CheckCircle2 className="mt-0.5 shrink-0 text-emerald-300" />
-        <p>Planilla <b>{liq.pago.planilla}</b>{liq.pago.operador ? ` (${liq.pago.operador})` : ''} registrada como pagada el {liq.pago.fechaPago} por {c(liq.pago.totalPlanillaCentavos)}. Aporte de la empresa: {c(liq.pago.empresaCentavos)}; deducciones abonadas: {c(liq.pago.deduccionesAbonadasCentavos)}.</p>
+        <p>Planilla <b>{liq.pago.planilla}</b>{liq.pago.operador ? ` (${liq.pago.operador})` : ''} registrada como pagada el {liq.pago.fechaPago} por {c(liq.pago.totalPlanillaCentavos)}{liq.pago.diferenciaCentavos ? ` (diferencia con lo calculado: ${c(liq.pago.diferenciaCentavos)})` : ''}. Aporte de la empresa: {c(liq.pago.empresaCentavos)}; deducciones abonadas: {c(liq.pago.deduccionesAbonadasCentavos)}.</p>
       </div> : <form onSubmit={registrar} className="space-y-3 rounded-xl border border-gray-800 bg-gray-900 p-4">
         <h3 className="font-semibold">Registrar el pago de la planilla</h3>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="text-sm text-gray-300">Número de planilla<input required maxLength={40} value={pago.planilla} onChange={(e) => setPago({ ...pago, planilla: e.target.value })} className={`${campo} mt-1 w-full`} /></label>
           <label className="text-sm text-gray-300">Operador (opcional)<input maxLength={80} placeholder="Aportes en Línea, SOI…" value={pago.operador} onChange={(e) => setPago({ ...pago, operador: e.target.value })} className={`${campo} mt-1 w-full`} /></label>
           <label className="text-sm text-gray-300">Fecha de pago<input type="date" required max={hoy()} value={pago.fechaPago} onChange={(e) => setPago({ ...pago, fechaPago: e.target.value })} className={`${campo} mt-1 w-full`} /></label>
+          <label className="text-sm text-gray-300">Total pagado en el operador<input required inputMode="numeric" value={pago.totalPagado} onChange={(e) => setPago({ ...pago, totalPagado: e.target.value.replace(/\D/g, '') })} className={`${campo} mt-1 w-full text-right`} />
+            {Number(pago.totalPagado) > 0 && Math.round(Number(pago.totalPagado) * 100) !== liq.totalPlanillaCentavos && <span className="mt-1 block text-xs text-amber-300">Difiere de lo calculado en {c(Math.abs(Math.round(Number(pago.totalPagado) * 100) - liq.totalPlanillaCentavos))}. Revisa el IBC, la clase de riesgo o las exoneraciones; si es mora u otra novedad, se suma al aporte de la empresa.</span>}</label>
         </div>
-        <label className="flex items-start gap-2 text-sm text-gray-300"><input type="checkbox" checked={pago.revisado} onChange={(e) => setPago({ ...pago, revisado: e.target.checked })} className="mt-1 h-4 w-4" /> Ya pagué esta planilla en el operador y el total coincide con {c(liq.totalPlanillaCentavos)}.</label>
-        <button type="submit" disabled={ocupado || !pago.revisado || !pago.planilla.trim()} className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">{ocupado ? 'Registrando…' : 'Registrar pago'}</button>
+        <label className="flex items-start gap-2 text-sm text-gray-300"><input type="checkbox" checked={pago.revisado} onChange={(e) => setPago({ ...pago, revisado: e.target.checked })} className="mt-1 h-4 w-4" /> Ya pagué esta planilla en el operador por el total indicado.</label>
+        <button type="submit" disabled={ocupado || !pago.revisado || !pago.planilla.trim() || !(Number(pago.totalPagado) > 0)} className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">{ocupado ? 'Registrando…' : 'Registrar pago'}</button>
       </form>}
     </>}
   </section>;
