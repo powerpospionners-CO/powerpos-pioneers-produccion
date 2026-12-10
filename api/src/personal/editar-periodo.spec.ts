@@ -72,4 +72,13 @@ describe('Editar un periodo de nómina', () => {
     expect(cuentas[1].anulada).toBe(false);
     expect(cuentas[2].anulada).toBe(true);
   });
+  it('periodo antiguo sin cuenta del neto: se edita y solo crea cuentas para sus deducciones', async () => {
+    const { tx, cuentas } = db();
+    const antiguo = periodo([concepto('DEVENGADO', 'Salario básico', 1_000_000)], { pagadoCentavos: C(1_000_000) });
+    const r = await reemplazarCuentasNomina(tx, a, antiguo, periodo([concepto('DEVENGADO', 'Salario básico', 1_000_000), concepto('DEVENGADO', 'Bono', 100_000), concepto('DEDUCCION', 'Salud', 40_000)]));
+    expect(r).toEqual({ cuentasDeduccionesIds: [1] });
+    expect(cuentas.map((c) => [c.documento, c.monto])).toEqual([['personal-deduccion:p1:2', 40_000]]);
+    await expect(reemplazarCuentasNomina(tx, a, antiguo, periodo([concepto('DEVENGADO', 'Salario básico', 1_000_000), concepto('DEDUCCION', 'Salud', 40_000)]))).rejects.toThrow('no puede quedar por debajo');
+  });
 });
+

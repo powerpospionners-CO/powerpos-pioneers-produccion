@@ -916,7 +916,7 @@ function Contenido() {
                                     p.datos.pagadoCentavos,
                                 )}
                               </p>
-                              {p.datos.tipoPeriodo !== "PRIMA" && p.datos.cuentaNetoId && <button type="button" className="pp-button mt-2" onClick={() => abrirEdicionPeriodo(p)}>Editar periodo</button>}
+                              {p.datos.tipoPeriodo !== "PRIMA" && <button type="button" className="pp-button mt-2" onClick={() => abrirEdicionPeriodo(p)}>Editar periodo</button>}
                               {p.datos.cuentaNetoId && <p className="mt-2 text-sm text-gray-400">Cuenta del neto #{p.datos.cuentaNetoId}. Deducciones por entregar: {(p.datos.cuentasDeduccionesIds || []).length ? "#" + p.datos.cuentasDeduccionesIds.join(", #") : "sin deducciones registradas"}. <a className="text-orange-300 underline" href="/administracion">Revisar cuentas por pagar</a></p>}
                             </article>
                           ))}
