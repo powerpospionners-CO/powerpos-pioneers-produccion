@@ -47,7 +47,7 @@ type Detalle = {
 type Movimiento = {
   condicionPago?: 'CONTADO' | 'CREDITO';
   proveedorId?: number | null;
-  proveedor?: { nombre: string } | null;
+  proveedor?: { nombre: string; documento?: string } | null;
   cuentaAdministrativa?: { saldo: string; vencimiento: string } | null;
   id: number;
   categoria: Categoria;
@@ -434,7 +434,8 @@ function ComprasContenido() {
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div>
                             <p className="font-semibold">{movimiento.descripcion}</p>
-                            {movimiento.condicionPago === 'CREDITO' && <p className="text-sm text-amber-200">Crédito · {movimiento.proveedor?.nombre} · Pendiente: {COP(movimiento.cuentaAdministrativa?.saldo || 0)}</p>}
+                            <p className={`text-sm ${movimiento.proveedor ? 'text-gray-200' : 'text-gray-500'}`}>Proveedor: {movimiento.proveedor ? `${movimiento.proveedor.nombre}${movimiento.proveedor.documento ? ` · ${movimiento.proveedor.documento}` : ''}` : 'sin proveedor'}</p>
+                            {movimiento.condicionPago === 'CREDITO' && <p className="text-sm text-amber-200">Crédito · Pendiente: {COP(movimiento.cuentaAdministrativa?.saldo || 0)}</p>}
                             <p className="mt-1 text-xs text-orange-300">{etiquetaCategoria(movimiento.categoria)}</p>
                             <p className="mt-1 text-xs text-gray-500">{new Date(movimiento.fecha).toLocaleString('es-CO')} · {movimiento.usuario.nombre} · {movimiento.sucursal.nombre}</p>
                           </div>
