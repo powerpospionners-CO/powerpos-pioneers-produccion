@@ -40,6 +40,9 @@ type CompraInput = {
   fecha?: string;
   monto?: number;
   items?: ItemCompraInput[];
+  // Factura de mercancía sin cantidades (por ejemplo, facturas anteriores no registradas):
+  // solo el valor; no mueve existencias ni costos porque la mercancía ya está en el inventario.
+  sinCantidades?: boolean;
 };
 
 const redondearPesos = (valor: number) => Math.round((valor + Number.EPSILON) * 100) / 100;
@@ -158,15 +161,19 @@ export class ComprasService {
     if (!descripcion) throw new BadRequestException('La descripción es obligatoria');
     const fecha = datos.fecha ? new Date(datos.fecha) : new Date();
     if (Number.isNaN(fecha.getTime())) throw new BadRequestException('La fecha no es válida');
-    const esCompraMercancia = datos.categoria === CategoriaMovimiento.COMPRA_MERCANCIA;
+    if (fecha.getTime() > Date.now() + 60_000) throw new BadRequestException('La fecha no puede ser futura');
+    const sinCantidades = datos.sinCantidades === true;
+    if (sinCantidades && datos.categoria !== CategoriaMovimiento.COMPRA_MERCANCIA) throw new BadRequestException('Solo una compra de mercancía puede registrarse sin cantidades');
+    const esCompraMercancia = datos.categoria === CategoriaMovimiento.COMPRA_MERCANCIA && !sinCantidades;
     const items = Array.isArray(datos.items) ? datos.items : [];
+    if (sinCantidades && (items.length || datos.costoEnvio)) throw new BadRequestException('Una factura sin cantidades no lleva productos ni envío');
     if (items.some(i=>!i || typeof i !== 'object' || Array.isArray(i))) throw new BadRequestException('Las líneas de compra no son válidas.');
     if (!esCompraMercancia && datos.costoEnvio) throw new BadRequestException('El envío se distribuye solo en compras de mercancía.');
     const envios = esCompraMercancia ? distribuirEnvio(items, datos.costoEnvio ?? 0) : [];
     if (esCompraMercancia && items.length === 0) {
       throw new BadRequestException('Agrega al menos un producto a la compra de mercancía');
     }
-    if (!esCompraMercancia && items.length > 0) {
+    if (!esCompraMercancia && !sinCantidades && items.length > 0) {
       throw new BadRequestException('Solo las compras de mercancía pueden incluir productos');
     }
 
@@ -383,6 +390,7 @@ export class ComprasService {
             })),
             ivaIncluido: true,
             costoEnvio: Number(datos.costoEnvio || 0),
+            sinCantidades,
             distribucionEnvio: envios,
             costosCompraSinEnvio: items.map(i=>({ productoId:i.productoId, costoUnitario:Number(i.costoUnitario), cantidad:Number(i.cantidad) })),
           },

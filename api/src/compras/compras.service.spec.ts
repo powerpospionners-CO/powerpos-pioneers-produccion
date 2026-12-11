@@ -45,6 +45,41 @@ describe('ComprasService', () => {
     }, 2, 1, 1)).rejects.toThrow(BadRequestException);
   });
 
+  it('registra una factura de mercancía sin cantidades: descuenta el dinero sin tocar existencias ni costos', async () => {
+    const desde = new Date('2026-10-01T12:00:00.000Z');
+    const tx: any = {
+      $queryRaw: jest.fn(),
+      producto: { findMany: jest.fn().mockResolvedValue([]), update: jest.fn() },
+      movimientoInventario: { create: jest.fn() },
+      compraGasto: { create: jest.fn().mockImplementation(({ data }) => ({ id: 77, ...data, detalles: data.detalles.create })) },
+      movimientoFinanciero: { create: jest.fn() },
+      auditoria: { create: jest.fn() },
+    };
+    const prisma: any = {
+      saldoInicialCuenta: { findUnique: jest.fn().mockResolvedValue({ desde }) },
+      sucursal: { findFirst: jest.fn().mockResolvedValue({ id: 1 }) },
+      $transaction: jest.fn((callback: (client: unknown) => unknown) => callback(tx)),
+    };
+    const service = new ComprasService(prisma);
+    const base = { categoria: CategoriaMovimiento.COMPRA_MERCANCIA, descripcion: 'Factura 123 · Distribuidora', sinCantidades: true };
+
+    const compra = await service.registrar({ ...base, monto: 850_000, fecha: '2026-11-20T12:00:00-05:00' }, 2, 1, 1);
+
+    expect(compra.monto).toBe(850_000);
+    expect(compra.detalles).toEqual([]);
+    expect(tx.producto.update).not.toHaveBeenCalled();
+    expect(tx.movimientoInventario.create).not.toHaveBeenCalled();
+    expect(tx.movimientoFinanciero.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ tipo: 'EGRESO', categoria: 'COMPRA_MERCANCIA', monto: 850_000, compraGastoId: 77 }),
+    }));
+    expect(tx.auditoria.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ detalle: expect.objectContaining({ sinCantidades: true }) }) }));
+    await expect(service.registrar({ ...base, monto: 1000, items: [{ productoId: 7, cantidad: 1, costoUnitario: 1000 }] }, 2, 1, 1)).rejects.toThrow('no lleva productos');
+    await expect(service.registrar({ ...base, categoria: CategoriaMovimiento.NOMINA, monto: 1000 }, 2, 1, 1)).rejects.toThrow('Solo una compra de mercancía');
+    await expect(service.registrar({ ...base, monto: 0 }, 2, 1, 1)).rejects.toThrow('El monto debe ser mayor a cero');
+    await expect(service.registrar({ ...base, monto: 1000, fecha: '2026-09-01T12:00:00-05:00' }, 2, 1, 1)).rejects.toThrow('inicio del control de saldo');
+    await expect(service.registrar({ ...base, monto: 1000, fecha: new Date(Date.now() + 86_400_000).toISOString() }, 2, 1, 1)).rejects.toThrow('futura');
+  });
+
   it('registra compra de mercancía, actualiza existencias y deja el egreso auditado en una transacción', async () => {
     const desde = new Date(Date.now() - 60_000);
     const producto = {
