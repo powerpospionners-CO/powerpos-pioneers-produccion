@@ -18,6 +18,7 @@ type Proveedor = {
   documento: string;
   email: string | null;
   telefono: string | null;
+  direccion?: string | null;
   plazoDias: number;
   activo: boolean;
 };
@@ -90,6 +91,8 @@ function Controles() {
     usuario?.permisos?.administracion === true;
   const [tab, setTab] = useState<Tab>("cuentas");
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
+  // Proveedor que se está corrigiendo en el formulario; null = proveedor nuevo.
+  const [editandoProveedor, setEditandoProveedor] = useState<Proveedor | null>(null);
   const [cuentas, setCuentas] = useState<Cuenta[]>([]);
   const [resumen, setResumen] = useState<Resumen | null>(null);
   const [movimientos, setMovimientos] = useState<Movimiento[]>([]);
@@ -162,17 +165,21 @@ function Controles() {
     evento.preventDefault();
     const formulario = evento.currentTarget;
     const datos = new FormData(formulario);
+    const editando = editandoProveedor;
     await ejecutar(async () => {
-      await api.post("/administracion/proveedores", {
+      const cuerpo = {
         nombre: datos.get("nombre"),
         documento: datos.get("documento"),
         email: datos.get("email"),
         telefono: datos.get("telefono"),
         direccion: datos.get("direccion"),
         plazoDias: Number(datos.get("plazoDias")),
-      });
+      };
+      if (editando) await api.put(`/administracion/proveedores/${editando.id}`, cuerpo);
+      else await api.post("/administracion/proveedores", cuerpo);
       formulario.reset();
-    }, "Proveedor registrado.");
+      setEditandoProveedor(null);
+    }, editando ? "Proveedor actualizado." : "Proveedor registrado.");
   }
 
   async function crearCuenta(evento: FormEvent<HTMLFormElement>) {
@@ -308,14 +315,15 @@ function Controles() {
             {tab === "ordenes" && <OrdenesCompra />}
             {tab === "proveedores" && (
               <section className="grid gap-4 lg:grid-cols-[360px_1fr]">
-                <form onSubmit={crearProveedor} className={panel}>
-                  <h2 className="font-semibold">Nuevo proveedor</h2>
+                <form key={editandoProveedor?.id ?? "nuevo"} onSubmit={crearProveedor} className={`${panel} ${editandoProveedor ? "border-orange-500" : ""}`}>
+                  <h2 className="font-semibold">{editandoProveedor ? `Editar ${editandoProveedor.nombre}` : "Nuevo proveedor"}</h2>
                   <label className="block">
                     Nombre
                     <input
                       name="nombre"
                       required
                       maxLength={250}
+                      defaultValue={editandoProveedor?.nombre ?? ""}
                       className={campo}
                     />
                   </label>
@@ -325,6 +333,7 @@ function Controles() {
                       name="documento"
                       required
                       maxLength={40}
+                      defaultValue={editandoProveedor?.documento ?? ""}
                       className={campo}
                     />
                   </label>
@@ -334,16 +343,17 @@ function Controles() {
                       name="email"
                       type="email"
                       maxLength={250}
+                      defaultValue={editandoProveedor?.email ?? ""}
                       className={campo}
                     />
                   </label>
                   <label className="block">
                     Teléfono
-                    <input name="telefono" maxLength={40} className={campo} />
+                    <input name="telefono" maxLength={40} defaultValue={editandoProveedor?.telefono ?? ""} className={campo} />
                   </label>
                   <label className="block">
                     Dirección
-                    <input name="direccion" maxLength={250} className={campo} />
+                    <input name="direccion" maxLength={250} defaultValue={editandoProveedor?.direccion ?? ""} className={campo} />
                   </label>
                   <label className="block">
                     Plazo de pago en días
@@ -352,14 +362,19 @@ function Controles() {
                       type="number"
                       min="0"
                       max="3650"
-                      defaultValue="0"
+                      defaultValue={String(editandoProveedor?.plazoDias ?? 0)}
                       required
                       className={campo}
                     />
                   </label>
                   <button disabled={ocupado} className={boton}>
-                    Guardar proveedor
+                    {editandoProveedor ? "Guardar cambios" : "Guardar proveedor"}
                   </button>
+                  {editandoProveedor && (
+                    <button type="button" className="w-full text-sm text-gray-400 hover:text-white" onClick={() => setEditandoProveedor(null)}>
+                      Cancelar edición
+                    </button>
+                  )}
                 </form>
                 <div className="space-y-3">
                   <p className="text-sm text-gray-400">
@@ -376,6 +391,17 @@ function Controles() {
                       <p className="text-gray-400">
                         {p.email} {p.telefono}
                       </p>
+                      <button
+                        type="button"
+                        disabled={ocupado}
+                        className="mr-4 text-orange-400"
+                        onClick={() => {
+                          setEditandoProveedor(p);
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                      >
+                        Editar
+                      </button>
                       <button
                         type="button"
                         disabled={ocupado}

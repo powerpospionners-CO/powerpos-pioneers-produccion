@@ -5,6 +5,7 @@ import {
   Param,
   ParseIntPipe,
   Patch,
+  Put,
   Post,
   Query,
   Request,
@@ -112,6 +113,13 @@ export class AdministracionController {
     @Request() req: { user: ActorAdministrativo },
   ) {
     return this.service.crearProveedor(datos, req.user);
+  }
+  @Put('proveedores/:id') editarProveedor(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() datos: ProveedorInput,
+    @Request() req: { user: ActorAdministrativo },
+  ) {
+    return this.service.editarProveedor(id, datos, req.user);
   }
   @Patch('proveedores/:id') estadoProveedor(
     @Param('id', ParseIntPipe) id: number,

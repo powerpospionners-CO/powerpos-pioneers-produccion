@@ -125,14 +125,7 @@ export class AdministracionService {
   }
 
   async crearProveedor(datos: ProveedorInput, actor: ActorAdministrativo) {
-    const nombre = texto(datos.nombre, 'Nombre');
-    const documento = texto(datos.documento, 'Documento', 40);
-    const plazoDias = datos.plazoDias ?? 0;
-    if (!Number.isInteger(plazoDias) || plazoDias < 0 || plazoDias > 3650)
-      throw new BadRequestException('Plazo de pago no válido');
-    const email = datos.email ? texto(datos.email, 'Correo') : null;
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-      throw new BadRequestException('Correo no válido');
+    const { nombre, documento, plazoDias, email } = datosProveedor(datos);
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(73103, ${actor.empresaId}::integer)`;
       if (
@@ -163,6 +156,27 @@ export class AdministracionService {
         documento,
         plazoDias,
       });
+      return proveedor;
+    });
+  }
+
+  // Corrige los datos de un proveedor. Las compras y obligaciones ya registradas
+  // siguen enlazadas por su id; el documento no puede repetir el de otro proveedor.
+  async editarProveedor(id: number, datos: ProveedorInput, actor: ActorAdministrativo) {
+    const { nombre, documento, plazoDias, email } = datosProveedor(datos);
+    const telefono = datos.telefono ? texto(datos.telefono, 'Teléfono', 40) : null;
+    const direccion = datos.direccion ? texto(datos.direccion, 'Dirección') : null;
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(73103, ${actor.empresaId}::integer)`;
+      const anterior = await tx.proveedor.findFirst({ where: { id, empresaId: actor.empresaId } });
+      if (!anterior) throw new NotFoundException('Proveedor no encontrado');
+      const otro = await tx.proveedor.findUnique({ where: { empresaId_documento: { empresaId: actor.empresaId, documento } } });
+      if (otro && otro.id !== id) throw new BadRequestException(`Otro proveedor ya tiene el documento ${documento}: ${otro.nombre}`);
+      const proveedor = await tx.proveedor.update({ where: { id }, data: { nombre, documento, plazoDias, email, telefono, direccion } });
+      await this.auditar(tx, actor, 'PROVEEDOR', id, {
+        anterior: { nombre: anterior.nombre, documento: anterior.documento, plazoDias: anterior.plazoDias, email: anterior.email, telefono: anterior.telefono, direccion: anterior.direccion },
+        nuevo: { nombre, documento, plazoDias, email, telefono, direccion },
+      }, 'ACTUALIZAR');
       return proveedor;
     });
   }
@@ -512,4 +526,16 @@ export class AdministracionService {
       return presupuesto;
     });
   }
+}
+
+function datosProveedor(datos: ProveedorInput) {
+  const nombre = texto(datos.nombre, 'Nombre');
+  const documento = texto(datos.documento, 'Documento', 40);
+  const plazoDias = datos.plazoDias ?? 0;
+  if (!Number.isInteger(plazoDias) || plazoDias < 0 || plazoDias > 3650)
+    throw new BadRequestException('Plazo de pago no válido');
+  const email = datos.email ? texto(datos.email, 'Correo') : null;
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    throw new BadRequestException('Correo no válido');
+  return { nombre, documento, plazoDias, email };
 }
