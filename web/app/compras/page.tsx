@@ -8,6 +8,7 @@ import AuthGuard from '@/components/AuthGuard';
 import Navbar from '@/components/Navbar';
 import { useAuthStore } from '@/store/authStore';
 import AlertasMargen, { type AlertaMargen } from '@/components/compras/AlertasMargen';
+import EditarCompra from '@/components/compras/EditarCompra';
 
 type Categoria =
   | 'COMPRA_MERCANCIA'
@@ -35,6 +36,8 @@ type Producto = {
 type Linea = { id: number; productoId: string; presentacionId: string; cantidad: string; costoUnitario: string };
 type Detalle = {
   id: number;
+  productoId: number;
+  factorAplicado: number;
   productoNombre: string;
   cantidad: number | string;
   unidadCompra: string;
@@ -43,6 +46,7 @@ type Detalle = {
 };
 type Movimiento = {
   condicionPago?: 'CONTADO' | 'CREDITO';
+  proveedorId?: number | null;
   proveedor?: { nombre: string } | null;
   cuentaAdministrativa?: { saldo: string; vencimiento: string } | null;
   id: number;
@@ -117,6 +121,7 @@ function ComprasContenido() {
   const [error, setError] = useState('');
   const [exito, setExito] = useState('');
   const [alertasMargen, setAlertasMargen] = useState<AlertaMargen[]>([]);
+  const [editandoCompra, setEditandoCompra] = useState<number | null>(null);
 
   const cargarDatos = useCallback(async () => {
     setCargando(true);
@@ -433,12 +438,25 @@ function ComprasContenido() {
                             <p className="mt-1 text-xs text-orange-300">{etiquetaCategoria(movimiento.categoria)}</p>
                             <p className="mt-1 text-xs text-gray-500">{new Date(movimiento.fecha).toLocaleString('es-CO')} · {movimiento.usuario.nombre} · {movimiento.sucursal.nombre}</p>
                           </div>
-                          <strong className="text-orange-200">{COP(movimiento.monto)}</strong>
+                          <div className="text-right">
+                            <strong className="text-orange-200">{COP(movimiento.monto)}</strong>
+                            {editandoCompra !== movimiento.id && <button type="button" onClick={() => { setEditandoCompra(movimiento.id); setExito(''); }} className="block w-full text-right text-xs text-orange-300 hover:text-orange-200">Editar</button>}
+                          </div>
                         </div>
                         {movimiento.detalles.length > 0 && (
                           <ul className="mt-3 space-y-1 border-t border-gray-800 pt-2 text-xs text-gray-300">
                             {movimiento.detalles.map((detalle) => <li key={detalle.id} className="flex justify-between gap-2"><span>{detalle.productoNombre}: {detalle.cantidad} {detalle.unidadCompra} (+{detalle.cantidadInventario} unidades de inventario)</span><span>{COP(detalle.subtotal)}</span></li>)}
                           </ul>
+                        )}
+                        {editandoCompra === movimiento.id && (
+                          <EditarCompra
+                            compra={movimiento}
+                            productos={productos}
+                            proveedores={proveedores}
+                            administracion={administracion}
+                            onCancelar={() => setEditandoCompra(null)}
+                            onGuardada={(mensaje) => { setEditandoCompra(null); setExito(mensaje); void cargarDatos(); }}
+                          />
                         )}
                       </article>
                     ))}
