@@ -66,6 +66,22 @@ describe('Controles administrativos', () => {
       '2026-10-15T05:00:00.000Z',
     );
   });
+  it('edita un proveedor de la empresa sin repetir el documento de otro', async () => {
+    const { db, service } = escenario();
+    const anterior = { id: 11, empresaId: 7, nombre: 'Distri Andna', documento: '900-1', plazoDias: 0, email: null, telefono: null, direccion: null };
+    db.proveedor = {
+      findFirst: jest.fn(async ({ where }: any) => (where.id === 11 && where.empresaId === 7 ? anterior : null)),
+      findUnique: jest.fn(async ({ where }: any) => (where.empresaId_documento.documento === '900-2' ? { id: 12, nombre: 'Otro' } : where.empresaId_documento.documento === '900-1' ? anterior : null)),
+      update: jest.fn(async ({ data }: any) => ({ ...anterior, ...data })),
+    };
+    const datos = { nombre: 'Distribuidora Andina', documento: '900-1', plazoDias: 30, telefono: '3001234567' };
+    expect(await service.editarProveedor(11, datos, actor)).toMatchObject({ nombre: 'Distribuidora Andina', plazoDias: 30, telefono: '3001234567' });
+    expect(db.auditoria.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ accion: 'ACTUALIZAR' }) }));
+    await expect(service.editarProveedor(11, { ...datos, documento: '900-2' }, actor)).rejects.toThrow('Otro proveedor ya tiene el documento');
+    await expect(service.editarProveedor(99, datos, actor)).rejects.toThrow('Proveedor no encontrado');
+    await expect(service.editarProveedor(11, { ...datos, plazoDias: -1 }, actor)).rejects.toThrow('Plazo de pago no válido');
+    expect(db.proveedor.update).toHaveBeenCalledTimes(1);
+  });
   it('no permite abonar cuentas de otra empresa', async () => {
     const { db, service } = escenario();
     db.cuentaAdministrativa.findFirst.mockResolvedValue(null);
