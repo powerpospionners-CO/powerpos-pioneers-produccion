@@ -105,6 +105,9 @@ function ComprasContenido() {
   const [vencimientoCompra, setVencimientoCompra] = useState('');
   const administracion = usuario?.permisos?.administracion === true;
   const [monto, setMonto] = useState('');
+  // Facturas de mercancía anteriores sin cantidades: solo valor y fecha, sin mover el inventario.
+  const [sinCantidades, setSinCantidades] = useState(false);
+  const [fechaFactura, setFechaFactura] = useState('');
   const [costoEnvio, setCostoEnvio] = useState('');
   const [lineas, setLineas] = useState<Linea[]>([nuevaLinea()]);
   const [saldoInicial, setSaldoInicial] = useState('');
@@ -149,7 +152,8 @@ function ComprasContenido() {
   }, 0), [lineas]);
   const totalCompra = subtotalCompra + (categoria === 'COMPRA_MERCANCIA' ? Number(costoEnvio) || 0 : 0);
 
-  const esMercancia = categoria === 'COMPRA_MERCANCIA';
+  const esFacturaSinCantidades = categoria === 'COMPRA_MERCANCIA' && sinCantidades;
+  const esMercancia = categoria === 'COMPRA_MERCANCIA' && !sinCantidades;
   const actualizarLinea = (id: number, cambios: Partial<Linea>) => {
     setLineas((actuales) => actuales.map((linea) => linea.id === id ? { ...linea, ...cambios } : linea));
   };
@@ -208,15 +212,19 @@ function ComprasContenido() {
               })),
             }
           : { monto: Number(monto) }),
+        ...(esFacturaSinCantidades ? { sinCantidades: true, ...(fechaFactura ? { fecha: `${fechaFactura}T12:00:00-05:00` } : {}) } : {}),
       });
       setAlertasMargen(Array.isArray(registrada?.alertasMargen) ? registrada.alertasMargen : []);
       setDescripcion('');
       setPagadoConRecaudo(false);
       setMonto('');
+      setFechaFactura('');
       setCostoEnvio('');
       setLineas([nuevaLinea()]);
       setExito(condicionPago === 'CREDITO' && administracion
         ? 'Compra a crédito registrada. La obligación está en Administración; el saldo de dinero se descuenta al registrar abonos.'
+        : esFacturaSinCantidades
+        ? 'Factura registrada sin cantidades: se descontó del saldo de la cuenta; el inventario y los costos no cambiaron.'
         : esMercancia
         ? 'Compra registrada: se actualizó el inventario, el costo del producto y el saldo de la cuenta.'
         : 'Egreso registrado y descontado del saldo de la cuenta.');
@@ -334,6 +342,11 @@ function ComprasContenido() {
                   {condicionPago === 'CREDITO' && <><label className="block text-sm">Referencia única (NIT y factura)<input required maxLength={100} value={documentoCompra} onChange={(e) => setDocumentoCompra(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-2" /></label><label className="block text-sm">Fecha de vencimiento<input required type="date" value={vencimientoCompra} onChange={(e) => setVencimientoCompra(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-2" /></label><p className="text-xs text-amber-200">El inventario se recibe al guardar. El dinero solo se descuenta cuando registres los abonos.</p></>}
                   <a href="/administracion" className="text-sm text-orange-300">Administrar proveedores y obligaciones →</a>
                 </div>}
+                {categoria === 'COMPRA_MERCANCIA' && <label className="flex items-start gap-2 rounded-lg border border-gray-700 p-3 text-sm">
+                  <input type="checkbox" checked={sinCantidades} onChange={(e) => setSinCantidades(e.target.checked)} className="mt-1 h-4 w-4" />
+                  <span>Factura sin cantidades<span className="block text-xs text-gray-400">Para facturas anteriores que no se registraron y de las que no tienes las cantidades. Solo registra el valor pagado; no cambia las existencias ni el costo de los productos. Ajusta las existencias con un conteo físico.</span></span>
+                </label>}
+                {esFacturaSinCantidades && <label className="block text-sm">Fecha de la factura<input type="date" max={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })} value={fechaFactura} onChange={(e) => setFechaFactura(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-2" /><span className="text-xs text-gray-400">Vacía = hoy. No puede ser anterior al inicio del control de saldo.</span></label>}
                 {esMercancia ? (
                   <div className="space-y-3">
                     {productos.length === 0 && <p className="rounded-lg border border-amber-800 bg-amber-950/40 p-3 text-sm text-amber-200">No hay productos activos que controlen inventario. Activa el control de existencias en Productos antes de registrar mercancía.</p>}
@@ -391,7 +404,7 @@ function ComprasContenido() {
                   </div>
                 ) : (
                   <label className="block text-sm">
-                    Valor pagado
+                    {esFacturaSinCantidades ? 'Total de la factura (IVA incluido)' : 'Valor pagado'}
                     <input required min="0.01" step="0.01" type="number" value={monto} onChange={(e) => setMonto(e.target.value)} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-2" placeholder="Ej. 1200000" />
                   </label>
                 )}

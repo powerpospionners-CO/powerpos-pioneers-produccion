@@ -36,6 +36,7 @@ export class ComprasController {
       documento?: string;
       vencimiento?: string;
       items?: { productoId: number; presentacionId?: number | null; cantidad: number; costoUnitario: number }[];
+      sinCantidades?: boolean;
     },
     @Request() req: any,
   ) {
