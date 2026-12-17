@@ -172,8 +172,9 @@ describe('Servicio de seguridad de cuentas', () => {
     expect((await auth.login('admin@empresa.co', 'Clave segura 1', undefined, meta, marca) as any).requiere2fa).toBe(true);
     await expect(s.olvidarEquipo(usuario, resumen.equiposConfianza[0].id)).rejects.toThrow('no encontrado');
     expect(await s.motivoEquipo(db, registro, marca)).toBe('NO_ENCONTRADO');
-    expect(await s.motivoEquipo(db, { ...registro, rol: 'SUPERADMIN' }, marca)).toBe('SUPERADMIN');
-    expect(await s.recordarEquipo(db, { ...registro, rol: 'SUPERADMIN' }, meta)).toBeNull();
+    // El superadministrador también puede confiar en su equipo.
+    const marcaSuper = await s.recordarEquipo(db, { ...registro, rol: 'SUPERADMIN' }, meta);
+    expect(await s.motivoEquipo(db, { ...registro, rol: 'SUPERADMIN' }, marcaSuper)).toBeNull();
   });
 });
 
