@@ -6,6 +6,7 @@ import { portalSuperadmin } from '@/lib/portal';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/api';
+import { borrarMarcaEquipo, guardarMarcaEquipo, marcaEquipo } from '@/lib/equiposConfianza';
 import { Keyboard, Moon, Sun, Mail, Lock, Zap, Printer, Store, ArrowRight } from 'lucide-react';
 import TouchKeyboard from '@/components/TouchKeyboard';
 import { useTema } from '@/components/ThemeProvider';
@@ -50,6 +51,8 @@ export default function LoginPage() {
   const [codigo, setCodigo] = useState('');
   const [estadoCodigo, setEstadoCodigo] = useState<EstadoCodigo>('escribiendo');
   const [conRecuperacion, setConRecuperacion] = useState(false);
+  // Tras el código, este navegador entra 30 días solo con la contraseña.
+  const [confiarEquipo, setConfiarEquipo] = useState(true);
 
   useEffect(() => { setSedes([]); setSucursalElegida(''); setDesafio(''); setCodigo(''); setEstadoCodigo('escribiendo'); setConRecuperacion(false); }, [email, password]);
 
@@ -78,10 +81,11 @@ export default function LoginPage() {
     if (animado) setEstadoCodigo('verificando');
     try {
       const [{ data }] = await Promise.all([
-        api.post('/auth/login/2fa', { desafio, codigo: valor.trim().toUpperCase() }),
+        api.post('/auth/login/2fa', { desafio, codigo: valor.trim().toUpperCase(), recordar: confiarEquipo }),
         animado ? pausaAnimacion(1200) : Promise.resolve(),
       ]);
       if (animado) { setEstadoCodigo('correcto'); await pausaAnimacion(1700); }
+      if (data.equipoConfianza) guardarMarcaEquipo(email, data.equipoConfianza);
       entrar(data);
     } catch (e: any) {
       if (e?.response?.status === 429) setError('Demasiados códigos incorrectos. Espera 15 minutos.');
@@ -102,8 +106,11 @@ export default function LoginPage() {
         await verificarCodigo(codigo);
         return;
       }
-      const { data } = await api.post('/auth/login', { email, password, ...(sucursalElegida ? { sucursalId:Number(sucursalElegida) } : {}) });
+      const equipo = marcaEquipo(email);
+      const { data } = await api.post('/auth/login', { email, password, ...(sucursalElegida ? { sucursalId:Number(sucursalElegida) } : {}), ...(equipo ? { equipo } : {}) });
       if (data.requiere2fa) {
+        // Si había marca y aun así pide código, venció o la quitaron: se descarta.
+        if (equipo) borrarMarcaEquipo(email);
         setDesafio(data.desafio);
         setCodigo('');
         setEstadoCodigo('escribiendo');
@@ -284,6 +291,12 @@ export default function LoginPage() {
                   <button type="button" className="mt-1 text-xs text-orange-500 underline" disabled={loading} onClick={() => { setConRecuperacion(true); setCodigo(''); setError(''); setEstadoCodigo('escribiendo'); }}>Usar un código de recuperación</button>
                 </div>
               ))}
+              {desafio && (
+                <label className={`flex items-start gap-2 text-sm ${claro ? 'text-gray-700' : 'text-gray-300'}`}>
+                  <input type="checkbox" checked={confiarEquipo} onChange={(e) => setConfiarEquipo(e.target.checked)} className="mt-0.5 h-4 w-4 accent-orange-500" />
+                  <span>Confiar en este equipo por 30 días<span className={`block text-xs ${claro ? 'text-gray-500' : 'text-gray-500'}`}>No volverá a pedir el código aquí. Desmárcalo en computadores compartidos.</span></span>
+                </label>
+              )}
               {sedes.length > 0 && <label className="block text-sm">Sede<select required value={sucursalElegida} onChange={e=>setSucursalElegida(e.target.value)} className="mt-2 w-full rounded-lg border border-gray-500 bg-transparent p-3"><option value="">Selecciona una sede</option>{sedes.map(s=><option key={s.id} value={s.id}>{s.empresa} · {s.nombre}</option>)}</select></label>}
               <button
                 type="submit"

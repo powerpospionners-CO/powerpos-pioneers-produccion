@@ -28,10 +28,10 @@ export class AuthService {
   ) {}
 
   // Tras varios intentos fallidos con el mismo correo, la cuenta se bloquea un tiempo (además del límite por IP).
-  async login(email: string, password: string, sucursalId?: number, meta: MetaAcceso = { ip: '', agente: '' }) {
+  async login(email: string, password: string, sucursalId?: number, meta: MetaAcceso = { ip: '', agente: '' }, equipo?: string) {
     if (this.bloqueo && typeof email === 'string') await this.bloqueo.verificar(email);
     try {
-      const resultado = await this.iniciarSesion(email, password, sucursalId, meta);
+      const resultado = await this.iniciarSesion(email, password, sucursalId, meta, equipo);
       if (this.bloqueo && typeof email === 'string') await this.bloqueo.limpiar(email).catch(() => undefined);
       return resultado;
     } catch (e) {
@@ -40,7 +40,7 @@ export class AuthService {
     }
   }
 
-  private async iniciarSesion(email: string, password: string, sucursalId?: number, meta: MetaAcceso = { ip: '', agente: '' }) {
+  private async iniciarSesion(email: string, password: string, sucursalId?: number, meta: MetaAcceso = { ip: '', agente: '' }, equipo?: string) {
     if (typeof email !== 'string' || typeof password !== 'string' || email.length > 250 || password.length > 500) throw new UnauthorizedException('Credenciales inválidas');
     if (sucursalId !== undefined && (!Number.isSafeInteger(sucursalId) || sucursalId < 1)) throw new UnauthorizedException('Sede inválida');
     if (this.prisma.control) await this.prisma.estadoAislamiento();
@@ -101,7 +101,8 @@ export class AuthService {
       ? await this.seguridad.base({ rol: usuario.rol, empresaId: usuario.empresaId, sucursalId: sucursal })
       : null;
     // Con verificación en dos pasos, la contraseña solo entrega un desafío de 5 minutos.
-    if (db && (await this.seguridad!.dosPasosActivo(db, usuario.id)))
+    // En un equipo de confianza (30 días, misma contraseña) basta la contraseña.
+    if (db && (await this.seguridad!.dosPasosActivo(db, usuario.id)) && !(await this.seguridad!.equipoConfiable(db, usuario, equipo)))
       return {
         requiere2fa: true,
         desafio: firmarDesafio({ sub: usuario.id, rol: usuario.rol, empresaId: usuario.empresaId, sucursalId: sucursal }),
@@ -109,7 +110,7 @@ export class AuthService {
     return this.emitir(usuario, sucursal, db, meta);
   }
 
-  async loginDosPasos(desafio: unknown, codigo: unknown, meta: MetaAcceso = { ip: '', agente: '' }) {
+  async loginDosPasos(desafio: unknown, codigo: unknown, meta: MetaAcceso = { ip: '', agente: '' }, recordar = false) {
     const d = leerDesafio(desafio);
     if (!d || !this.seguridad) throw new UnauthorizedException('El código venció. Inicia sesión de nuevo.');
     const db = await this.seguridad.base(d);
@@ -127,7 +128,9 @@ export class AuthService {
       throw new UnauthorizedException('Credenciales inválidas');
     if (!(await this.seguridad.verificar(db, usuario.id, codigo)))
       throw new UnauthorizedException('Código incorrecto');
-    return this.emitir(usuario, d.sucursalId, db, meta);
+    const resultado = await this.emitir(usuario, d.sucursalId, db, meta);
+    const equipoConfianza = recordar ? await this.seguridad.recordarEquipo(db, usuario, meta).catch(() => null) : null;
+    return equipoConfianza ? { ...resultado, equipoConfianza } : resultado;
   }
 
   private async emitir(usuario: any, sucursal: number | null, db: any, meta: MetaAcceso) {

@@ -18,6 +18,7 @@ type Resumen = {
   dosPasosObligatorio?: boolean;
   politicaEmpresa?: boolean;
   sesiones: { id: string; actual: boolean; dispositivo: string; ip: string; creadoEn: string }[];
+  equiposConfianza?: { id: string; dispositivo: string; ip: string; creadoEn: string; vence: string }[];
 };
 const card = "rounded-xl border border-gray-800 bg-gray-900/60 p-6 space-y-4";
 const input = "mt-2 w-full rounded-lg border border-gray-700 bg-gray-950 p-3 text-white";
@@ -214,6 +215,58 @@ export default function Seguridad() {
               </section>
               {resumen.politicaEmpresa !== undefined && (
                 <EquipoSeguridad politica={resumen.politicaEmpresa} dosPasosPropia={resumen.dosPasos} onCambio={cargar} />
+              )}
+              {resumen.dosPasos && (
+                <section className={card}>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="text-xl font-bold">Equipos de confianza</h2>
+                    {(resumen.equiposConfianza?.length ?? 0) > 0 && (
+                      <button
+                        className={boton}
+                        disabled={busy}
+                        onClick={async () => {
+                          if (await confirmar("Todos tus equipos volverán a pedir el código de verificación.", { titulo: "Olvidar todos los equipos", textoConfirmar: "Olvidar equipos", peligroso: true }))
+                            void accion(async () => {
+                              await api.post("/auth/seguridad/equipos/olvidar-todos");
+                              setMensaje("Todos los equipos volverán a pedir el código.");
+                              await cargar();
+                            });
+                        }}
+                      >
+                        Olvidar todos
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-sm text-gray-400">
+                    En estos equipos entras solo con la contraseña durante 30 días. Si pierdes uno o lo usó otra persona, quítalo. Cambiar la contraseña también los olvida.
+                  </p>
+                  {!resumen.equiposConfianza?.length && <p className="text-gray-400">Ninguno. Al escribir el código marca «Confiar en este equipo por 30 días».</p>}
+                  <ul className="divide-y divide-gray-800">
+                    {resumen.equiposConfianza?.map((e) => (
+                      <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                        <span>
+                          <strong>{e.dispositivo}</strong>
+                          <span className="block text-sm text-gray-400">
+                            Desde {new Date(e.creadoEn).toLocaleDateString("es-CO")} · hasta {new Date(e.vence).toLocaleDateString("es-CO")} · IP {e.ip || "no disponible"}
+                          </span>
+                        </span>
+                        <button
+                          className={boton}
+                          disabled={busy}
+                          onClick={() =>
+                            void accion(async () => {
+                              await api.delete(`/auth/seguridad/equipos/${e.id}`);
+                              setMensaje("Ese equipo volverá a pedir el código.");
+                              await cargar();
+                            })
+                          }
+                        >
+                          Quitar
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               )}
               <section className={card}>
                 <div className="flex flex-wrap items-center justify-between gap-3">

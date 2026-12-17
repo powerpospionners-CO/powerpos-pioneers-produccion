@@ -8,7 +8,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { validarPreferencias } from '../notificaciones/preferencias-alertas';
 import { motorBase } from '../prisma/mysql-adapter';
@@ -29,6 +29,12 @@ type Actor = { id: number; rol: string; empresaId: number | null; sucursalId: nu
 type Meta = { ip: string; agente: string };
 type DosPasos = { secreto: any; ultimoPaso: number; recuperacion: string[]; fallos: number; bloqueadoHasta: number };
 const OCHO_HORAS = 8 * 3600000;
+// Equipos de confianza: tras el código, ese navegador entra 30 días solo con la contraseña.
+const DIAS_EQUIPO = 30;
+const MAX_EQUIPOS = 10;
+const hashEquipo = (token: string) => createHash('sha256').update(token).digest('hex');
+// Cambiar la contraseña invalida todos los equipos de confianza.
+const marcaClave = (hashPassword: string) => createHash('sha256').update(`equipo:${hashPassword}`).digest('hex').slice(0, 24);
 // Roles a los que la empresa puede exigir la verificación en dos pasos.
 export const ROLES_DOS_PASOS = ['ADMIN_EMPRESA', 'GERENTE'];
 // Siempre obligatoria, sin depender de la política de la empresa: quienes administran todo el negocio.
@@ -255,6 +261,7 @@ export class SeguridadCuentaService {
         await b.$transaction(async (tx: any) => {
           const n = await tx.seguridadRegistro.deleteMany({ where: { usuarioId: copia.id, tipo: '2FA' } });
           if (n?.count) restablecida = true;
+          await tx.seguridadRegistro.deleteMany({ where: { usuarioId: copia.id, tipo: 'EQUIPO_2FA' } });
           await tx.seguridadRegistro.updateMany({ where: { usuarioId: copia.id, tipo: 'SESION', estado: 'ACTIVA' }, data: { estado: 'REVOCADA' } });
         });
       } catch (e) {
@@ -302,6 +309,7 @@ export class SeguridadCuentaService {
             if (n?.count) restablecida = true;
           }
           if (modo !== 'RESTABLECER') restablecida = true;
+          await tx.seguridadRegistro.deleteMany({ where: { usuarioId: copia.id, tipo: 'EQUIPO_2FA' } });
           await tx.seguridadRegistro.updateMany({ where: { usuarioId: copia.id, tipo: 'SESION', estado: 'ACTIVA' }, data: { estado: 'REVOCADA' } });
           // La excepción y la evidencia se guardan juntas; sin auditoría no se aplica.
           await tx.auditoria.create({ data: { empresaId, accion: 'RESTABLECER_2FA', entidad: 'USUARIO', entidadId: copia.id, usuarioId: null, detalle: { empresaId, email, motivo, modo, superadminId: u.id } } });
@@ -361,6 +369,12 @@ export class SeguridadCuentaService {
     } catch (e) {
       if (e?.code !== 'P2021') throw e;
     }
+    let equipos: any[] = [];
+    try {
+      equipos = await db.seguridadRegistro.findMany({ where: { usuarioId: u.id, tipo: 'EQUIPO_2FA', estado: 'ACTIVA' }, orderBy: { creadoEn: 'desc' }, take: MAX_EQUIPOS });
+    } catch (e) {
+      if (e?.code !== 'P2021') throw e;
+    }
     const politica = u.rol !== 'SUPERADMIN' && (await this.politicaActiva(db, u.empresaId));
     return {
       dosPasos: await this.dosPasosActivo(db, u.id),
@@ -368,6 +382,13 @@ export class SeguridadCuentaService {
       dosPasosRecomendado: ['SUPERADMIN', 'ADMIN_EMPRESA', 'GERENTE'].includes(u.rol),
       dosPasosObligatorio: await this.dosPasosObligatorio(db, u),
       ...(u.rol === 'ADMIN_EMPRESA' ? { politicaEmpresa: politica } : {}),
+      equiposConfianza: equipos.filter((e) => Number(e.datos?.vence) > Date.now()).map((e) => ({
+        id: e.id,
+        dispositivo: describirAgente(e.datos?.agente || ''),
+        ip: e.datos?.ip || '',
+        creadoEn: e.creadoEn,
+        vence: new Date(Number(e.datos.vence)),
+      })),
       sesiones: sesiones.map((s) => ({
         id: s.clave,
         actual: s.clave === u.sesionId,
@@ -391,6 +412,42 @@ export class SeguridadCuentaService {
       where: { usuarioId: u.id, tipo: 'SESION', estado: 'ACTIVA', ...(u.sesionId ? { NOT: { clave: u.sesionId } } : {}) },
       data: { estado: 'REVOCADA' },
     });
+    return { ok: true };
+  }
+
+  // ---------- Equipos de confianza ----------
+  // Devuelve la marca que guarda el navegador; en la base solo queda su hash.
+  async recordarEquipo(db: any, usuario: { id: number; rol: string; password: string }, meta: Meta) {
+    if (usuario.rol === 'SUPERADMIN' || !usuario.password) return null;
+    await this.preparar(db);
+    const ahora = Date.now();
+    const existentes = await db.seguridadRegistro.findMany({ where: { usuarioId: usuario.id, tipo: 'EQUIPO_2FA' }, orderBy: { creadoEn: 'desc' }, select: { id: true, datos: true }, take: 200 });
+    const sobrantes = existentes.filter((e: any, i: number) => i >= MAX_EQUIPOS - 1 || !(Number(e.datos?.vence) > ahora)).map((e: any) => e.id);
+    if (sobrantes.length) await db.seguridadRegistro.deleteMany({ where: { id: { in: sobrantes } } });
+    const token = randomBytes(32).toString('base64url');
+    await db.seguridadRegistro.create({ data: {
+      id: randomUUID(), usuarioId: usuario.id, tipo: 'EQUIPO_2FA', clave: hashEquipo(token), estado: 'ACTIVA',
+      datos: { agente: String(meta.agente || '').slice(0, 300), ip: meta.ip, vence: ahora + DIAS_EQUIPO * 86400000, clave: marcaClave(usuario.password) },
+    } });
+    return token;
+  }
+
+  async equipoConfiable(db: any, usuario: { id: number; rol: string; password?: string }, token: unknown) {
+    if (usuario.rol === 'SUPERADMIN' || !usuario.password || typeof token !== 'string' || token.length < 30 || token.length > 100) return false;
+    const r = await this.registro(db, usuario.id, 'EQUIPO_2FA', hashEquipo(token));
+    return !!r && r.estado === 'ACTIVA' && Number(r.datos?.vence) > Date.now() && r.datos?.clave === marcaClave(usuario.password);
+  }
+
+  async olvidarEquipo(u: Actor, id: string) {
+    const db = await this.base(u);
+    const n = await db.seguridadRegistro.deleteMany({ where: { id: String(id).slice(0, 36), usuarioId: u.id, tipo: 'EQUIPO_2FA' } });
+    if (!n.count) throw new NotFoundException('Equipo no encontrado');
+    return { ok: true };
+  }
+
+  async olvidarEquipos(u: Actor) {
+    const db = await this.base(u);
+    await db.seguridadRegistro.deleteMany({ where: { usuarioId: u.id, tipo: 'EQUIPO_2FA' } });
     return { ok: true };
   }
 
@@ -419,7 +476,7 @@ export class SeguridadCuentaService {
     const recuperacion = codigosRecuperacion();
     const datos: DosPasos = { secreto: cifrarSecreto(secreto, `${u.id}:2FA:activo`), ultimoPaso: paso, recuperacion: recuperacion.map(hashRecuperacion), fallos: 0, bloqueadoHasta: 0 };
     await db.$transaction(async (tx: any) => {
-      await tx.seguridadRegistro.deleteMany({ where: { usuarioId: u.id, tipo: '2FA' } });
+      await tx.seguridadRegistro.deleteMany({ where: { usuarioId: u.id, tipo: { in: ['2FA', 'EQUIPO_2FA'] } } });
       await tx.seguridadRegistro.create({ data: { id: randomUUID(), usuarioId: u.id, tipo: '2FA', clave: 'activo', estado: 'ACTIVO', datos } });
     });
     this.olvidarPendientes();
@@ -457,7 +514,7 @@ export class SeguridadCuentaService {
     if (!usuario || typeof password !== 'string' || !(await bcrypt.compare(password.slice(0, 500), usuario.password)))
       throw new ForbiddenException('La contraseña no coincide');
     if (!(await this.verificar(db, u.id, codigo))) throw new ForbiddenException('El código no es válido');
-    await db.seguridadRegistro.deleteMany({ where: { usuarioId: u.id, tipo: '2FA' } });
+    await db.seguridadRegistro.deleteMany({ where: { usuarioId: u.id, tipo: { in: ['2FA', 'EQUIPO_2FA'] } } });
     this.olvidarPendientes();
     this.logger.log(`Verificación en dos pasos desactivada para el usuario ${u.id}`);
     return { ok: true };

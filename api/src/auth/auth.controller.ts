@@ -16,13 +16,13 @@ export class AuthController {
   }
 
   @Post('login')
-  login(@Body(LoginInputPipe) body: { email: string; password: string; sucursalId?: number }, @Req() req: any) {
-    return this.authService.login(body.email, body.password, body.sucursalId, this.meta(req));
+  login(@Body(LoginInputPipe) body: { email: string; password: string; sucursalId?: number; equipo?: string }, @Req() req: any) {
+    return this.authService.login(body.email, body.password, body.sucursalId, this.meta(req), body.equipo);
   }
 
   @Post('login/2fa')
   loginDosPasos(@Body() body: any, @Req() req: any) {
-    return this.authService.loginDosPasos(body?.desafio, body?.codigo, this.meta(req));
+    return this.authService.loginDosPasos(body?.desafio, body?.codigo, this.meta(req), body?.recordar === true);
   }
 
 
@@ -54,6 +54,12 @@ export class SeguridadCuentaController {
 
   @Delete('sesiones/:id')
   revocar(@Request() req: any, @Param('id') id: string) { return this.seguridad.revocar(req.user, id); }
+
+  @Delete('equipos/:id')
+  olvidarEquipo(@Request() req: any, @Param('id') id: string) { return this.seguridad.olvidarEquipo(req.user, id); }
+
+  @Post('equipos/olvidar-todos')
+  olvidarEquipos(@Request() req: any) { return this.seguridad.olvidarEquipos(req.user); }
 
   @Post('sesiones/cerrar-otras')
   cerrarOtras(@Request() req: any) { return this.seguridad.cerrarOtras(req.user); }

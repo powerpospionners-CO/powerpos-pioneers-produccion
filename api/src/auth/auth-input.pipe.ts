@@ -33,7 +33,7 @@ function texto(
 @Injectable()
 export class LoginInputPipe implements PipeTransform {
   transform(valor: unknown) {
-    const datos = objeto(valor, ['email', 'password', 'sucursalId']);
+    const datos = objeto(valor, ['email', 'password', 'sucursalId', 'equipo']);
     const email = texto(datos, 'email', 3, 250);
     // bcrypt solo procesa 72 bytes: rechazar entradas ambiguas, sin truncarlas.
     const password = texto(datos, 'password', 1, 72);
@@ -48,6 +48,8 @@ export class LoginInputPipe implements PipeTransform {
       email,
       password,
       sucursalId: datos.sucursalId as number | undefined,
+      // Marca de «equipo de confianza»: si no es válida simplemente se pide el código.
+      equipo: typeof datos.equipo === 'string' && datos.equipo.length <= 100 ? datos.equipo : undefined,
     };
   }
 }
