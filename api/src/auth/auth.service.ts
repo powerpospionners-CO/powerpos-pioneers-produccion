@@ -5,6 +5,7 @@ import {
   ServiceUnavailableException,
   Optional,
   ForbiddenException,
+  Logger,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
@@ -19,6 +20,7 @@ export type MetaAcceso = { ip: string; agente: string };
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
@@ -102,11 +104,18 @@ export class AuthService {
       : null;
     // Con verificación en dos pasos, la contraseña solo entrega un desafío de 5 minutos.
     // En un equipo de confianza (30 días, misma contraseña) basta la contraseña.
-    if (db && (await this.seguridad!.dosPasosActivo(db, usuario.id)) && !(await this.seguridad!.equipoConfiable(db, usuario, equipo)))
+    if (db && (await this.seguridad!.dosPasosActivo(db, usuario.id))) {
+      const motivo = await this.seguridad!.motivoEquipo(db, usuario, equipo);
+      if (motivo === null) return this.emitir(usuario, sucursal, db, meta);
+      // Sin la marca en sí: solo por qué no se aceptó, para poder diagnosticar.
+      if (motivo !== 'SIN_MARCA') this.logger.log(`Equipo de confianza no aceptado para el usuario ${usuario.id}: ${motivo}`);
       return {
         requiere2fa: true,
+        // La cuenta de superadministrador siempre pide el código.
+        recordarEquipo: usuario.rol !== 'SUPERADMIN',
         desafio: firmarDesafio({ sub: usuario.id, rol: usuario.rol, empresaId: usuario.empresaId, sucursalId: sucursal }),
       };
+    }
     return this.emitir(usuario, sucursal, db, meta);
   }
 
@@ -129,7 +138,12 @@ export class AuthService {
     if (!(await this.seguridad.verificar(db, usuario.id, codigo)))
       throw new UnauthorizedException('Código incorrecto');
     const resultado = await this.emitir(usuario, d.sucursalId, db, meta);
-    const equipoConfianza = recordar ? await this.seguridad.recordarEquipo(db, usuario, meta).catch(() => null) : null;
+    const equipoConfianza = recordar
+      ? await this.seguridad.recordarEquipo(db, usuario, meta).catch((e) => {
+          this.logger.error(`No se pudo guardar el equipo de confianza del usuario ${usuario.id}: ${e?.message || e}`);
+          return null;
+        })
+      : null;
     return equipoConfianza ? { ...resultado, equipoConfianza } : resultado;
   }
 
