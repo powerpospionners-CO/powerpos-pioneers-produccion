@@ -122,6 +122,55 @@ describe('Servicio de seguridad de cuentas', () => {
     expect(paso2.access_token).toBe('jwt');
     expect(jwt.sign.mock.calls[0][0].sid).toEqual(expect.any(String));
   });
+
+  it('un equipo de confianza entra 30 días solo con la contraseña, hasta que se quita, vence o cambia la clave', async () => {
+    const db = baseFalsa();
+    const s = new SeguridadCuentaService({ control: db, aislamientoActivo: false } as any);
+    const { secreto } = await s.iniciar(usuario);
+    const { recuperacion } = await s.activar(usuario, codigoTotp(secreto, Math.floor(Date.now() / 30000)));
+    const bcrypt = await import('bcrypt');
+    const registro: any = { ...usuario, activo: true, password: await bcrypt.hash('Clave segura 1', 4), empresa: { activo: true, plan: 'PREMIUM' }, sucursal: null, distribuidor: null };
+    const prisma: any = { control: db, aislamientoActivo: false, estadoAislamiento: jest.fn(), usuario: { findUnique: jest.fn().mockResolvedValue(registro) } };
+    db.usuario.findUnique = jest.fn().mockResolvedValue(registro);
+    const auth = new AuthService(prisma, { sign: jest.fn().mockReturnValue('jwt') } as any, undefined, s);
+    const meta = { ip: '10.0.0.5', agente: 'Mozilla Chrome/120 Windows' };
+
+    // Sin marcar «confiar», no se entrega marca.
+    const p1: any = await auth.login('admin@empresa.co', 'Clave segura 1', undefined, meta);
+    const sin: any = await auth.loginDosPasos(p1.desafio, codigoTotp(secreto, Math.floor(Date.now() / 30000) + 1), meta);
+    expect(sin.equipoConfianza).toBeUndefined();
+
+    const p2: any = await auth.login('admin@empresa.co', 'Clave segura 1', undefined, meta);
+    const con: any = await auth.loginDosPasos(p2.desafio, recuperacion[0], meta, true);
+    const marca = con.equipoConfianza;
+    expect(marca).toEqual(expect.any(String));
+    expect(JSON.stringify(db.filas)).not.toContain(marca);
+
+    // Con la marca entra directo; con marca falsa o sin contraseña correcta, no.
+    expect((await auth.login('admin@empresa.co', 'Clave segura 1', undefined, meta, marca) as any).access_token).toBe('jwt');
+    expect((await auth.login('admin@empresa.co', 'Clave segura 1', undefined, meta, 'x'.repeat(43)) as any).requiere2fa).toBe(true);
+    await expect(auth.login('admin@empresa.co', 'Otra clave', undefined, meta, marca)).rejects.toThrow();
+
+    const resumen: any = await s.resumen(usuario);
+    expect(resumen.equiposConfianza).toHaveLength(1);
+
+    // Cambiar la contraseña invalida la marca.
+    const original = registro.password;
+    registro.password = await bcrypt.hash('Clave segura 1', 4);
+    expect((await auth.login('admin@empresa.co', 'Clave segura 1', undefined, meta, marca) as any).requiere2fa).toBe(true);
+    registro.password = original;
+
+    // Vencida, ya no sirve.
+    const fila = db.filas.find((f: any) => f.tipo === 'EQUIPO_2FA');
+    fila.datos = { ...fila.datos, vence: Date.now() - 1 };
+    expect((await auth.login('admin@empresa.co', 'Clave segura 1', undefined, meta, marca) as any).requiere2fa).toBe(true);
+    fila.datos = { ...fila.datos, vence: Date.now() + 86400000 };
+
+    // Quitarla desde Seguridad.
+    await s.olvidarEquipo(usuario, resumen.equiposConfianza[0].id);
+    expect((await auth.login('admin@empresa.co', 'Clave segura 1', undefined, meta, marca) as any).requiere2fa).toBe(true);
+    await expect(s.olvidarEquipo(usuario, resumen.equiposConfianza[0].id)).rejects.toThrow('no encontrado');
+  });
 });
 
 describe('2FA exigida por la empresa y restablecimiento', () => {

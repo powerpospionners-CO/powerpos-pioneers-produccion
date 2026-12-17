@@ -22,6 +22,7 @@ test('un administrador nuevo inicia sesión en el portal actual aunque su tienda
       if (nombre === '@/components/TouchKeyboard') return { default: () => null };
       if (nombre === '@/components/seguridad/CodigoVerificacion') return { default: () => null, pausaAnimacion: async () => {} };
       if (nombre === '@/lib/portal') return { portalSuperadmin: () => null };
+      if (nombre === '@/lib/equiposConfianza') return { marcaEquipo: () => undefined, guardarMarcaEquipo: () => {}, borrarMarcaEquipo: () => {} };
       if (nombre === '@/lib/mesero') return { esPerfilMesero: u => u?.rol === 'CAJERO' && u?.permisosUsuario?.perfil === 'MESERO' };
       return require(nombre);
     },
