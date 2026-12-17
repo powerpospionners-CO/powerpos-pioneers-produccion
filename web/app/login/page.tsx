@@ -53,6 +53,7 @@ export default function LoginPage() {
   const [conRecuperacion, setConRecuperacion] = useState(false);
   // Tras el código, este navegador entra 30 días solo con la contraseña.
   const [confiarEquipo, setConfiarEquipo] = useState(true);
+  const [puedeRecordar, setPuedeRecordar] = useState(true);
 
   useEffect(() => { setSedes([]); setSucursalElegida(''); setDesafio(''); setCodigo(''); setEstadoCodigo('escribiendo'); setConRecuperacion(false); }, [email, password]);
 
@@ -81,7 +82,7 @@ export default function LoginPage() {
     if (animado) setEstadoCodigo('verificando');
     try {
       const [{ data }] = await Promise.all([
-        api.post('/auth/login/2fa', { desafio, codigo: valor.trim().toUpperCase(), recordar: confiarEquipo }),
+        api.post('/auth/login/2fa', { desafio, codigo: valor.trim().toUpperCase(), recordar: puedeRecordar && confiarEquipo }),
         animado ? pausaAnimacion(1200) : Promise.resolve(),
       ]);
       if (animado) { setEstadoCodigo('correcto'); await pausaAnimacion(1700); }
@@ -111,6 +112,7 @@ export default function LoginPage() {
       if (data.requiere2fa) {
         // Si había marca y aun así pide código, venció o la quitaron: se descarta.
         if (equipo) borrarMarcaEquipo(email);
+        setPuedeRecordar(data.recordarEquipo !== false);
         setDesafio(data.desafio);
         setCodigo('');
         setEstadoCodigo('escribiendo');
@@ -291,7 +293,10 @@ export default function LoginPage() {
                   <button type="button" className="mt-1 text-xs text-orange-500 underline" disabled={loading} onClick={() => { setConRecuperacion(true); setCodigo(''); setError(''); setEstadoCodigo('escribiendo'); }}>Usar un código de recuperación</button>
                 </div>
               ))}
-              {desafio && (
+              {desafio && !puedeRecordar && (
+                <p className={`text-xs ${claro ? 'text-gray-500' : 'text-gray-400'}`}>Por seguridad, la cuenta de superadministrador pide el código en cada inicio de sesión.</p>
+              )}
+              {desafio && puedeRecordar && (
                 <label className={`flex items-start gap-2 text-sm ${claro ? 'text-gray-700' : 'text-gray-300'}`}>
                   <input type="checkbox" checked={confiarEquipo} onChange={(e) => setConfiarEquipo(e.target.checked)} className="mt-0.5 h-4 w-4 accent-orange-500" />
                   <span>Confiar en este equipo por 30 días<span className={`block text-xs ${claro ? 'text-gray-500' : 'text-gray-500'}`}>No volverá a pedir el código aquí. Desmárcalo en computadores compartidos.</span></span>

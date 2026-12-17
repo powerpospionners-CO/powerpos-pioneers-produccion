@@ -433,9 +433,20 @@ export class SeguridadCuentaService {
   }
 
   async equipoConfiable(db: any, usuario: { id: number; rol: string; password?: string }, token: unknown) {
-    if (usuario.rol === 'SUPERADMIN' || !usuario.password || typeof token !== 'string' || token.length < 30 || token.length > 100) return false;
+    return (await this.motivoEquipo(db, usuario, token)) === null;
+  }
+
+  // null si el equipo es de confianza; si no, el motivo (sin revelar la marca).
+  async motivoEquipo(db: any, usuario: { id: number; rol: string; password?: string }, token: unknown): Promise<string | null> {
+    if (token === undefined || token === null || token === '') return 'SIN_MARCA';
+    if (usuario.rol === 'SUPERADMIN') return 'SUPERADMIN';
+    if (!usuario.password || typeof token !== 'string' || token.length < 30 || token.length > 100) return 'MARCA_INVALIDA';
     const r = await this.registro(db, usuario.id, 'EQUIPO_2FA', hashEquipo(token));
-    return !!r && r.estado === 'ACTIVA' && Number(r.datos?.vence) > Date.now() && r.datos?.clave === marcaClave(usuario.password);
+    if (!r || r.estado !== 'ACTIVA') return 'NO_ENCONTRADO';
+    const datos = typeof r.datos === 'string' ? JSON.parse(r.datos) : r.datos;
+    if (!(Number(datos?.vence) > Date.now())) return 'VENCIDO';
+    if (datos?.clave !== marcaClave(usuario.password)) return 'CLAVE_CAMBIADA';
+    return null;
   }
 
   async olvidarEquipo(u: Actor, id: string) {
