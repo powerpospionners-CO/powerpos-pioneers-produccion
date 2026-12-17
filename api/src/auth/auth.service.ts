@@ -111,8 +111,7 @@ export class AuthService {
       if (motivo !== 'SIN_MARCA') this.logger.log(`Equipo de confianza no aceptado para el usuario ${usuario.id}: ${motivo}`);
       return {
         requiere2fa: true,
-        // La cuenta de superadministrador siempre pide el código.
-        recordarEquipo: usuario.rol !== 'SUPERADMIN',
+        recordarEquipo: true,
         desafio: firmarDesafio({ sub: usuario.id, rol: usuario.rol, empresaId: usuario.empresaId, sucursalId: sucursal }),
       };
     }

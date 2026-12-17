@@ -418,7 +418,7 @@ export class SeguridadCuentaService {
   // ---------- Equipos de confianza ----------
   // Devuelve la marca que guarda el navegador; en la base solo queda su hash.
   async recordarEquipo(db: any, usuario: { id: number; rol: string; password: string }, meta: Meta) {
-    if (usuario.rol === 'SUPERADMIN' || !usuario.password) return null;
+    if (!usuario.password) return null;
     await this.preparar(db);
     const ahora = Date.now();
     const existentes = await db.seguridadRegistro.findMany({ where: { usuarioId: usuario.id, tipo: 'EQUIPO_2FA' }, orderBy: { creadoEn: 'desc' }, select: { id: true, datos: true }, take: 200 });
@@ -439,7 +439,6 @@ export class SeguridadCuentaService {
   // null si el equipo es de confianza; si no, el motivo (sin revelar la marca).
   async motivoEquipo(db: any, usuario: { id: number; rol: string; password?: string }, token: unknown): Promise<string | null> {
     if (token === undefined || token === null || token === '') return 'SIN_MARCA';
-    if (usuario.rol === 'SUPERADMIN') return 'SUPERADMIN';
     if (!usuario.password || typeof token !== 'string' || token.length < 30 || token.length > 100) return 'MARCA_INVALIDA';
     const r = await this.registro(db, usuario.id, 'EQUIPO_2FA', hashEquipo(token));
     if (!r || r.estado !== 'ACTIVA') return 'NO_ENCONTRADO';
