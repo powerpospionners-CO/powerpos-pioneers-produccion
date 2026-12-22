@@ -59,7 +59,27 @@ export class ProductosController {
   @Get()
   async listar(@Request() req: any, @Query('categoriaId') categoriaId?: string) {
     const [productos, origenes] = await Promise.all([this.productosService.listar(req.user.empresaId, categoriaId ? +categoriaId : undefined), this.origenes.listar(req.user.empresaId)]);
-    return productos.map(p => agregarOrigen(p, origenes));
+    let saldos: Array<{ referenciaId: number; productoId: number; cantidad: number; reservada: number }> = [];
+    if (this.existenciasReferencias) {
+      const ids = productos.map((producto: { id: number }) => producto.id);
+      if (ids.length) {
+        saldos = await this.existenciasReferencias.leer(req.user.empresaId, undefined, ids);
+      }
+    }
+    return productos.map((producto: any) => {
+      const conOrigen = agregarOrigen(producto, origenes);
+      if (!Array.isArray(conOrigen.codigosBarras) || !saldos.length) return conOrigen;
+      return {
+        ...conOrigen,
+        codigosBarras: conOrigen.codigosBarras.map((variante: any) => {
+          const saldo = saldos.find((item) => item.referenciaId === variante.id && item.productoId === variante.productoId);
+          return {
+            ...variante,
+            stockActual: saldo ? Math.max(0, saldo.cantidad - saldo.reservada) : 0,
+          };
+        }),
+      };
+    });
   }
 
   @Get(':id/referencias')
