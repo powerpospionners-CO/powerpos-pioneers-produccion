@@ -21,7 +21,7 @@ import { encolarVentaPendiente, generarClaveVenta, listarVentasFallidas, listarV
 import { guardarCajaOffline, guardarCatalogoOffline, leerCajaOffline, leerCatalogoOffline } from '@/lib/cacheOfflinePos';
 
 type Presentacion = { id: number; nombre: string; factorUnidades: number; precio: string; codigoBarras?: string | null };
-type CodigoBarrasVariante = { id: number; codigoBarras: string; sabor: string };
+type CodigoBarrasVariante = { id: number; codigoBarras: string; sabor: string; stockActual?: number };
 type Producto = {
   id: number; nombre: string; precio: string; codigoBarras?: string | null;
   disponible: boolean; controlaStock: boolean; stockActual: number; stockMinimo: number; ventaGranel?: boolean; unidadGranel?: string | null;
@@ -253,7 +253,8 @@ export default function RetailPOS() {
     // los que se venden al granel, porque ahí el precio es por gramo, no por
     // unidad completa.
     if (!producto.ventaGranel) {
-      items.push({
+      const tieneSaldosPorReferencia = (producto.codigosBarras || []).some((variante) => Number.isSafeInteger(variante.stockActual));
+      const itemBase: ItemVendible = {
         key: `${producto.id}`,
         productoId: producto.id,
         presentacionId: null,
@@ -267,9 +268,9 @@ export default function RetailPOS() {
         porGramo: false,
         unidadGranel: 'g',
         categoria: producto.categoria,
-      });
-      const itemBase = items[items.length - 1];
-      if (!producto.ventaGranel && itemBase) {
+      };
+      if (!tieneSaldosPorReferencia) items.push(itemBase);
+      if (!producto.ventaGranel) {
         for (const variante of producto.codigosBarras || []) {
           items.push({
             ...itemBase,
@@ -278,6 +279,7 @@ export default function RetailPOS() {
             codigoBarras: variante.codigoBarras,
             codigoVarianteId: variante.id,
             sabor: variante.sabor,
+            stockBase: Math.max(0, Number(variante.stockActual ?? 0)),
           });
         }
       }
@@ -305,7 +307,9 @@ export default function RetailPOS() {
   // Unidades base del mismo producto ya reservadas en el carrito, sumando
   // todas sus presentaciones (ej. si ya hay 2 unidades sueltas en el
   // carrito, un tarro de 50 debe validarse contra esas 2 ya comprometidas).
-  const unidadesBaseEnCarrito = (productoId: number) => carrito.filter((l) => l.item.productoId === productoId).reduce((s, l) => s + l.cantidad * l.item.factorUnidades, 0);
+  const unidadesBaseEnCarrito = (item: ItemVendible) => item.codigoVarianteId
+    ? carrito.filter((l) => l.item.codigoVarianteId === item.codigoVarianteId).reduce((s, l) => s + l.cantidad * l.item.factorUnidades, 0)
+    : carrito.filter((l) => l.item.productoId === item.productoId).reduce((s, l) => s + l.cantidad * l.item.factorUnidades, 0);
 
   const agregar = (item: ItemVendible) => {
     setError('');
@@ -313,7 +317,7 @@ export default function RetailPOS() {
     // refresca solo cada 15s) por si otra caja vendió justo antes de este clic.
     const productoActual = productos.find((p) => p.id === item.productoId);
     if (!productoActual?.disponible) { setError(`${item.nombre} no está disponible.`); return; }
-    if (item.controlaStock && unidadesBaseEnCarrito(item.productoId) + item.factorUnidades > productoActual.stockActual) {
+    if (item.controlaStock && unidadesBaseEnCarrito(item) + item.factorUnidades > item.stockBase) {
       setError(`No hay más existencias de ${item.nombre}.`);
       return;
     }
@@ -338,8 +342,10 @@ export default function RetailPOS() {
     if (!Number.isFinite(cantidad) || cantidad < 1) return;
     const productoActual = productos.find((p) => p.id === item.productoId);
     if (item.controlaStock && productoActual) {
-      const otrasLineas = carrito.filter((l) => l.item.productoId === item.productoId && l.item.key !== item.key).reduce((s, l) => s + l.cantidad * l.item.factorUnidades, 0);
-      const maxCantidad = Math.floor((productoActual.stockActual - otrasLineas) / item.factorUnidades);
+      const otrasLineas = item.codigoVarianteId
+        ? carrito.filter((l) => l.item.codigoVarianteId === item.codigoVarianteId && l.item.key !== item.key).reduce((s, l) => s + l.cantidad * l.item.factorUnidades, 0)
+        : carrito.filter((l) => l.item.productoId === item.productoId && l.item.key !== item.key).reduce((s, l) => s + l.cantidad * l.item.factorUnidades, 0);
+      const maxCantidad = Math.floor((item.stockBase - otrasLineas) / item.factorUnidades);
       if (cantidad > maxCantidad) {
         setError(`Solo hay ${Math.max(0, maxCantidad)} disponibles de ${item.nombre}.`);
         setCarrito((actual) => actual.map((linea) => linea.item.key === item.key ? { ...linea, cantidad: Math.max(1, maxCantidad) } : linea));
