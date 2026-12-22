@@ -23,6 +23,7 @@ type ItemCompraInput = {
   presentacionId?: number | null;
   cantidad: number;
   costoUnitario: number;
+  sabores?: Array<{ codigoVarianteId: number; cantidad: number }>;
 };
 
 type CompraInput = {
@@ -201,7 +202,10 @@ export class ComprasService {
 
       const productos = await tx.producto.findMany({
         where: { id: { in: productoIds }, empresaId, activo: true, controlaStock: true, esCombo: false },
-        include: { presentaciones: { where: { activo: true } } },
+        include: {
+          presentaciones: { where: { activo: true } },
+          codigosBarras: true,
+        },
       });
       if (productos.length !== productoIds.length) {
         throw new BadRequestException('Hay productos que no existen, están inactivos o no controlan inventario');
@@ -209,6 +213,8 @@ export class ComprasService {
       const porId = new Map(productos.map((producto) => [producto.id, producto]));
       const detalles: Array<{
         productoId: number;
+        codigoVarianteId: number | null;
+        varianteSabor: string | null;
         productoNombre: string;
         cantidad: number;
         unidadCompra: string;
@@ -242,6 +248,31 @@ export class ComprasService {
         if (item.presentacionId && !presentacion) {
           throw new BadRequestException(`La presentación de ${producto.nombre} no es válida`);
         }
+        const variantes = producto.codigosBarras || [];
+        const sabores = Array.isArray(item.sabores) ? item.sabores : [];
+        if (variantes.length > 0) {
+          if (sabores.length === 0) {
+            throw new BadRequestException(`Distribuye la cantidad recibida de ${producto.nombre} entre sus sabores`);
+          }
+          const ids = sabores.map((sabor) => Number(sabor.codigoVarianteId));
+          if (ids.length !== new Set(ids).size) {
+            throw new BadRequestException(`No repitas el sabor en la compra de ${producto.nombre}`);
+          }
+          const totalSabores = sabores.reduce((total, sabor) => total + Number(sabor.cantidad), 0);
+          if (Math.round(totalSabores * 1000) !== Math.round(cantidad * 1000)) {
+            throw new BadRequestException(`La suma de los sabores (${totalSabores}) debe coincidir con las ${cantidad} unidades recibidas de ${producto.nombre}`);
+          }
+          for (const sabor of sabores) {
+            const variante = variantes.find((codigo) => codigo.id === Number(sabor.codigoVarianteId));
+            const cantidadSabor = Number(sabor.cantidad);
+            if (!variante) throw new BadRequestException(`El sabor seleccionado no pertenece a ${producto.nombre}`);
+            if (!Number.isFinite(cantidadSabor) || cantidadSabor < 0) {
+              throw new BadRequestException(`La cantidad del sabor ${variante.sabor} no es válida`);
+            }
+          }
+        } else if (sabores.length > 0) {
+          throw new BadRequestException(`${producto.nombre} no tiene sabores configurados`);
+        }
         const granelEnUnidadMayor = producto.ventaGranel &&
           ['kg', 'l'].includes((producto.unidadGranel || '').toLowerCase());
         const factorAplicado = presentacion?.factorUnidades ?? (granelEnUnidadMayor ? 1000 : 1);
@@ -255,17 +286,6 @@ export class ComprasService {
         if (!Number.isFinite(subtotal) || subtotal <= 0) {
           throw new BadRequestException(`El subtotal de ${producto.nombre} no es válido`);
         }
-        detalles.push({
-          productoId: producto.id,
-          productoNombre: producto.nombre,
-          cantidad,
-          unidadCompra,
-          factorAplicado,
-          cantidadInventario,
-          costoUnitario: costoUnitarioRedondeado,
-          subtotal,
-        });
-
         const stockAnterior = producto.stockActual;
         const stockNuevo = stockAnterior + cantidadInventario;
         if (stockNuevo > 2_147_483_647) {
@@ -279,19 +299,79 @@ export class ComprasService {
           where: { id: producto.id },
           data: { stockActual: stockNuevo, costo: redondearPesos(costoPromedio) },
         });
-        await tx.movimientoInventario.create({
-          data: {
+        if (sabores.length > 0) {
+          for (const sabor of sabores) {
+            const variante = variantes.find((codigo) => codigo.id === Number(sabor.codigoVarianteId))!;
+            const cantidadSabor = Number(sabor.cantidad);
+            const cantidadInventarioSabor = cantidadSabor * factorAplicado;
+            if (!Number.isInteger(cantidadInventarioSabor)) {
+              throw new BadRequestException(`La cantidad del sabor ${variante.sabor} no equivale a unidades enteras de inventario`);
+            }
+            const stockSaborAnterior = variante.stockActual;
+            const stockSaborNuevo = stockSaborAnterior + cantidadInventarioSabor;
+            if (stockSaborNuevo > 2_147_483_647) {
+              throw new BadRequestException(`La cantidad resultante de ${variante.sabor} supera el máximo de inventario`);
+            }
+            await tx.productoCodigoBarras.update({
+              where: { id: variante.id },
+              data: { stockActual: stockSaborNuevo },
+            });
+            const subtotalSabor = redondearPesos(cantidadSabor * costoUnitarioRedondeado);
+            detalles.push({
+              productoId: producto.id,
+              codigoVarianteId: variante.id,
+              varianteSabor: variante.sabor,
+              productoNombre: producto.nombre,
+              cantidad: cantidadSabor,
+              unidadCompra,
+              factorAplicado,
+              cantidadInventario: cantidadInventarioSabor,
+              costoUnitario: costoUnitarioRedondeado,
+              subtotal: subtotalSabor,
+            });
+            await tx.movimientoInventario.create({
+              data: {
+                productoId: producto.id,
+                codigoVarianteId: variante.id,
+                varianteSabor: variante.sabor,
+                usuarioId,
+                tipo: 'ENTRADA',
+                cantidadMovida: cantidadInventarioSabor,
+                unidadCompra,
+                factorAplicado,
+                stockAnterior: stockSaborAnterior,
+                stockNuevo: stockSaborNuevo,
+                descripcion: `Compra de mercancía: ${descripcion}`,
+              },
+            });
+          }
+        } else {
+          detalles.push({
             productoId: producto.id,
-            usuarioId,
-            tipo: 'ENTRADA',
-            cantidadMovida: cantidadInventario,
+            codigoVarianteId: null,
+            varianteSabor: null,
+            productoNombre: producto.nombre,
+            cantidad,
             unidadCompra,
             factorAplicado,
-            stockAnterior,
-            stockNuevo,
-            descripcion: `Compra de mercancía: ${descripcion}`,
-          },
-        });
+            cantidadInventario,
+            costoUnitario: costoUnitarioRedondeado,
+            subtotal,
+          });
+          await tx.movimientoInventario.create({
+            data: {
+              productoId: producto.id,
+              usuarioId,
+              tipo: 'ENTRADA',
+              cantidadMovida: cantidadInventario,
+              unidadCompra,
+              factorAplicado,
+              stockAnterior,
+              stockNuevo,
+              descripcion: `Compra de mercancía: ${descripcion}`,
+            },
+          });
+        }
         porId.set(producto.id, {
           ...producto,
           stockActual: stockNuevo,
@@ -358,6 +438,8 @@ export class ComprasService {
             productos: detalles.map((detalle) => ({
               productoId: detalle.productoId,
               producto: detalle.productoNombre,
+              codigoVarianteId: detalle.codigoVarianteId,
+              varianteSabor: detalle.varianteSabor,
               cantidad: detalle.cantidad,
               unidad: detalle.unidadCompra,
               cantidadInventario: detalle.cantidadInventario,

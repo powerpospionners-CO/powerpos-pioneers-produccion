@@ -189,6 +189,8 @@ export class PedidosService {
         throw new BadRequestException(`${producto.nombre} no está disponible`);
       }
       let varianteSabor: string | null = null;
+      let codigoVarianteId: number | null = null;
+      let varianteStock: number | null = null;
       if (item.codigoVarianteId !== undefined && item.codigoVarianteId !== null) {
         if (item.presentacionId) {
           throw new BadRequestException('Un código por sabor no puede combinarse con una presentación');
@@ -202,10 +204,12 @@ export class PedidosService {
             empresaId,
             productoId: producto.id,
           },
-          select: { sabor: true },
+          select: { id: true, sabor: true, stockActual: true },
         });
         if (!variante) throw new NotFoundException('El sabor seleccionado no está disponible para este producto');
         varianteSabor = variante.sabor;
+        codigoVarianteId = variante.id;
+        varianteStock = variante.stockActual;
       }
       if (!esRestaurante && ((Array.isArray(item.adicionales) && item.adicionales.length > 0) || (Array.isArray(item.exclusiones) && item.exclusiones.length > 0))) {
         throw new BadRequestException('Las recetas y adicionales solo se usan en restaurantes');
@@ -302,6 +306,8 @@ export class PedidosService {
             ? 'Unidad'
             : null),
         varianteSabor,
+        codigoVarianteId,
+        varianteStock,
         factorUnidades,
         precioUnitario,
         consumos: [] as { tipo: 'PRODUCTO' | 'INGREDIENTE'; id: number; cantidad: number }[],
@@ -356,6 +362,30 @@ export class PedidosService {
       }
       if (!item.producto.controlaStock) continue;
       const unidadesBase = item.cantidad * item.factorUnidades;
+      if (item.codigoVarianteId) {
+        const actualizadoVariante = await db.productoCodigoBarras.updateMany({
+          where: {
+            id: item.codigoVarianteId,
+            empresaId,
+            productoId: item.producto.id,
+            stockActual: { gte: unidadesBase },
+          },
+          data: { stockActual: { decrement: unidadesBase } },
+        });
+        if (!actualizadoVariante.count) {
+          throw new BadRequestException(`Existencias insuficientes de ${item.producto.nombre} — ${item.varianteSabor}`);
+        }
+        const actualizadoProducto = await db.producto.updateMany({
+          where: { id: item.producto.id, empresaId, stockActual: { gte: unidadesBase } },
+          data: { stockActual: { decrement: unidadesBase } },
+        });
+        if (!actualizadoProducto.count) {
+          throw new BadRequestException(`El stock total no concuerda con el stock de ${item.varianteSabor}`);
+        }
+        consumoInventario.push({ tipo: 'PRODUCTO', id: item.producto.id, cantidad: unidadesBase, codigoVarianteId: item.codigoVarianteId } as any);
+        item.consumos.push({ tipo: 'PRODUCTO', id: item.producto.id, cantidad: unidadesBase, codigoVarianteId: item.codigoVarianteId } as any);
+        continue;
+      }
       const actualizado = await db.producto.updateMany({
         where: { id: item.producto.id, empresaId, stockActual: { gte: unidadesBase } },
         data: { stockActual: { decrement: unidadesBase } },
@@ -677,6 +707,7 @@ export class PedidosService {
       const pedido = await tx.pedido.findFirst({
         where: { id, sucursal: { empresaId } },
         include: estado === 'ANULADO' ? {
+          sucursal: { select: { empresaId: true } },
           detalles: {
             include: {
               producto: { include: { ingredientes: { include: { ingrediente: true } } } },
@@ -700,9 +731,14 @@ export class PedidosService {
         // componentes de un combo si la venta fue de una canasta, y si la
         // venta usó receta, los ingredientes descontados en la venta original.
         if (Array.isArray(pedido.consumoInventario)) {
-          for (const consumo of pedido.consumoInventario as { tipo: string; id: number; cantidad: number }[]) {
+          for (const consumo of pedido.consumoInventario as { tipo: string; id: number; cantidad: number; codigoVarianteId?: number }[]) {
             if (consumo.tipo === 'PRODUCTO') {
-              await tx.producto.update({ where: { id: consumo.id }, data: { stockActual: { increment: consumo.cantidad } } });
+              if (consumo.codigoVarianteId) {
+                await tx.productoCodigoBarras.update({ where: { id: consumo.codigoVarianteId }, data: { stockActual: { increment: consumo.cantidad } } });
+                await tx.producto.update({ where: { id: consumo.id }, data: { stockActual: { increment: consumo.cantidad } } });
+              } else {
+                await tx.producto.update({ where: { id: consumo.id }, data: { stockActual: { increment: consumo.cantidad } } });
+              }
             } else {
               await tx.ingrediente.update({ where: { id: consumo.id }, data: { stock: { increment: consumo.cantidad } } });
             }
@@ -717,7 +753,20 @@ export class PedidosService {
             }
           } else if (detalle.producto.controlaStock) {
             const unidadesBase = detalle.cantidad * (detalle.factorUnidades || 1);
-            await tx.producto.update({ where: { id: detalle.productoId }, data: { stockActual: { increment: unidadesBase } } });
+            if (detalle.varianteSabor) {
+              const variante = await tx.productoCodigoBarras.findFirst({
+                where: { productoId: detalle.productoId, empresaId: pedido.sucursal.empresaId, sabor: detalle.varianteSabor },
+                select: { id: true },
+              });
+              if (variante) {
+                await tx.productoCodigoBarras.update({ where: { id: variante.id }, data: { stockActual: { increment: unidadesBase } } });
+                await tx.producto.update({ where: { id: detalle.productoId }, data: { stockActual: { increment: unidadesBase } } });
+              } else {
+                await tx.producto.update({ where: { id: detalle.productoId }, data: { stockActual: { increment: unidadesBase } } });
+              }
+            } else {
+              await tx.producto.update({ where: { id: detalle.productoId }, data: { stockActual: { increment: unidadesBase } } });
+            }
           }
           for (const pi of detalle.producto.ingredientes) {
             const excluido = detalle.exclusiones.includes(pi.ingrediente.nombre);

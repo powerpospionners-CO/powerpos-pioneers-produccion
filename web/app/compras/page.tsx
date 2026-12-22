@@ -20,6 +20,7 @@ type Categoria =
   | 'OTROS';
 
 type Presentacion = { id: number; nombre: string; factorUnidades: number };
+type CodigoVariante = { id: number; sabor: string; codigoBarras: string; stockActual: number };
 type Producto = {
   id: number;
   nombre: string;
@@ -30,8 +31,16 @@ type Producto = {
   ventaGranel: boolean;
   unidadGranel: string | null;
   presentaciones: Presentacion[];
+  codigosBarras: CodigoVariante[];
 };
-type Linea = { id: number; productoId: string; presentacionId: string; cantidad: string; costoUnitario: string };
+type Linea = {
+  id: number;
+  productoId: string;
+  presentacionId: string;
+  cantidad: string;
+  costoUnitario: string;
+  sabores: Array<{ codigoVarianteId: string; cantidad: string }>;
+};
 type Detalle = {
   id: number;
   productoNombre: string;
@@ -86,6 +95,7 @@ const nuevaLinea = (): Linea => ({
   presentacionId: '',
   cantidad: '1',
   costoUnitario: '',
+  sabores: [],
 });
 
 function ComprasContenido() {
@@ -180,6 +190,24 @@ function ComprasContenido() {
       setError('Completa producto, cantidad y costo unitario de cada línea.');
       return;
     }
+    if (esMercancia) {
+      for (const linea of lineas) {
+        const producto = productos.find((item) => item.id === Number(linea.productoId));
+        if (!producto) continue;
+        if ((producto.codigosBarras || []).length > 0) {
+          const suma = linea.sabores.reduce((total, sabor) => total + (Number(sabor.cantidad) || 0), 0);
+          const cantidad = Number(linea.cantidad);
+          if (!linea.sabores.length || linea.sabores.some((sabor) => !sabor.codigoVarianteId || Number(sabor.cantidad) <= 0)) {
+            setError(`Distribuye la cantidad recibida de ${producto.nombre} entre sus sabores.`);
+            return;
+          }
+          if (Math.round(suma * 1000) !== Math.round(cantidad * 1000)) {
+            setError(`En ${producto.nombre}, la suma de sabores (${suma}) debe coincidir con las ${cantidad} unidades recibidas.`);
+            return;
+          }
+        }
+      }
+    }
     setGuardando(true);
     try {
       await api.post('/compras', {
@@ -197,6 +225,10 @@ function ComprasContenido() {
                 presentacionId: linea.presentacionId ? Number(linea.presentacionId) : null,
                 cantidad: Number(linea.cantidad),
                 costoUnitario: Number(linea.costoUnitario),
+                sabores: linea.sabores.map((sabor) => ({
+                  codigoVarianteId: Number(sabor.codigoVarianteId),
+                  cantidad: Number(sabor.cantidad),
+                })),
               })),
             }
           : { monto: Number(monto) }),
@@ -356,6 +388,62 @@ function ComprasContenido() {
                                 {producto.presentaciones.map((presentacion) => <option key={presentacion.id} value={presentacion.id}>{presentacion.nombre} (×{presentacion.factorUnidades} unidades)</option>)}
                               </select>
                             </label>
+                          )}
+                          {producto && (producto.codigosBarras || []).length > 0 && (
+                            <div className="sm:col-span-2 space-y-2 rounded-lg border border-orange-900/50 bg-orange-950/20 p-3">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-xs font-semibold text-orange-200">Distribución por sabor</p>
+                                <button
+                                  type="button"
+                                  onClick={() => actualizarLinea(linea.id, {
+                                    sabores: [...linea.sabores, { codigoVarianteId: '', cantidad: '' }],
+                                  })}
+                                  className="text-xs text-orange-300 hover:text-orange-200"
+                                >
+                                  + Agregar sabor
+                                </button>
+                              </div>
+                              {linea.sabores.map((sabor, indice) => (
+                                <div key={`${indice}-${sabor.codigoVarianteId}`} className="grid gap-2 sm:grid-cols-[1fr_120px_auto]">
+                                  <select
+                                    value={sabor.codigoVarianteId}
+                                    onChange={(e) => actualizarLinea(linea.id, {
+                                      sabores: linea.sabores.map((actual, i) => i === indice ? { ...actual, codigoVarianteId: e.target.value } : actual),
+                                    })}
+                                    className="rounded border border-gray-700 bg-gray-900 px-2 py-2 text-sm text-white"
+                                  >
+                                    <option value="">Selecciona el sabor</option>
+                                    {(producto.codigosBarras || []).map((variante) => (
+                                      <option key={variante.id} value={variante.id}>{variante.sabor} · stock {variante.stockActual}</option>
+                                    ))}
+                                  </select>
+                                  <input
+                                    type="number"
+                                    min="0.001"
+                                    step="0.001"
+                                    value={sabor.cantidad}
+                                    onChange={(e) => actualizarLinea(linea.id, {
+                                      sabores: linea.sabores.map((actual, i) => i === indice ? { ...actual, cantidad: e.target.value } : actual),
+                                    })}
+                                    placeholder="Cantidad"
+                                    className="rounded border border-gray-700 bg-gray-900 px-2 py-2 text-sm text-white"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => actualizarLinea(linea.id, {
+                                      sabores: linea.sabores.filter((_, i) => i !== indice),
+                                    })}
+                                    className="text-red-300 hover:text-red-200"
+                                    aria-label="Quitar sabor"
+                                  >
+                                    <Trash2 size={16} />
+                                  </button>
+                                </div>
+                              ))}
+                              <p className="text-xs text-gray-400">
+                                Suma por sabores: <strong className="text-white">{linea.sabores.reduce((total, sabor) => total + (Number(sabor.cantidad) || 0), 0)}</strong> de <strong className="text-white">{Number(linea.cantidad) || 0}</strong> unidades recibidas
+                              </p>
+                            </div>
                           )}
                           <label className="text-xs text-gray-400">
                             Cantidad comprada

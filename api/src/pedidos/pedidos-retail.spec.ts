@@ -12,7 +12,10 @@ function escenario(tipoNegocio: 'RESTAURANTE' | 'SUPERMERCADO', stockActualizado
       findFirst: jest.fn().mockResolvedValue({ id: 5, nombre: 'Arroz', precio: 10000, disponible: true, activo: true, controlaStock: true, ingredientes: [], adicionales: [] }),
       updateMany: jest.fn().mockResolvedValue({ count: stockActualizado }),
     },
-    productoCodigoBarras: { findFirst: jest.fn().mockResolvedValue(null) },
+    productoCodigoBarras: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      updateMany: jest.fn().mockResolvedValue({ count: stockActualizado }),
+    },
     pedido: {
       count: jest.fn().mockResolvedValue(0),
       findUnique: jest.fn().mockResolvedValue(null),
@@ -124,9 +127,9 @@ describe('Pedidos comerciales', () => {
     expect(db.movimientoFinanciero.create).not.toHaveBeenCalled();
   });
 
-  it('registra el sabor escaneado en la venta y comparte el inventario del producto', async () => {
+  it('registra el sabor escaneado y descuenta el sabor y el stock total', async () => {
     const { db, service } = escenario('SUPERMERCADO');
-    db.productoCodigoBarras.findFirst.mockResolvedValue({ sabor: 'Mango' });
+    db.productoCodigoBarras.findFirst.mockResolvedValue({ id: 12, sabor: 'Mango', stockActual: 20 });
     await service.crearEnTransaccion({
       sucursalId: 2,
       metodoPago: 'EFECTIVO',
@@ -135,6 +138,10 @@ describe('Pedidos comerciales', () => {
 
     const detalles = db.pedido.create.mock.calls[0][0].data.detalles.create;
     expect(detalles[0]).toEqual(expect.objectContaining({ productoId: 5, varianteSabor: 'Mango', precioUnitario: 10000 }));
+    expect(db.productoCodigoBarras.updateMany).toHaveBeenCalledWith({
+      where: { id: 12, empresaId: 1, productoId: 5, stockActual: { gte: 1 } },
+      data: { stockActual: { decrement: 1 } },
+    });
     expect(db.producto.updateMany).toHaveBeenCalledWith({
       where: { id: 5, empresaId: 1, stockActual: { gte: 1 } },
       data: { stockActual: { decrement: 1 } },
@@ -151,7 +158,7 @@ describe('Pedidos comerciales', () => {
 
     expect(db.productoCodigoBarras.findFirst).toHaveBeenCalledWith({
       where: { id: 12, empresaId: 1, productoId: 5 },
-      select: { sabor: true },
+      select: { id: true, sabor: true, stockActual: true },
     });
     expect(db.pedido.create).not.toHaveBeenCalled();
   });

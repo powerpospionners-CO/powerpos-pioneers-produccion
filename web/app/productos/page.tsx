@@ -65,6 +65,7 @@ interface CodigoBarrasVariante {
   id: number;
   codigoBarras: string;
   sabor: string;
+  stockActual?: number;
 }
 
 interface Producto {
@@ -145,7 +146,7 @@ function SeccionCodigosBarras({ producto, onCambio }: { producto: Producto; onCa
         <ul className="space-y-2">
           {codigos.map((codigo) => (
             <li key={codigo.id} className="flex items-center justify-between gap-2 rounded-lg bg-gray-800 px-3 py-2 text-sm">
-              <span className="min-w-0 truncate text-gray-200">{codigo.sabor} · {codigo.codigoBarras}</span>
+              <span className="min-w-0 truncate text-gray-200">{codigo.sabor} · {codigo.codigoBarras} · stock {codigo.stockActual ?? 0}</span>
               <button type="button" onClick={() => quitar(codigo)} aria-label={`Quitar sabor ${codigo.sabor}`} className="shrink-0 text-gray-400 hover:text-red-400"><Trash2 size={14} /></button>
             </li>
           ))}

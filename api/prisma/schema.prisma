@@ -377,6 +377,8 @@ model ProductoCodigoBarras {
   productoId   Int
   codigoBarras String
   sabor        String
+  stockActual  Int      @default(0)
+  stockMinimo  Int      @default(0)
   creadoEn     DateTime @default(now())
 
   producto Producto @relation(fields: [productoId], references: [id])
@@ -480,6 +482,8 @@ model MovimientoInventario {
   id              Int      @id @default(autoincrement())
   ingredienteId   Int?
   productoId      Int?
+  codigoVarianteId Int?
+  varianteSabor   String?
   usuarioId       Int
   tipo            String
   cantidadMovida  Decimal  @db.Decimal(10, 3)
@@ -1285,6 +1289,8 @@ model DetalleCompra {
   id                 Int      @id @default(autoincrement())
   compraGastoId      Int
   productoId         Int
+  codigoVarianteId   Int?
+  varianteSabor      String?
   productoNombre     String
   cantidad           Decimal  @db.Decimal(10, 3)
   unidadCompra       String

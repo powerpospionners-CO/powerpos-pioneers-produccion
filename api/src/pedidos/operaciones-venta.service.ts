@@ -102,7 +102,7 @@ export class OperacionesVentaService {
         const efectivo = desgloseCobros(ventas,operaciones).find(m=>m.metodo==='EFECTIVO')?.total||0;
         if(Number(caja.montoInicial)+efectivo+0.001<reembolso)throw new BadRequestException('El efectivo registrado en esta caja no alcanza para el reembolso');
       }
-      const consumos: {tipo:string;id:number;cantidad:number}[]=[];
+      const consumos: {tipo:string;id:number;cantidad:number;codigoVarianteId?:number}[]=[];
       if(datos.reponer) {
         if(lineas.every(l=>Array.isArray(l.consumos))) {
           for(const l of lineas)for(const c of l.consumos as any[])consumos.push({tipo:c.tipo,id:c.id,cantidad:Math.round(Number(c.cantidad)*(l.anterior+l.cantidad)/l.original*1000)/1000-Math.round(Number(c.cantidad)*l.anterior/l.original*1000)/1000});
@@ -112,6 +112,10 @@ export class OperacionesVentaService {
           if(!Number.isFinite(c.cantidad)||c.cantidad<0||!Number.isInteger(c.id))throw new BadRequestException('Consumo histórico inválido');
           if(!c.cantidad)continue;
           if(c.tipo==='PRODUCTO') {
+            if(c.codigoVarianteId) {
+              const rv=await tx.productoCodigoBarras.updateMany({where:{id:c.codigoVarianteId,empresaId:actor.empresaId,productoId:c.id},data:{stockActual:{increment:c.cantidad}}});
+              if(!rv.count)throw new BadRequestException('No se pudo reponer el sabor de esta empresa');
+            }
             const r=await tx.producto.updateMany({where:{id:c.id,empresaId:actor.empresaId,stockActual:{lte:2147483647-c.cantidad}},data:{stockActual:{increment:c.cantidad}}});
             if(!r.count)throw new BadRequestException('No se pudo reponer el producto de esta empresa');
           } else if(c.tipo==='INGREDIENTE') {

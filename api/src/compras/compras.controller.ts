@@ -33,7 +33,13 @@ export class ComprasController {
       condicionPago?: 'CONTADO' | 'CREDITO';
       documento?: string;
       vencimiento?: string;
-      items?: { productoId: number; presentacionId?: number | null; cantidad: number; costoUnitario: number }[];
+      items?: {
+        productoId: number;
+        presentacionId?: number | null;
+        cantidad: number;
+        costoUnitario: number;
+        sabores?: Array<{ codigoVarianteId: number; cantidad: number }>;
+      }[];
     },
     @Request() req: any,
   ) {
